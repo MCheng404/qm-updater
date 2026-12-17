@@ -5,8 +5,8 @@
  * - Rust 侧 open_settings / open_about 通过 `navigate` 事件切换视图；
  * - 纯解析函数 parseView 单独导出便于单测。
  */
-import { onMounted, ref, type Ref } from 'vue';
-import { listen } from '@tauri-apps/api/event';
+import { onMounted, onUnmounted, ref, type Ref } from 'vue';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 export type ViewKey = 'updates' | 'settings' | 'about';
 
@@ -33,6 +33,8 @@ export interface AppRouter {
 
 export function useAppRouter(): AppRouter {
   const view = ref<ViewKey>(parseView(typeof location !== 'undefined' ? location.hash : ''));
+  let hashHandler: (() => void) | null = null;
+  let navigateUnlisten: UnlistenFn | null = null;
 
   function navigate(v: ViewKey): void {
     view.value = v;
@@ -43,13 +45,24 @@ export function useAppRouter(): AppRouter {
   }
 
   onMounted(() => {
-    window.addEventListener('hashchange', () => {
+    hashHandler = () => {
       view.value = parseView(location.hash);
-    });
+    };
+    window.addEventListener('hashchange', hashHandler);
     // Rust 侧 open_settings / open_about 改为向主窗口发导航事件
     void listen<string>('navigate', (e) => {
       if (isViewKey(e.payload)) navigate(e.payload);
-    }).catch(() => undefined);
+    })
+      .then((fn) => {
+        navigateUnlisten = fn;
+      })
+      .catch(() => undefined);
+  });
+
+  onUnmounted(() => {
+    if (hashHandler) window.removeEventListener('hashchange', hashHandler);
+    navigateUnlisten?.();
+    navigateUnlisten = null;
   });
 
   return { view, navigate };

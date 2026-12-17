@@ -227,7 +227,11 @@ ConvertTo-Json -InputObject $out -Depth 3 -Compress
 /// 缓存文件路径：`%LOCALAPPDATA%\qm-updater\icon-cache.json`
 fn cache_path() -> Option<PathBuf> {
     let local = std::env::var("LOCALAPPDATA").ok()?;
-    Some(PathBuf::from(local).join("qm-updater").join("icon-cache.json"))
+    Some(
+        PathBuf::from(local)
+            .join("qm-updater")
+            .join("icon-cache.json"),
+    )
 }
 
 /// 默认品牌图标（SVG data URL），用于无法从注册表匹配到图标的情况
@@ -433,9 +437,7 @@ fn build_via_shortcuts() -> HashMap<String, String> {
 /// 历史 bug：缓存 key 是纯包 ID，查询却用带 `winget:` 前缀的 id，
 /// 导致第一级官方图标永不命中。
 fn winget_manifest_key(id: &str) -> String {
-    id.strip_prefix("winget:")
-        .unwrap_or(id)
-        .to_lowercase()
+    id.strip_prefix("winget:").unwrap_or(id).to_lowercase()
 }
 
 /// 名称匹配：忽略大小写、子串包含、版本号尾巴差异
@@ -499,10 +501,7 @@ pub fn fetch_icons_blocking(items: &[UpdateItem]) -> (HashMap<String, String>, u
         if !matched && !registry.is_empty() {
             for (name, icon) in &registry {
                 if name_matches(&item.name, name) {
-                    out.insert(
-                        item.id.clone(),
-                        format!("data:image/png;base64,{}", icon),
-                    );
+                    out.insert(item.id.clone(), format!("data:image/png;base64,{}", icon));
                     matched = true;
                     break;
                 }
@@ -513,10 +512,7 @@ pub fn fetch_icons_blocking(items: &[UpdateItem]) -> (HashMap<String, String>, u
         if !matched && !shortcuts.is_empty() {
             for (name, icon) in &shortcuts {
                 if name_matches(&item.name, name) {
-                    out.insert(
-                        item.id.clone(),
-                        format!("data:image/png;base64,{}", icon),
-                    );
+                    out.insert(item.id.clone(), format!("data:image/png;base64,{}", icon));
                     matched = true;
                     break;
                 }

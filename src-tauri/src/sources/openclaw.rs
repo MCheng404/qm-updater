@@ -1,7 +1,10 @@
 use crate::model::{Source, UpdateItem};
-use crate::tr;
 use crate::sources::{npm_dist_tags, LogFn, UpdateSource};
-use crate::util::{cmd_exists, compare_version, is_admin, run_capture_with_timeout, run_stream};
+use crate::tr;
+use crate::util::{
+    cmd_exists, compare_version, is_admin, run_capture_with_timeout, run_stream_with_timeout,
+    validate_identifier, CancelToken,
+};
 
 pub struct OpenclawSource;
 
@@ -14,11 +17,12 @@ impl UpdateSource for OpenclawSource {
         cmd_exists("openclaw")
     }
 
-    fn check(&self, log: LogFn) -> Vec<UpdateItem> {
+    fn check(&self, log: LogFn, token: &CancelToken) -> Vec<UpdateItem> {
         // 注意：check_one 已调用 source.available()，这里不需要重复检查
         log("info", tr!("openclaw.checking"));
 
-        let raw = run_capture_with_timeout("openclaw", &["--version"], 15).unwrap_or_default();
+        let raw = run_capture_with_timeout("openclaw", &["--version"], 15, Some(token))
+            .unwrap_or_default();
         let current = extract_version(&raw);
         log("cmd", tr!("openclaw.current", current));
 
@@ -29,15 +33,21 @@ impl UpdateSource for OpenclawSource {
         // 一旦不一致（多半是历史上有人改过 prefix，或多份安装并存），
         // 就会出现"更新装成功了，但永远显示可更新"的死循环 —— 用户点更新、
         // npm 报成功、版本号纹丝不动，app 还查不出原因。
-        if let Some(warn) = check_install_location_mismatch() {
+        if let Some(warn) = check_install_location_mismatch(token) {
             log("warn", warn);
         }
 
         // 一次 npm view 拿全部 dist-tag（latest / beta），替代两次独立查询 ——
         // 这是 OpenClaw 源在"检查更新"阶段的主要耗时。
-        let tags = npm_dist_tags("openclaw");
-        let stable_ver = tags.iter().find(|(t, _)| t == "latest").map(|(_, v)| v.clone());
-        let beta_ver = tags.iter().find(|(t, _)| t == "beta").map(|(_, v)| v.clone());
+        let tags = npm_dist_tags("openclaw", token);
+        let stable_ver = tags
+            .iter()
+            .find(|(t, _)| t == "latest")
+            .map(|(_, v)| v.clone());
+        let beta_ver = tags
+            .iter()
+            .find(|(t, _)| t == "beta")
+            .map(|(_, v)| v.clone());
 
         let stable_text = stable_ver.clone().unwrap_or_else(|| tr!("common.unknown"));
         let beta_text = beta_ver.clone().unwrap_or_else(|| tr!("common.unknown"));
@@ -66,10 +76,7 @@ impl UpdateSource for OpenclawSource {
             return vec![];
         }
 
-        log(
-            "info",
-            tr!("openclaw.available", current, latest, tag),
-        );
+        log("info", tr!("openclaw.available", current, latest, tag));
 
         vec![UpdateItem {
             id: "openclaw:self".to_string(),
@@ -83,8 +90,13 @@ impl UpdateSource for OpenclawSource {
         }]
     }
 
-    fn update(&self, item: &UpdateItem, log: LogFn) -> bool {
+    fn update(&self, item: &UpdateItem, log: LogFn, token: &CancelToken) -> bool {
         let tag = item.tag.clone().unwrap_or_else(|| "latest".to_string());
+        // tag 必须通过白名单校验：拒绝 shell 元字符，避免拼出第二条命令
+        if validate_identifier(&tag).is_err() {
+            log("err", tr!("openclaw.failed"));
+            return false;
+        }
         log("info", tr!("openclaw.updating", tag));
 
         // 非管理员时装到用户目录下的专用前缀。
@@ -121,9 +133,15 @@ impl UpdateSource for OpenclawSource {
         // 1. 停止 gateway。必须带 --force：不带的话 CLI 会拒绝停掉正在运行的
         //    gateway，旧进程继续占着端口，新装完的也起不来。
         log("info", tr!("openclaw.stopping"));
-        if run_stream(&cli, &["gateway", "stop", "--force"], |line| {
-            log("cmd", line.to_string());
-        })
+        if run_stream_with_timeout(
+            &cli,
+            &["gateway", "stop", "--force"],
+            120,
+            Some(token),
+            |line| {
+                log("cmd", line.to_string());
+            },
+        )
         .map(|c| c != 0)
         .unwrap_or(true)
         {
@@ -146,7 +164,7 @@ impl UpdateSource for OpenclawSource {
             argv.push(p.to_string());
         }
         let argv_ref: Vec<&str> = argv.iter().map(|s| s.as_str()).collect();
-        let code = run_stream("npm", &argv_ref, |line| {
+        let code = run_stream_with_timeout("npm", &argv_ref, 120, Some(token), |line| {
             log("cmd", line.to_string());
         });
 
@@ -154,16 +172,28 @@ impl UpdateSource for OpenclawSource {
             Ok(0) => {
                 log("info", tr!("openclaw.reinstall"));
                 // 网关这两步的退出码必须参与最终结果判定。
-                let install_ok = run_stream(&cli, &["gateway", "install", "--force"], |line| {
-                    log("cmd", line.to_string());
-                })
+                let install_ok = run_stream_with_timeout(
+                    &cli,
+                    &["gateway", "install", "--force"],
+                    120,
+                    Some(token),
+                    |line| {
+                        log("cmd", line.to_string());
+                    },
+                )
                 .map(|c| c == 0)
                 .unwrap_or(false);
 
                 log("info", tr!("openclaw.restarting"));
-                let restart_ok = run_stream(&cli, &["gateway", "restart", "--force"], |line| {
-                    log("cmd", line.to_string());
-                })
+                let restart_ok = run_stream_with_timeout(
+                    &cli,
+                    &["gateway", "restart", "--force"],
+                    120,
+                    Some(token),
+                    |line| {
+                        log("cmd", line.to_string());
+                    },
+                )
                 .map(|c| c == 0)
                 .unwrap_or(false);
 
@@ -191,7 +221,10 @@ impl UpdateSource for OpenclawSource {
                 false
             }
             Err(e) => {
-                log("err", tr!("update.errorDetail", "npm install -g openclaw", e));
+                log(
+                    "err",
+                    tr!("update.errorDetail", "npm install -g openclaw", e),
+                );
                 log("err", tr!("openclaw.failed"));
                 if admin {
                     log("warn", tr!("openclaw.nodeHint"));
@@ -250,9 +283,9 @@ fn extract_version(raw: &str) -> String {
 /// 只做提示，不阻断检查：prefix 不一致本身不是错误状态
 /// （比如用户有意用非默认 prefix），但它几乎一定是"更新不生效"的根因，
 /// 必须让用户看见。
-fn check_install_location_mismatch() -> Option<String> {
+fn check_install_location_mismatch(token: &CancelToken) -> Option<String> {
     // 1) npm 的全局 prefix（决定新包装到哪）
-    let prefix = run_capture_with_timeout("npm", &["prefix", "-g"], 15).ok()?;
+    let prefix = run_capture_with_timeout("npm", &["prefix", "-g"], 15, Some(token)).ok()?;
     let prefix = prefix
         .trim()
         .trim_end_matches([char::from(b'\\'), char::from(b'/')])
@@ -266,7 +299,7 @@ fn check_install_location_mismatch() -> Option<String> {
     // 写成 ("cmd", &["/C", "where", ...]) 会变成 `cmd /D /C cmd /C where ...` ——
     // 内层 cmd 被当作"要执行的程序名"而不是命令，输出不是 where 的结果，
     // 退出码非 0，下面的 `?` 直接早退，告警永远不会打印（实测过：静默失效）。
-    let which_out = run_capture_with_timeout("where", &["openclaw"], 15).ok()?;
+    let which_out = run_capture_with_timeout("where", &["openclaw"], 15, Some(token)).ok()?;
     let on_path: Vec<String> = which_out
         .lines()
         .map(str::trim)
@@ -288,7 +321,6 @@ fn check_install_location_mismatch() -> Option<String> {
         on_path.join(", ")
     ))
 }
-
 
 /// 判断「PATH 命中的 openclaw」是否位于「npm 全局 prefix」之下。
 ///

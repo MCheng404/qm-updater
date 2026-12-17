@@ -7,9 +7,9 @@ use crate::tr;
 use std::process::{Command, Stdio};
 
 #[cfg(windows)]
-use std::os::windows::process::CommandExt;
-#[cfg(windows)]
 use crate::util::CREATE_NO_WINDOW;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 
 pub const AUTOSTART_REG_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 pub const AUTOSTART_REG_VALUE: &str = "QMUpdater";
@@ -106,7 +106,10 @@ mod tests {
 
     #[test]
     fn registry_value_strips_embedded_quotes() {
-        assert_eq!(registry_value(r#"C:\bad"path\app.exe"#), "\"C:\\badpath\\app.exe\" --autostart");
+        assert_eq!(
+            registry_value(r#"C:\bad"path\app.exe"#),
+            "\"C:\\badpath\\app.exe\" --autostart"
+        );
     }
 
     #[test]

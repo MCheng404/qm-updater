@@ -24,7 +24,6 @@ impl Source {
         };
         crate::i18n::tr(key, &[])
     }
-
 }
 
 /// 一条可更新项
@@ -206,7 +205,8 @@ mod tests {
     #[test]
     fn notify_prefs_deserializes_legacy_without_stack() {
         // 旧版本没有 stack 字段：serde 默认值必须兜底成 list
-        let legacy = r#"{"mode":"app","position":"top-left","durationMs":6000,"opacity":70,"maxStack":2}"#;
+        let legacy =
+            r#"{"mode":"app","position":"top-left","durationMs":6000,"opacity":70,"maxStack":2}"#;
         let p: NotifyPrefs = serde_json::from_str(legacy).expect("旧配置应能反序列化");
         assert_eq!(p.stack, "list");
         assert_eq!(p.position, "top-left");

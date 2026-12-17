@@ -1,8 +1,9 @@
 use crate::model::{Source, UpdateItem};
-use crate::tr;
 use crate::sources::{npm_dist_tags, LogFn, UpdateSource};
+use crate::tr;
 use crate::util::{
-    cmd_exists, compare_version, extract_json_object, par_map, run_capture_status, run_stream,
+    cmd_exists, compare_version, extract_json_object, par_map, run_capture_status,
+    run_stream_with_timeout, truncate_chars, validate_identifier, CancelToken,
 };
 
 pub struct NpmSource;
@@ -23,8 +24,10 @@ impl UpdateSource for NpmSource {
         cmd_exists("npm")
     }
 
-    fn check(&self, log: LogFn) -> Vec<UpdateItem> {
+    fn check(&self, log: LogFn, token: &CancelToken) -> Vec<UpdateItem> {
         log("info", tr!("npm.checking"));
+        // 克隆一份进 par_map 工作线程：闭包要求 'static 捕获，不能借用外层令牌
+        let token = token.clone();
 
         // ⚠️ 不能用退出码判断成败。`npm outdated -g --json` 在**有可更新项时
         // 就以退出码 1 结束**（npm 用它表示"发现了 outdated"）。实测：
@@ -35,13 +38,14 @@ impl UpdateSource for NpmSource {
         // 原先这里只看 stdout、把"解析不出 JSON"一律当成"全部最新"，
         // 会在 registry 离线等真失败时打绿色 OK 谎报；上一轮改成看退出码
         // 之后又走向另一头：正常的更新检查被判成检查失败。
-        let (_code, out) = match run_capture_status("npm", &["outdated", "-g", "--json"], 45) {
-            Ok(v) => v,
-            Err(e) => {
-                log("err", tr!("npm.checkFailed", e));
-                return vec![];
-            }
-        };
+        let (_code, out) =
+            match run_capture_status("npm", &["outdated", "-g", "--json"], 45, Some(&token)) {
+                Ok(v) => v,
+                Err(e) => {
+                    log("err", tr!("npm.checkFailed", e));
+                    return vec![];
+                }
+            };
 
         let json_part = match extract_json_object(&out) {
             Some(s) => s,
@@ -56,14 +60,13 @@ impl UpdateSource for NpmSource {
                     }
                     _ => {
                         // 摘出第一行可读信息，避免把整段 JSON/错误堆栈塞进日志
-                        let detail = out
-                            .lines()
-                            .map(str::trim)
-                            .find(|l| !l.is_empty() && *l != "{")
-                            .unwrap_or("unknown error")
-                            .chars()
-                            .take(120)
-                            .collect::<String>();
+                        let detail = truncate_chars(
+                            out.lines()
+                                .map(str::trim)
+                                .find(|l| !l.is_empty() && *l != "{")
+                                .unwrap_or("unknown error"),
+                            120,
+                        );
                         log("err", tr!("npm.parseFailed", detail));
                     }
                 }
@@ -108,11 +111,11 @@ impl UpdateSource for NpmSource {
 
         // 提速：每个包只发一次 npm view（拿全部 dist-tag），
         // 原来是 dev / beta 各发一次 —— N 个包的 npm 进程数从 2N 降到 N。
-        let resolved = par_map(metas, 12, |(name, current, latest)| {
+        let resolved = par_map(metas, 12, move |(name, current, latest)| {
             let mut tag = "latest".to_string();
             let mut target = latest.clone();
 
-            let tags = npm_dist_tags(name);
+            let tags = npm_dist_tags(name, &token);
             if let Some(dev) = tags.iter().find(|(t, _)| t == "dev").map(|(_, v)| v) {
                 if compare_version(dev, &target) > 0 {
                     tag = "dev".to_string();
@@ -145,10 +148,7 @@ impl UpdateSource for NpmSource {
             if current.chars().any(|c| c.is_ascii_digit())
                 && compare_version(&target, &current) <= 0
             {
-                log(
-                    "cmd",
-                    tr!("npm.skipNotNewer", name, target, current),
-                );
+                log("cmd", tr!("npm.skipNotNewer", name, target, current));
                 continue;
             }
 
@@ -167,24 +167,30 @@ impl UpdateSource for NpmSource {
         if items.is_empty() {
             log("ok", tr!("npm.allLatest"));
         } else {
-            log(
-                "info",
-                tr!("npm.found", items.len()),
-            );
+            log("info", tr!("npm.found", items.len()));
         }
 
         items
     }
 
-    fn update(&self, item: &UpdateItem, log: LogFn) -> bool {
+    fn update(&self, item: &UpdateItem, log: LogFn, token: &CancelToken) -> bool {
+        // 包名 / tag 必须通过白名单校验：拒绝 shell 元字符，避免拼出第二条命令
+        if validate_identifier(&item.name).is_err() {
+            log("err", tr!("update.failed", item.name));
+            return false;
+        }
         let tag = item.tag.clone().unwrap_or_else(|| "latest".to_string());
+        if validate_identifier(&tag).is_err() {
+            log("err", tr!("update.failed", item.name));
+            return false;
+        }
         let label = format!("{}@{}", item.name, tag);
         log("info", tr!("update.starting", label));
 
         // 输出同时收集下来，失败时用来判断根因
         // （npm 自身依赖树损坏时只会打印 Cannot find module）
         let mut captured: Vec<String> = Vec::new();
-        let mut result = npm_install(&label, log, &mut captured);
+        let mut result = npm_install(&label, log, &mut captured, token);
 
         // 非 latest tag 装不上时，回退到正式版
         if result.is_err() && tag != "latest" {
@@ -193,7 +199,7 @@ impl UpdateSource for NpmSource {
                 log("warn", e.clone());
             }
             captured.clear();
-            result = npm_install(&format!("{}@latest", item.name), log, &mut captured);
+            result = npm_install(&format!("{}@latest", item.name), log, &mut captured, token);
             if result.is_ok() {
                 log("ok", tr!("npm.fallbackDone", item.name));
                 return true;
@@ -211,14 +217,17 @@ impl UpdateSource for NpmSource {
                 } else {
                     item.latest.clone()
                 };
-                log(
-                    "warn",
-                    tr!("npm.retryTemp", spec),
-                );
+                if validate_identifier(&spec).is_err() {
+                    log("err", tr!("update.failed", item.name));
+                    return false;
+                }
+                log("warn", tr!("npm.retryTemp", spec));
                 captured.clear();
-                let code = run_stream(
+                let code = run_stream_with_timeout(
                     "npx",
                     &["--yes", &format!("npm@{}", spec), "install", "-g", &label],
+                    120,
+                    Some(token),
                     |line| {
                         captured.push(line.to_string());
                         log("cmd", line.to_string());
@@ -240,10 +249,7 @@ impl UpdateSource for NpmSource {
                 .any(|l| l.contains("MODULE_NOT_FOUND") || l.contains("Cannot find module"))
             {
                 log("warn", tr!("npm.brokenTree"));
-                log(
-                    "warn",
-                    tr!("npm.brokenTreeFix"),
-                );
+                log("warn", tr!("npm.brokenTreeFix"));
             }
 
             log("err", tr!("update.failed", item.name));
@@ -257,13 +263,26 @@ impl UpdateSource for NpmSource {
 
 /// 执行一次 npm 全局安装。输出既写入日志，也收集到 `captured` 供失败诊断。
 /// 返回 `Ok(())` 成功，否则带上退出码 / 失败原因，供上层写入明确日志。
-fn npm_install(label: &str, log: LogFn, captured: &mut Vec<String>) -> Result<(), String> {
-    match run_stream("npm", &["install", "-g", label], |line| {
+fn npm_install(
+    label: &str,
+    log: LogFn,
+    captured: &mut Vec<String>,
+    token: &CancelToken,
+) -> Result<(), String> {
+    match run_stream_with_timeout("npm", &["install", "-g", label], 120, Some(token), |line| {
         captured.push(line.to_string());
         log("cmd", line.to_string());
     }) {
         Ok(0) => Ok(()),
-        Ok(c) => Err(tr!("update.exitCode", format!("npm install -g {}", label), c)),
-        Err(e) => Err(tr!("update.errorDetail", format!("npm install -g {}", label), e)),
+        Ok(c) => Err(tr!(
+            "update.exitCode",
+            format!("npm install -g {}", label),
+            c
+        )),
+        Err(e) => Err(tr!(
+            "update.errorDetail",
+            format!("npm install -g {}", label),
+            e
+        )),
     }
 }

@@ -3,7 +3,7 @@
  * 关于窗口（label=about）。
  * 由旧版 src/about.ts + about.html 移植为 Vue 响应式实现。
  */
-import { computed, onActivated, onMounted, ref } from 'vue';
+import { computed, onActivated, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { getVersion } from '@tauri-apps/api/app';
 import { open } from '@tauri-apps/plugin-shell';
@@ -24,6 +24,40 @@ const GITHUB_PROFILE = 'https://github.com/MCheng404';
 const GITHUB_REPO = 'https://github.com/MCheng404/qm-updater';
 /** GitHub Releases 列表（需要多条才能筛出桌面版，故用列表接口而非 /latest） */
 const REPO_API = 'https://api.github.com/repos/MCheng404/qm-updater/releases?per_page=20';
+/**
+ * 国内网络直连 api.github.com 经常被 403 限流或超时；这些代理会转发 API 且带
+ * Access-Control-Allow-Origin: *，可与官方直连并行竞速，取最先成功的一份。
+ */
+const REPO_API_MIRRORS = ['https://gh-proxy.org/', 'https://gh-proxy.com/'];
+
+/** 并行请求多个 GitHub 入口（直连 + 加速），返回最先成功的 JSON；全部失败才抛出错误。 */
+async function fetchGithubReleases(urls: string[], timeoutMs: number): Promise<unknown> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const attempts = urls.map(async (url) => {
+      const res = await fetch(url, {
+        headers: { Accept: 'application/vnd.github.v3+json' },
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json()) as unknown;
+    });
+    return await new Promise<unknown>((resolve, reject) => {
+      let pending = attempts.length;
+      let firstError: unknown = null;
+      for (const attempt of attempts) {
+        attempt.then(resolve).catch((error: unknown) => {
+          if (firstError === null) firstError = error;
+          pending -= 1;
+          if (pending === 0) reject(firstError);
+        });
+      }
+    });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
 
 const version = ref('—');
 const arch = ref('x64');
@@ -32,6 +66,12 @@ const checking = ref(false);
 
 type StatusKind = 'idle' | 'checking' | 'new' | 'ok' | 'error';
 const status = ref<{ kind: StatusKind; version?: string; url?: string }>({ kind: 'idle' });
+
+/** 组件是否仍挂载：卸载后不再回写状态 */
+let mounted = true;
+onBeforeUnmount(() => {
+  mounted = false;
+});
 
 const statusText = computed(() => {
   switch (status.value.kind) {
@@ -54,19 +94,16 @@ async function checkUpdate(): Promise<void> {
   checking.value = true;
   status.value = { kind: 'checking' };
 
-  // GitHub API 在国内网络下可能长时间无响应，必须加超时
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 8000);
-
+  // GitHub API 在国内网络下可能限流或长时间无响应：直连与镜像并行竞速，整体加超时
   try {
-    const res = await fetch(REPO_API, {
-      headers: { Accept: 'application/vnd.github.v3+json' },
-      signal: controller.signal,
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const releases: unknown = await res.json();
+    const releases = await fetchGithubReleases(
+      [REPO_API, ...REPO_API_MIRRORS.map((prefix) => `${prefix}${REPO_API}`)],
+      8000,
+    );
+    if (!mounted) return;
     const latest = pickLatestDesktopRelease(releases);
     const current = await getVersion();
+    if (!mounted) return;
 
     if (!latest) {
       // 列表里一个桌面版都没有：不能报"已是最新"，那是错误结论
@@ -77,12 +114,12 @@ async function checkUpdate(): Promise<void> {
       status.value = { kind: 'ok' };
     }
   } catch (e) {
+    if (!mounted) return;
     console.warn('[about] 检查更新失败', e);
     // 网络失败时明确提示错误，而不是谎报"已是最新版本"
     status.value = { kind: 'error' };
   } finally {
-    window.clearTimeout(timer);
-    checking.value = false;
+    if (mounted) checking.value = false;
   }
 }
 
@@ -98,15 +135,16 @@ onMounted(() => {
   // 版本号 + 架构 + 平台
   void getVersion()
     .then((v) => {
-      version.value = v;
+      if (mounted) version.value = v;
     })
     .catch(() => {
-      version.value = '—';
+      if (mounted) version.value = '—';
     });
 
   void ipc
     .getSystemInfo()
     .then((info) => {
+      if (!mounted) return;
       arch.value = info.arch === 'x86_64' ? 'x64' : info.arch === 'aarch64' ? 'ARM64' : info.arch;
       platform.value = info.platform === 'windows' ? 'Windows' : info.platform;
     })

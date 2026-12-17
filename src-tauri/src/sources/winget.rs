@@ -1,7 +1,10 @@
 use crate::model::{Source, UpdateItem};
-use crate::tr;
 use crate::sources::{LogFn, UpdateSource};
-use crate::util::{cmd_exists, extract_json_array, run_capture_status, run_stream};
+use crate::tr;
+use crate::util::{
+    cmd_exists, extract_json_array, run_capture_status, run_stream_with_timeout,
+    validate_identifier, CancelToken,
+};
 
 pub struct WingetSource;
 
@@ -14,7 +17,7 @@ impl UpdateSource for WingetSource {
         cmd_exists("winget")
     }
 
-    fn check(&self, log: LogFn) -> Vec<UpdateItem> {
+    fn check(&self, log: LogFn, token: &CancelToken) -> Vec<UpdateItem> {
         log("info", tr!("winget.checking"));
 
         // winget 1.30 的 upgrade 子命令不支持 --output json，
@@ -34,6 +37,7 @@ impl UpdateSource for WingetSource {
                 "--disable-interactivity",
             ],
             120,
+            Some(token),
         ) {
             Ok(v) => v,
             Err(e) => {
@@ -45,7 +49,14 @@ impl UpdateSource for WingetSource {
             let detail = out.trim().lines().next().unwrap_or("").to_string();
             log(
                 "err",
-                tr!("winget.checkFailed", if detail.is_empty() { code.to_string() } else { detail }),
+                tr!(
+                    "winget.checkFailed",
+                    if detail.is_empty() {
+                        code.to_string()
+                    } else {
+                        detail
+                    }
+                ),
             );
             return vec![];
         }
@@ -63,11 +74,16 @@ impl UpdateSource for WingetSource {
         parse_table(&out, log)
     }
 
-    fn update(&self, item: &UpdateItem, log: LogFn) -> bool {
+    fn update(&self, item: &UpdateItem, log: LogFn, token: &CancelToken) -> bool {
         let id = item.pkg_id.clone().unwrap_or_else(|| item.name.clone());
+        // 包 ID 必须通过白名单校验：拒绝 shell 元字符，避免拼出第二条命令
+        if validate_identifier(&id).is_err() {
+            log("err", tr!("update.failed", item.name));
+            return false;
+        }
         log("info", tr!("update.starting", item.name));
 
-        let code = run_stream(
+        let code = run_stream_with_timeout(
             "winget",
             &[
                 "upgrade",
@@ -78,6 +94,8 @@ impl UpdateSource for WingetSource {
                 "--accept-source-agreements",
                 "--disable-interactivity",
             ],
+            120,
+            Some(token),
             |line| log("cmd", line.to_string()),
         );
 
@@ -87,12 +105,22 @@ impl UpdateSource for WingetSource {
                 true
             }
             Ok(c) => {
-                log("err", tr!("update.exitCode", format!("winget upgrade --id {}", id), c));
+                log(
+                    "err",
+                    tr!("update.exitCode", format!("winget upgrade --id {}", id), c),
+                );
                 log("err", tr!("update.failed", item.name));
                 false
             }
             Err(e) => {
-                log("err", tr!("update.errorDetail", format!("winget upgrade --id {}", id), e));
+                log(
+                    "err",
+                    tr!(
+                        "update.errorDetail",
+                        format!("winget upgrade --id {}", id),
+                        e
+                    ),
+                );
                 log("err", tr!("update.failed", item.name));
                 false
             }
@@ -178,11 +206,16 @@ fn parse_table(out: &str, log: LogFn) -> Vec<UpdateItem> {
 /// 第 2 条是真正的兜底：换任何语言都成立。
 fn looks_like_usage_help(out: &str) -> bool {
     const MARKERS: &[&str] = &[
-        "无法识别", "使用情况", // 简体中文
-        "無法辨識", "使用方式", // 繁體中文
-        "Usage", "usage:", // 英文
-        "Неизвестн", "Использование", // 俄文
-        "認識され", "使用法", // 日文
+        "无法识别",
+        "使用情况", // 简体中文
+        "無法辨識",
+        "使用方式", // 繁體中文
+        "Usage",
+        "usage:", // 英文
+        "Неизвестн",
+        "Использование", // 俄文
+        "認識され",
+        "使用法", // 日文
     ];
     if MARKERS.iter().any(|m| out.contains(m)) {
         return true;
@@ -231,16 +264,16 @@ fn parse_row(line: &str) -> Option<UpdateItem> {
         return None;
     }
 
-Some(UpdateItem {
-    id: format!("winget:{}", id),
-    source: Source::Winget,
-    name: tokens[..name_end].join(" "),
-    current: current.to_string(),
-    latest: latest.to_string(),
-    tag: None,
-    pkg_id: Some(id.to_string()),
-    icon: None,
-})
+    Some(UpdateItem {
+        id: format!("winget:{}", id),
+        source: Source::Winget,
+        name: tokens[..name_end].join(" "),
+        current: current.to_string(),
+        latest: latest.to_string(),
+        tag: None,
+        pkg_id: Some(id.to_string()),
+        icon: None,
+    })
 }
 
 #[cfg(test)]
@@ -284,7 +317,10 @@ mod tests {
         // 名称过长导致列被压缩：名称与 ID 之间只剩一个空格
         let row = "Microsoft Windows Desktop Runtime - 8.0.19 (x64) Microsoft.DotNet.DesktopRuntime.8   8.0.19   8.0.31   winget";
         let item = parse_row(row).expect("应解析出条目");
-        assert_eq!(item.name, "Microsoft Windows Desktop Runtime - 8.0.19 (x64)");
+        assert_eq!(
+            item.name,
+            "Microsoft Windows Desktop Runtime - 8.0.19 (x64)"
+        );
         assert_eq!(
             item.pkg_id.as_deref(),
             Some("Microsoft.DotNet.DesktopRuntime.8")
@@ -307,4 +343,3 @@ mod tests {
         assert!(parse_row("").is_none());
     }
 }
-

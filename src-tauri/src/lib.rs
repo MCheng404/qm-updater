@@ -10,6 +10,8 @@ mod util;
 mod window;
 
 use std::collections::HashMap;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 // 注：`tr!` 由 i18n.rs 的 #[macro_export] 导出，在 crate 根可直接使用，
 // 这里**不能**再 `use crate::tr;`（会与根命名空间里的宏重复定义）。
@@ -18,6 +20,14 @@ use icon::fetch_icons_blocking;
 use model::{EnvStatus, IconEntry, ItemResult, LogLine, NotifyPrefs, Progress, Source, UpdateItem};
 use sources::{all_sources, source_for, LogFn, UpdateSource};
 use tauri::{AppHandle, Emitter, Manager};
+use util::CancelToken;
+
+/// 运行期共享状态：取消令牌贯穿检查 / 更新流程，命令取消或窗口关闭时
+/// 通知正在等待子进程的 runner 提前退出并 kill 子进程。
+/// （CancelToken 内部已是 Arc，克隆开销极低）
+struct RuntimeState {
+    cancel: CancelToken,
+}
 
 /// 统一的日志出口：**落盘 + 推送前端**。
 ///
@@ -66,19 +76,28 @@ async fn detect_env() -> Result<EnvStatus, String> {
 /// 主窗口前端在启动时、以及收到 lang-changed 事件时各调用一次。
 #[tauri::command]
 async fn set_language(lang: String) {
-    i18n::set_lang(&lang);
+    // 语言代码白名单：仅接受内置的 zh-CN / en-US，未知值忽略，避免脏数据进入后端日志文案
+    let normalized = lang.to_ascii_lowercase();
+    if normalized == "zh-cn" || normalized == "en-us" {
+        i18n::set_lang(&lang);
+    }
 }
 
 /// 检查全部可更新项，日志通过 update-log 事件流式推送
 #[tauri::command]
 async fn check_updates(app: AppHandle) -> Result<Vec<UpdateItem>, String> {
+    // 新一轮检查先复位令牌：上一次取消 / 超时不能残留到本次任务
+    let state = app.state::<RuntimeState>();
+    state.inner().cancel.reset();
+    let token = state.inner().cancel.clone();
     tauri::async_runtime::spawn_blocking(move || {
         // 各源并行探测：各自拉起独立子进程，串行会互相等待
         let handles: Vec<_> = all_sources()
             .into_iter()
             .map(|source| {
                 let a = app.clone();
-                std::thread::spawn(move || check_one(a, source))
+                let tok = token.clone();
+                std::thread::spawn(move || check_one(a, source, tok))
             })
             .collect();
 
@@ -103,26 +122,86 @@ struct SourceResult {
     items: Vec<UpdateItem>,
 }
 
-/// 在独立线程里探测单个源
-fn check_one(app: AppHandle, source: Box<dyn UpdateSource + Send>) -> Vec<UpdateItem> {
+/// 单个源检查的独立超时（秒）。runner 内部对子进程另有更细的超时，
+/// 这里兜底整个源：挂起 / panic 不再阻塞整体检查。
+const SOURCE_CHECK_TIMEOUT: Duration = Duration::from_secs(90);
+
+/// 在独立线程里探测单个源；超时取消令牌并回收子进程，panic 隔离不影响其它源。
+fn check_one(
+    app: AppHandle,
+    source: Box<dyn UpdateSource + Send>,
+    token: CancelToken,
+) -> Vec<UpdateItem> {
     if !source.available() {
-        emit_log(&app, "warn", tr!("log.skipMissing", source.source().label()));
+        emit_log(
+            &app,
+            "warn",
+            tr!("log.skipMissing", source.source().label()),
+        );
         return Vec::new();
     }
 
-    let logger = |level: &str, text: String| emit_log(&app, level, text);
-    let items = source.check(&logger);
+    let (tx, rx) = mpsc::channel::<Vec<UpdateItem>>();
+    let label = source.source();
+    let tok = token.clone();
+    let app2 = app.clone();
+    let inner = std::thread::spawn(move || {
+        let logger = |level: &str, text: String| emit_log(&app2, level, text);
+        let items = source.check(&logger, &tok);
+        let _ = tx.send(items.clone());
+        items
+    });
+
+    let deadline = Instant::now() + SOURCE_CHECK_TIMEOUT;
+    let result: Vec<UpdateItem> = loop {
+        match rx.recv_timeout(Duration::from_millis(250)) {
+            Ok(items) => break items,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                // 线程刚结束时继续排空通道；未结束且超过源级超时 → 取消并回收
+                if inner.is_finished() {
+                    continue;
+                }
+                if Instant::now() > deadline {
+                    token.cancel();
+                    break reap_source(inner, &app);
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => break reap_source(inner, &app),
+        }
+    };
 
     // 逐源推送结果（前端"边查边出"）。失败不影响返回值，收尾时仍会拿到完整列表。
     let _ = app.emit(
         "check-source-result",
         SourceResult {
-            source: source.source(),
-            items: items.clone(),
+            source: label,
+            items: result.clone(),
         },
     );
 
-    items
+    result
+}
+
+/// join 源检查线程：panic 时返回 `Err`，由上层落日志并给空列表，保证结果合并稳定。
+fn join_source(inner: std::thread::JoinHandle<Vec<UpdateItem>>) -> Result<Vec<UpdateItem>, ()> {
+    match inner.join() {
+        Ok(part) => Ok(part),
+        Err(_) => Err(()),
+    }
+}
+
+/// 回收源检查线程：panic 时记录日志并返回空列表，保证结果合并稳定。
+fn reap_source(
+    inner: std::thread::JoinHandle<Vec<UpdateItem>>,
+    app: &AppHandle,
+) -> Vec<UpdateItem> {
+    match join_source(inner) {
+        Ok(part) => part,
+        Err(_) => {
+            emit_log(app, "err", tr!("log.threadPanic"));
+            Vec::new()
+        }
+    }
 }
 
 /// 执行勾选的更新项，日志与进度通过事件推送
@@ -134,6 +213,10 @@ async fn start_update(app: AppHandle, items: Vec<UpdateItem>) -> Result<Vec<Item
     }
 
     let handle = app.clone();
+    // 新一轮更新先复位令牌，避免上次取消状态残留
+    let state = app.state::<RuntimeState>();
+    state.inner().cancel.reset();
+    let token = state.inner().cancel.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let logger = |level: &str, text: String| emit_log(&handle, level, text);
@@ -154,7 +237,7 @@ async fn start_update(app: AppHandle, items: Vec<UpdateItem>) -> Result<Vec<Item
                 },
             );
 
-            let ok = source_for(item.source).update(item, log);
+            let ok = source_for(item.source).update(item, log, &token);
 
             results.push(ItemResult {
                 id: item.id.clone(),
@@ -178,6 +261,13 @@ async fn start_update(app: AppHandle, items: Vec<UpdateItem>) -> Result<Vec<Item
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+/// 取消进行中的检查 / 更新任务：触发令牌，正在等待子进程的 runner 随即 kill 子进程并回收。
+#[tauri::command]
+async fn cancel_pending_tasks(state: tauri::State<'_, RuntimeState>) -> Result<(), String> {
+    state.cancel.cancel();
+    Ok(())
 }
 
 /// 打开"设置"页。
@@ -268,10 +358,12 @@ async fn set_ui_font_file(path: Option<String>) -> Result<(), String> {
 /// 查询当前自定义字体文件路径
 #[tauri::command]
 async fn get_ui_font_file() -> Option<String> {
-    tauri::async_runtime::spawn_blocking(|| font::current().map(|p| p.to_string_lossy().to_string()))
-        .await
-        .ok()
-        .flatten()
+    tauri::async_runtime::spawn_blocking(|| {
+        font::current().map(|p| p.to_string_lossy().to_string())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// 查询日志目录路径（设置面板展示用）
@@ -311,7 +403,12 @@ async fn send_notification(
     body: String,
     level: Option<String>,
 ) -> Result<(), String> {
-    let level = level.unwrap_or_else(|| "info".to_string());
+    // 通知级别白名单：未知级别回退 info，避免前端传入任意值
+    let level = level.unwrap_or_default();
+    let level = match level.as_str() {
+        "info" | "ok" | "warn" | "err" => level,
+        _ => "info".to_string(),
+    };
     // fire-and-forget：spawn_blocking 后立即返回
     tauri::async_runtime::spawn_blocking(move || {
         let _ = notify::show_toast(&app, &title, &body, &level);
@@ -328,6 +425,10 @@ async fn layout_notify(app: AppHandle, height: f64) -> Result<(), String> {
     let Some(window) = app.get_webview_window("notify") else {
         return Ok(());
     };
+    // 前端测量异常（NaN / 负数 / 过大）时不把非法值传给窗口尺寸接口
+    if !height.is_finite() || height < 0.0 {
+        return Ok(());
+    }
     let prefs = notify::load_prefs(&app);
     notify::layout(&window, &prefs.position, height)
 }
@@ -420,6 +521,11 @@ pub fn run_with_options(autostart: bool) {
         // Windows 上地址是 http://font.localhost/ui
         .register_uri_scheme_protocol(font::FONT_SCHEME, |_ctx, req| font::serve(&req))
         .setup(move |app| {
+            // 运行期共享状态：取消令牌贯穿检查 / 更新流程
+            app.manage(RuntimeState {
+                cancel: CancelToken::new(),
+            });
+
             // 通知窗口关闭时改为隐藏而非销毁，下次打开直接 show
             if let Some(window) = app.get_webview_window("notify") {
                 window::hide_on_close(&window);
@@ -488,6 +594,7 @@ pub fn run_with_options(autostart: bool) {
             detect_env,
             check_updates,
             start_update,
+            cancel_pending_tasks,
             open_settings,
             open_about,
             fetch_icons,
@@ -512,4 +619,38 @@ pub fn run_with_options(autostart: bool) {
         ])
         .run(tauri::generate_context!())
         .expect("启动 Tauri 应用失败");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_item() -> UpdateItem {
+        UpdateItem {
+            id: "npm:typescript".to_string(),
+            source: Source::Npm,
+            name: "typescript".to_string(),
+            current: "5.0".to_string(),
+            latest: "5.1".to_string(),
+            tag: Some("latest".to_string()),
+            pkg_id: None,
+            icon: None,
+        }
+    }
+
+    #[test]
+    fn join_source_keeps_normal_result() {
+        let h = std::thread::spawn(|| vec![sample_item()]);
+        let part = join_source(h).expect("正常线程应 join 成功");
+        assert_eq!(part.len(), 1);
+    }
+
+    #[test]
+    fn join_source_isolates_panic_without_propagating() {
+        let h: std::thread::JoinHandle<Vec<UpdateItem>> = std::thread::spawn(|| {
+            panic!("inner thread boom");
+        });
+        // panic 被 join 隔离为 Err，不会向上扩散到本测试线程
+        assert!(join_source(h).is_err());
+    }
 }

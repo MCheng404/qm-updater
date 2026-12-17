@@ -28,6 +28,8 @@ export const ipc = {
   /* ---- 更新检查 / 执行 ---- */
   checkUpdates: () => invoke<UpdateItem[]>('check_updates'),
   startUpdate: (items: UpdateItem[]) => invoke<ItemResult[]>('start_update', { items }),
+  /** 取消进行中的检查 / 更新任务：后端触发令牌并终止子进程 */
+  cancelPendingTasks: () => invoke<void>('cancel_pending_tasks'),
   fetchIcons: (items: UpdateItem[]) => invoke<Record<string, string>>('fetch_icons', { items }),
 
   /* ---- 图标缓存 ---- */

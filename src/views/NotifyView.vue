@@ -7,8 +7,8 @@
  * - 按 position 渲染堆叠方向（top-* 自上而下 / bottom-* 自下而上）
  * - 窗口尺寸贴合内容（透明留白会拦截鼠标点击），用 ResizeObserver 跟随
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import { listen } from '@tauri-apps/api/event';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import ToastCard from '../components/ToastCard.vue';
 import { useCrossWindowSync } from '../app/shared';
@@ -42,6 +42,20 @@ const root = ref<HTMLElement>();
 
 let seq = 0;
 let sizeObserver: ResizeObserver | null = null;
+/** 已注册的 Tauri 事件取消函数，卸载时统一注销 */
+const unlisteners: UnlistenFn[] = [];
+/** 待触发的延迟定时器（退出动画 / 隐藏窗口），卸载时统一清除 */
+const pendingTimers: number[] = [];
+
+/** 延迟执行并登记定时器，便于卸载时清除 */
+function later(fn: () => void, ms: number): void {
+  const id = window.setTimeout(() => {
+    const idx = pendingTimers.indexOf(id);
+    if (idx >= 0) pendingTimers.splice(idx, 1);
+    fn();
+  }, ms);
+  pendingTimers.push(id);
+}
 
 function getWindow(): ReturnType<typeof getCurrentWindow> | null {
   try {
@@ -161,7 +175,7 @@ function dismissToast(id: number, immediate = false): void {
     nextTick(syncWindowSize);
   } else {
     toasts.value[idx].out = true;
-    window.setTimeout(() => {
+    later(() => {
       const i = toasts.value.findIndex((t) => t.id === id);
       if (i >= 0) toasts.value.splice(i, 1);
       // 元素真正移除后再收缩窗口，避免动画期间窗口跳变
@@ -171,7 +185,7 @@ function dismissToast(id: number, immediate = false): void {
 
   // 栈空后延迟隐藏窗口（等待退出动画完成）
   if (toasts.value.length === 0) {
-    window.setTimeout(() => {
+    later(() => {
       if (toasts.value.length === 0) {
         void win?.hide().catch(() => undefined);
       }
@@ -182,9 +196,11 @@ function dismissToast(id: number, immediate = false): void {
 /* ============ 初始化 ============ */
 
 function listenSafe<T>(event: string, handler: (payload: T) => void): void {
-  void listen<T>(event, (e) => handler(e.payload)).catch((e) =>
-    console.warn(`[notify] ${event} 监听失败`, e),
-  );
+  void listen<T>(event, (e) => handler(e.payload))
+    .then((fn) => {
+      unlisteners.push(fn);
+    })
+    .catch((e) => console.warn(`[notify] ${event} 监听失败`, e));
 }
 
 onMounted(() => {
@@ -208,6 +224,15 @@ onMounted(() => {
 
   listenSafe<ToastPayload>('notify-toast', spawnToast);
   // theme-changed / font-changed 由 useCrossWindowSync 处理
+});
+
+onBeforeUnmount(() => {
+  sizeObserver?.disconnect();
+  sizeObserver = null;
+  for (const id of pendingTimers) window.clearTimeout(id);
+  pendingTimers.length = 0;
+  for (const fn of unlisteners) fn();
+  unlisteners.length = 0;
 });
 </script>
 

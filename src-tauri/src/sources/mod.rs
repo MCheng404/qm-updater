@@ -4,7 +4,7 @@ pub mod pip;
 pub mod winget;
 
 use crate::model::{Source, UpdateItem};
-use crate::util::{extract_json_object, run_capture_with_timeout};
+use crate::util::{extract_json_object, run_capture_with_timeout, CancelToken};
 
 /// 日志回调：level 取 info / ok / warn / err / cmd
 pub type LogFn<'a> = &'a dyn Fn(&str, String);
@@ -15,11 +15,11 @@ pub trait UpdateSource {
     /// 该源在当前机器是否可用
     fn available(&self) -> bool;
 
-    /// 探测可更新项
-    fn check(&self, log: LogFn) -> Vec<UpdateItem>;
+    /// 探测可更新项；`token` 用于外部取消时终止子进程。
+    fn check(&self, log: LogFn, token: &CancelToken) -> Vec<UpdateItem>;
 
-    /// 执行单个更新，返回是否成功
-    fn update(&self, item: &UpdateItem, log: LogFn) -> bool;
+    /// 执行单个更新，返回是否成功；`token` 用于外部取消时终止子进程。
+    fn update(&self, item: &UpdateItem, log: LogFn, token: &CancelToken) -> bool;
 }
 
 /// 全部已知更新源（检查时并行调度）
@@ -47,8 +47,13 @@ pub fn source_for(source: Source) -> Box<dyn UpdateSource + Send> {
 /// 相比"每个 tag 一次 npm view"，N 个包的 npm 进程数从 2N 降到 N。
 /// 超时用 12 秒（默认 30），网络慢时也不至于拖住整个检查。
 /// 取不到时返回空表，调用方按"没有额外 tag"处理。
-pub fn npm_dist_tags(pkg: &str) -> Vec<(String, String)> {
-    let out = match run_capture_with_timeout("npm", &["view", pkg, "dist-tags", "--json"], 12) {
+pub fn npm_dist_tags(pkg: &str, token: &CancelToken) -> Vec<(String, String)> {
+    let out = match run_capture_with_timeout(
+        "npm",
+        &["view", pkg, "dist-tags", "--json"],
+        12,
+        Some(token),
+    ) {
         Ok(o) => o,
         Err(_) => return Vec::new(),
     };

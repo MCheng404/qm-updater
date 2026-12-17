@@ -20,7 +20,7 @@ const SCREEN_PAD: f64 = 24.0;
 /// 默认通知偏好（独立应用通知、底部居中、显示 4 秒、透明度 88%）
 pub fn default_prefs() -> NotifyPrefs {
     NotifyPrefs {
-        mode: "native".to_string(),  // 默认走 Windows 原生通知（避免打扰）
+        mode: "native".to_string(), // 默认走 Windows 原生通知（避免打扰）
         position: "bottom-right".to_string(),
         duration_ms: 4500,
         opacity: 90,
@@ -32,7 +32,11 @@ pub fn default_prefs() -> NotifyPrefs {
 /// 通知偏好持久化文件：`%LOCALAPPDATA%\qm-updater\notify-prefs.json`
 fn prefs_path() -> Option<PathBuf> {
     let local = std::env::var("LOCALAPPDATA").ok()?;
-    Some(PathBuf::from(local).join("qm-updater").join("notify-prefs.json"))
+    Some(
+        PathBuf::from(local)
+            .join("qm-updater")
+            .join("notify-prefs.json"),
+    )
 }
 
 pub fn load_prefs(_app: &AppHandle) -> NotifyPrefs {
@@ -168,7 +172,13 @@ pub fn layout(window: &WebviewWindow, position: &str, height_css: f64) -> Result
     let ox = work.position.x as f64 / scale;
     let oy = work.position.y as f64 / scale;
 
-    let h = height_css.max(NOTIFY_MIN_H);
+    // 非法（NaN / 负数 / 过大）高度回退最小值并夹到上限，避免把 NaN 传给窗口尺寸接口
+    const NOTIFY_MAX_H: f64 = 720.0;
+    let mut h = height_css;
+    if !h.is_finite() || h < NOTIFY_MIN_H {
+        h = NOTIFY_MIN_H;
+    }
+    h = h.min(NOTIFY_MAX_H);
     let w = NOTIFY_W;
 
     window

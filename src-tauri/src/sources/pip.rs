@@ -1,7 +1,10 @@
 use crate::model::{Source, UpdateItem};
-use crate::tr;
 use crate::sources::{LogFn, UpdateSource};
-use crate::util::{cmd_exists, extract_json_array, run_capture_status, run_stream};
+use crate::tr;
+use crate::util::{
+    cmd_exists, extract_json_array, run_capture_status, run_stream_with_timeout, truncate_chars,
+    validate_identifier, CancelToken,
+};
 
 pub struct PipSource;
 
@@ -14,7 +17,7 @@ impl UpdateSource for PipSource {
         cmd_exists("pip")
     }
 
-    fn check(&self, log: LogFn) -> Vec<UpdateItem> {
+    fn check(&self, log: LogFn, token: &CancelToken) -> Vec<UpdateItem> {
         log("info", tr!("pip.checking"));
 
         // --disable-pip-version-check：省掉"检查 pip 自身是否有新版"的那次网络往返
@@ -28,8 +31,14 @@ impl UpdateSource for PipSource {
         // 解析不出数组 = 真失败（registry 损坏 / pip 自身异常），必须说清楚。
         let (_code, out) = match run_capture_status(
             "pip",
-            &["list", "--outdated", "--format=json", "--disable-pip-version-check"],
+            &[
+                "list",
+                "--outdated",
+                "--format=json",
+                "--disable-pip-version-check",
+            ],
             45,
+            Some(token),
         ) {
             Ok(v) => v,
             Err(e) => {
@@ -47,14 +56,13 @@ impl UpdateSource for PipSource {
                         log("ok", tr!("pip.allLatest"));
                     }
                     _ => {
-                        let detail = out
-                            .lines()
-                            .map(str::trim)
-                            .find(|l| !l.is_empty() && *l != "[")
-                            .unwrap_or("unknown error")
-                            .chars()
-                            .take(120)
-                            .collect::<String>();
+                        let detail = truncate_chars(
+                            out.lines()
+                                .map(str::trim)
+                                .find(|l| !l.is_empty() && *l != "[")
+                                .unwrap_or("unknown error"),
+                            120,
+                        );
                         log("err", tr!("pip.checkFailed", detail));
                     }
                 }
@@ -118,12 +126,23 @@ impl UpdateSource for PipSource {
         items
     }
 
-    fn update(&self, item: &UpdateItem, log: LogFn) -> bool {
+    fn update(&self, item: &UpdateItem, log: LogFn, token: &CancelToken) -> bool {
+        // 包名必须通过白名单校验：拒绝 shell 元字符，避免拼出第二条命令
+        if validate_identifier(&item.name).is_err() {
+            log("err", tr!("update.failed", item.name));
+            return false;
+        }
         log("info", tr!("update.starting", item.name));
 
-        let code = run_stream("pip", &["install", "--upgrade", &item.name], |line| {
-            log("cmd", line.to_string());
-        });
+        let code = run_stream_with_timeout(
+            "pip",
+            &["install", "--upgrade", &item.name],
+            120,
+            Some(token),
+            |line| {
+                log("cmd", line.to_string());
+            },
+        );
 
         match code {
             Ok(0) => {
@@ -131,12 +150,26 @@ impl UpdateSource for PipSource {
                 true
             }
             Ok(c) => {
-                log("err", tr!("update.exitCode", format!("pip install --upgrade {}", item.name), c));
+                log(
+                    "err",
+                    tr!(
+                        "update.exitCode",
+                        format!("pip install --upgrade {}", item.name),
+                        c
+                    ),
+                );
                 log("err", tr!("update.failed", item.name));
                 false
             }
             Err(e) => {
-                log("err", tr!("update.errorDetail", format!("pip install --upgrade {}", item.name), e));
+                log(
+                    "err",
+                    tr!(
+                        "update.errorDetail",
+                        format!("pip install --upgrade {}", item.name),
+                        e
+                    ),
+                );
                 log("err", tr!("update.failed", item.name));
                 false
             }

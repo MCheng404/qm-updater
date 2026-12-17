@@ -271,6 +271,7 @@ static TABLE: &[(&str, &str, &str)] = &[
     // 所以必须一起本地化，否则英文模式下仍会夹半句中文。
     ("util.execFailed", "执行 {} 失败: {}", "Failed to run {}: {}"),
     ("util.timeout", "{} 执行超时（{}秒）", "{} timed out after {}s"),
+    ("util.cancelled", "{} 已被取消", "{} cancelled"),
     ("util.spawnFailed", "启动 {} 失败: {}", "Failed to start {}: {}"),
     ("util.waitFailed", "等待 {} 失败: {}", "Failed waiting for {}: {}"),
     (
@@ -338,12 +339,7 @@ static TABLE_MAP: std::sync::OnceLock<HashMap<&'static str, (&'static str, &'sta
     std::sync::OnceLock::new();
 
 fn table() -> &'static HashMap<&'static str, (&'static str, &'static str)> {
-    TABLE_MAP.get_or_init(|| {
-        TABLE
-            .iter()
-            .map(|(k, zh, en)| (*k, (*zh, *en)))
-            .collect()
-    })
+    TABLE_MAP.get_or_init(|| TABLE.iter().map(|(k, zh, en)| (*k, (*zh, *en))).collect())
 }
 
 /// 便捷宏：`tr!("pip.found", items.len())`
@@ -366,9 +362,15 @@ mod tests {
     fn substitutes_placeholders_in_order() {
         // 测试直接改内存里的语言，不走 set_lang（否则会覆盖用户真实的 lang.txt）
         CURRENT.store(0, Ordering::Relaxed);
-        assert_eq!(tr("pip.found", &["3".to_string()]), "发现 3 个 pip 包可更新");
+        assert_eq!(
+            tr("pip.found", &["3".to_string()]),
+            "发现 3 个 pip 包可更新"
+        );
         CURRENT.store(1, Ordering::Relaxed);
-        assert_eq!(tr("pip.found", &["3".to_string()]), "Found 3 pip package(s) to update");
+        assert_eq!(
+            tr("pip.found", &["3".to_string()]),
+            "Found 3 pip package(s) to update"
+        );
         CURRENT.store(0, Ordering::Relaxed);
     }
 

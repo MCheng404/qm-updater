@@ -10,9 +10,9 @@
  */
 
 import { createPinia } from 'pinia';
-import { watch } from 'vue';
+import { onUnmounted, watch } from 'vue';
 import type { App } from 'vue';
-import { emit, listen } from '@tauri-apps/api/event';
+import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { i18n, LANG_KEY, normalizeLang, type Lang } from './i18n';
 import { applyTheme, sanitizeTheme, watchSystemTheme } from './theme';
 import { applyFont, loadFont, watchFont } from './font';
@@ -28,14 +28,18 @@ export const sharedPlugin = {
   },
 };
 
-/** 监听 Tauri 事件（非 Tauri 环境下静默失败） */
-function safeListen<T>(event: string, handler: (payload: T) => void): void {
-  void listen<T>(event, (e) => handler(e.payload)).catch(() => undefined);
-}
-
 export function useCrossWindowSync(): void {
   const theme = useThemeStore();
   const appSettings = useAppSettingsStore();
+  const unlisteners: UnlistenFn[] = [];
+  const cleanups: Array<() => void> = [];
+
+  /** 监听 Tauri 事件（非 Tauri 环境下静默失败），卸载时统一注销 */
+  function safeListen<T>(event: string, handler: (payload: T) => void): void {
+    void listen<T>(event, (e) => handler(e.payload))
+      .then((fn) => unlisteners.push(fn))
+      .catch(() => undefined);
+  }
 
   // 1. 初始应用主题与字体
   applyTheme(theme.state);
@@ -45,13 +49,13 @@ export function useCrossWindowSync(): void {
   safeListen<ThemeState>('theme-changed', (t) => theme.applyRemote(sanitizeTheme(t)));
 
   // 3. 系统主题变化：跟随模式的窗口就地重新应用（各窗口各自监听，无需广播）
-  watchSystemTheme(() => theme.reapplyIfSystem());
+  cleanups.push(watchSystemTheme(() => theme.reapplyIfSystem()));
 
   // 4. 应用设置广播：设置页改忽略列表 / 自动检查 → 其它窗口应用
   safeListen<AppSettings>(SETTINGS_CHANGED_EVENT, (s) => appSettings.applyRemote(s));
 
   // 5. 字体广播：设置页换字体 → 其它窗口应用
-  watchFont((f) => applyFont(f));
+  cleanups.push(watchFont((f) => applyFont(f)));
 
   // 6. 语言：本地切换 → 推送后端 + 广播；远端广播 → 应用（不再二次广播）
   const { locale } = i18n.global;
@@ -82,4 +86,11 @@ export function useCrossWindowSync(): void {
 
   // 7. 启动即把当前语言推给后端（后端 setup 阶段就要产出日志文案）
   void ipc.setLanguage(locale.value).catch(() => undefined);
+
+  onUnmounted(() => {
+    for (const fn of unlisteners) fn();
+    unlisteners.length = 0;
+    for (const cleanup of cleanups) cleanup();
+    cleanups.length = 0;
+  });
 }

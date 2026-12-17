@@ -11,7 +11,7 @@
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { listen } from '@tauri-apps/api/event';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ipc } from '../app/api';
 import { isItemIgnored } from '../app/app-settings';
@@ -65,6 +65,10 @@ export function useUpdater() {
   /** 仅"新一次扫描完成"为 true：播放入场动画；其余渲染一律 false */
   const animateItems = ref(false);
   const isAutostart = ref(false);
+  /** 组件是否仍挂载：卸载后不再回写状态、不再响应事件 */
+  const alive = ref(true);
+  /** 已注册的 Tauri 事件取消函数，卸载时统一注销 */
+  const unlisteners: UnlistenFn[] = [];
 
   const btnSel = ref<HTMLElement>();
   const statusRightEl = ref<HTMLElement>();
@@ -225,12 +229,14 @@ export function useUpdater() {
     try {
       const needIcons = list.filter((i) => !matchBuiltinIcon(i));
       const icons = await ipc.fetchIcons(needIcons);
+      if (!alive.value) return;
       if (icons && Object.keys(icons).length > 0) {
         for (const item of items.value) {
           if (icons[item.id]) item.icon = icons[item.id];
         }
       }
     } catch (e) {
+      if (!alive.value) return;
       setStatusRight('status.iconFailed', { error: shortError(e, 40) });
     }
   }
@@ -250,6 +256,7 @@ export function useUpdater() {
 
     try {
       const found = await ipc.checkUpdates();
+      if (!alive.value) return;
       items.value = found;
       // 只默认勾选「未被忽略」的项
       checked.value = new Set(
@@ -267,6 +274,7 @@ export function useUpdater() {
 
       await fetchIconsFor(found);
     } catch (e) {
+      if (!alive.value) return;
       // 检查失败时给明确的错误态，而不是让空列表谎报"全部最新"
       scanned.value = true;
       items.value = [];
@@ -274,7 +282,7 @@ export function useUpdater() {
       lastCheckError.value = errorMessage(e);
       setStatusLeft('status.checkFailed');
     } finally {
-      busy.value = false;
+      if (alive.value) busy.value = false;
     }
   }
 
@@ -286,6 +294,7 @@ export function useUpdater() {
 
     try {
       const results = await ipc.startUpdate(target);
+      if (!alive.value) return;
       const ok = results.filter((r) => r.ok).length;
       const bad = results.length - ok;
 
@@ -308,13 +317,14 @@ export function useUpdater() {
         .sendNotification(t('notify.updateComplete'), t('notify.updateResult', { ok, failed: bad }), level)
         .catch(() => undefined);
     } catch (e) {
+      if (!alive.value) return;
       const detail = errorMessage(e);
       setStatusLeft('status.updateFailed', { error: detail });
       void ipc
         .sendNotification(t('notify.updateFailed'), detail.slice(0, 80), 'err')
         .catch(() => undefined);
     } finally {
-      busy.value = false;
+      if (alive.value) busy.value = false;
     }
   }
 
@@ -343,9 +353,11 @@ export function useUpdater() {
   }
 
   function listenSafe<T>(event: string, handler: (payload: T) => void): void {
-    void listen<T>(event, (e) => handler(e.payload)).catch((e) =>
-      console.warn(`[main] ${event} 监听失败`, e),
-    );
+    void listen<T>(event, (e) => handler(e.payload))
+      .then((fn) => {
+        unlisteners.push(fn);
+      })
+      .catch((e) => console.warn(`[main] ${event} 监听失败`, e));
   }
 
   /**
@@ -355,6 +367,7 @@ export function useUpdater() {
   async function autostartCheck(): Promise<void> {
     try {
       const result = await ipc.checkUpdates();
+      if (!alive.value) return;
       // 与手动检查保持一致：items 保留全量，过滤交给 computed，
       // 这样状态栏才能算出"已忽略 N 项"
       items.value = result || [];
@@ -384,6 +397,7 @@ export function useUpdater() {
         }, 5000);
       }
     } catch (e) {
+      if (!alive.value) return;
       console.warn('[autostart] 静默检查失败', e);
       // 检查失败时也显示窗口，让用户知道出了问题
       const win = getWindow();
@@ -432,8 +446,13 @@ export function useUpdater() {
   });
 
   onUnmounted(() => {
+    alive.value = false;
     window.clearTimeout(checkTimer);
     window.clearTimeout(exitTimer);
+    for (const fn of unlisteners) {
+      fn();
+    }
+    unlisteners.length = 0;
   });
 
   return {

@@ -3,7 +3,8 @@ use std::cmp::Ordering;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::{mpsc, RwLock};
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+use std::sync::{mpsc, Arc, RwLock};
 use std::time::Duration;
 
 #[cfg(windows)]
@@ -11,6 +12,77 @@ use std::os::windows::process::CommandExt;
 
 #[cfg(windows)]
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// 子进程取消令牌：可跨线程克隆共享，用于在命令取消 / 窗口关闭时
+/// 通知正在等待子进程的 runner 提前退出并 kill 子进程，避免僵尸 / 孤儿进程。
+#[derive(Clone, Default)]
+pub struct CancelToken {
+    inner: Arc<AtomicBool>,
+}
+
+impl CancelToken {
+    pub fn new() -> Self {
+        Self {
+            inner: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// 触发取消：所有持有该令牌克隆的 runner 都会观察到。
+    pub fn cancel(&self) {
+        self.inner.store(true, AtomicOrdering::SeqCst);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.inner.load(AtomicOrdering::SeqCst)
+    }
+
+    /// 复位取消：新一轮检查 / 更新开始前调用，避免上一次取消状态残留，
+    /// 导致后续任务一启动就被判定为已取消。
+    pub fn reset(&self) {
+        self.inner.store(false, AtomicOrdering::SeqCst);
+    }
+}
+
+/// 包名 / 包 ID 等外部标识符的合法字符集。
+///
+/// 允许：字母数字、`.`、`_`、`-`、`@`、`/`、`[`、`]`（pip extras）、`+`、`:`。
+/// 拒绝：shell 元字符（`& | ; < > ( ) $`）、引号、反引号、换行 / 回车、空白、
+/// 花括号、感叹号、波浪号、脱字符、反斜杠等。
+///
+/// 这些标识符最终会进入 `cmd /C` 命令行；白名单把注入面压到纯标识符号集合内，
+/// 即便上游 registry / 注册表数据被污染，也拼不出第二条命令。
+pub fn validate_identifier(name: &str) -> Result<(), String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err("empty identifier".to_string());
+    }
+    for c in name.chars() {
+        // 控制字符（含 \r \n）、空白一律拒绝：trim 会剥掉首尾空白，
+        // 不能靠 trim 后再校验，否则尾部换行 / 回车会被漏判。
+        if c.is_control() || c.is_whitespace() {
+            return Err(format!("illegal character in identifier: {:?}", c));
+        }
+        let allowed = c.is_ascii_alphanumeric()
+            || matches!(c, '.' | '_' | '-' | '@' | '/' | '[' | ']' | '+' | ':');
+        if !allowed {
+            return Err(format!("illegal character in identifier: {:?}", c));
+        }
+    }
+    Ok(())
+}
+
+/// 按字符数截断字符串（用于日志 / 状态提示，避免整段错误堆栈刷屏）。
+pub fn truncate_chars(s: &str, max: usize) -> String {
+    let mut count = 0;
+    for (i, c) in s.char_indices() {
+        count += 1;
+        if count > max {
+            return format!("{}…", &s[..i]);
+        }
+        let _ = c;
+    }
+    s.to_string()
+}
 
 /// is_admin 结果缓存：应用运行期间管理员状态不会变化，
 /// 避免每次 OpenClaw 更新都启动 `net session` 子进程。
@@ -44,6 +116,27 @@ fn base_command(program: &str, args: &[&str]) -> Command {
     cmd
 }
 
+/// 终止子进程（含其子进程树）并回收。
+///
+/// Windows 上 `Command` 只直接持有 cmd 这一层；cmd 拉起的 npm / node 等孙进程
+/// 不会随 cmd 一起退出。这里用 `taskkill /T /F` 沿进程树向下终止，再 `wait` 回收，
+/// 避免超时 / 取消后留下孤儿进程继续跑。非 Windows 回退到直接 kill。
+#[cfg(windows)]
+fn kill_child_tree(child: &mut std::process::Child) {
+    let pid = child.id();
+    let _ = Command::new("taskkill")
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output();
+    let _ = child.wait();
+}
+
+#[cfg(not(windows))]
+fn kill_child_tree(child: &mut std::process::Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 /// 同上，但**把退出码一并带回**：返回 `(退出码, 输出)`。
 ///
 /// 为什么需要它：原 `run_capture*` 只看 stdout，退出码彻底丢失。
@@ -57,8 +150,9 @@ pub fn run_capture_status(
     program: &str,
     args: &[&str],
     timeout_secs: u64,
+    token: Option<&CancelToken>,
 ) -> Result<(i32, String), String> {
-    let out = run_capture_raw(program, args, timeout_secs)?;
+    let out = run_capture_raw(program, args, timeout_secs, token)?;
     Ok((out.0, out.1))
 }
 
@@ -67,8 +161,9 @@ pub fn run_capture_with_timeout(
     program: &str,
     args: &[&str],
     timeout_secs: u64,
+    token: Option<&CancelToken>,
 ) -> Result<String, String> {
-    run_capture_status(program, args, timeout_secs).map(|(_, text)| text)
+    run_capture_status(program, args, timeout_secs, token).map(|(_, text)| text)
 }
 
 /// `run_capture_status` 的实现：返回 `(退出码, 输出文本)`。
@@ -82,27 +177,32 @@ fn run_capture_raw(
     program: &str,
     args: &[&str],
     timeout_secs: u64,
+    token: Option<&CancelToken>,
 ) -> Result<(i32, String), String> {
     let mut lines: Vec<String> = Vec::new();
-    let code = run_stream_with_timeout(program, args, timeout_secs, |line| {
+    let code = run_stream_with_timeout(program, args, timeout_secs, token, |line| {
         lines.push(line.to_string());
     })?;
     Ok((code, lines.join("\n")))
 }
 
 /// 流式执行，逐行回调；返回进程退出码。默认 120 秒超时。
+#[allow(dead_code)]
 pub fn run_stream<F: FnMut(&str)>(program: &str, args: &[&str], on_line: F) -> Result<i32, String> {
-    run_stream_with_timeout(program, args, 120, on_line)
+    run_stream_with_timeout(program, args, 120, None, on_line)
 }
 
 /// 带超时的流式执行，逐行回调；返回进程退出码。
 ///
 /// 优化：用 250ms 轮询替代 100ms，减少 CPU 唤醒次数；
 /// 有输出时立即处理（recv_timeout 返回 Ok），无输出时才轮询检查子进程。
+///
+/// `token` 为可选取消令牌：触发后立即 kill 子进程并回收，返回取消错误。
 pub fn run_stream_with_timeout<F: FnMut(&str)>(
     program: &str,
     args: &[&str],
     timeout_secs: u64,
+    token: Option<&CancelToken>,
     mut on_line: F,
 ) -> Result<i32, String> {
     let mut child = base_command(program, args)
@@ -163,6 +263,12 @@ pub fn run_stream_with_timeout<F: FnMut(&str)>(
 
     // 接收输出 + 等待子进程，带总超时
     loop {
+        // 取消令牌优先：命令被取消 / 窗口关闭时立即终止子进程，避免孤儿进程继续跑。
+        if token.is_some_and(|t| t.is_cancelled()) {
+            kill_child_tree(&mut child);
+            return Err(tr!("util.cancelled", program));
+        }
+
         // 总超时检查必须在循环最外层，且与"有没有新输出"无关。
         //
         // 原来它只写在 `RecvTimeoutError::Timeout` 分支里，也就是"连续 250ms 没有
@@ -172,8 +278,7 @@ pub fn run_stream_with_timeout<F: FnMut(&str)>(
         // 每项更新，于是任何"卡住但仍在输出"的子进程都会让整个更新永久挂死，
         // 前端连超时错误都收不到。
         if std::time::Instant::now() > deadline {
-            let _ = child.kill();
-            let _ = child.wait();
+            kill_child_tree(&mut child);
             return Err(tr!("util.timeout", program, timeout_secs));
         }
 
@@ -205,10 +310,14 @@ pub fn run_stream_with_timeout<F: FnMut(&str)>(
                     match child.try_wait() {
                         Ok(Some(status)) => return Ok(status.code().unwrap_or(-1)),
                         Ok(None) => {
-                            if std::time::Instant::now() > deadline {
-                                let _ = child.kill();
-                                let _ = child.wait();
-                                return Err(tr!("util.timeout", program, timeout_secs));
+                            let cancelled = token.is_some_and(|t| t.is_cancelled());
+                            if cancelled || std::time::Instant::now() > deadline {
+                                kill_child_tree(&mut child);
+                                return Err(if cancelled {
+                                    tr!("util.cancelled", program)
+                                } else {
+                                    tr!("util.timeout", program, timeout_secs)
+                                });
                             }
                             std::thread::sleep(Duration::from_millis(20));
                         }
@@ -285,6 +394,7 @@ pub fn run_powershell(script: &str, timeout_secs: u64) -> Result<String, String>
             &path_str,
         ],
         timeout_secs,
+        None,
     );
 
     let _ = std::fs::remove_file(&path);
@@ -329,14 +439,15 @@ fn detect_admin() -> bool {
     let (tx, rx) = mpsc::channel::<bool>();
     std::thread::spawn(move || {
         let mut cmd = Command::new("net");
-        cmd.arg("session").stdout(Stdio::null()).stderr(Stdio::null());
+        cmd.arg("session")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         #[cfg(windows)]
         cmd.creation_flags(CREATE_NO_WINDOW);
         let result = cmd.status().map(|s| s.success()).unwrap_or(false);
         let _ = tx.send(result);
     });
-    rx.recv_timeout(Duration::from_secs(5))
-        .unwrap_or(false)
+    rx.recv_timeout(Duration::from_secs(5)).unwrap_or(false)
 }
 
 /// 本地时间的各字段（日志时间戳与按天分文件的日期都从这里取）。
@@ -554,7 +665,7 @@ where
 
 /// 当前 PATH 上 node 的版本号（去掉前缀 v），没装返回 None。
 pub fn node_version() -> Option<String> {
-    let raw = run_capture_with_timeout("node", &["-v"], 10).ok()?;
+    let raw = run_capture_with_timeout("node", &["-v"], 10, None).ok()?;
     let v = raw.trim().trim_start_matches('v').trim().to_string();
     if v.is_empty() {
         None
@@ -596,8 +707,8 @@ mod tests {
     #[test]
     fn capture_status_reports_nonzero_exit() {
         // Windows 上用 cmd 制造一个确定的失败退出码
-        let (code, text) = run_capture_status("cmd", &["/C", "exit 3"], 15)
-            .expect("cmd 应该能执行");
+        let (code, text) =
+            run_capture_status("cmd", &["/C", "exit 3"], 15, None).expect("cmd 应该能执行");
         assert_eq!(code, 3, "非 0 退出码必须原样回传，而不是被丢弃");
         // 失败时 stdout 为空，应回退到 stderr 或空串，但不能 panic
         let _ = text;
@@ -605,8 +716,8 @@ mod tests {
 
     #[test]
     fn capture_status_reports_zero_exit() {
-        let (code, text) = run_capture_status("cmd", &["/C", "echo", "hello"], 15)
-            .expect("cmd 应该能执行");
+        let (code, text) =
+            run_capture_status("cmd", &["/C", "echo", "hello"], 15, None).expect("cmd 应该能执行");
         assert_eq!(code, 0, "成功时退出码应为 0");
         assert!(
             text.contains("hello"),
@@ -691,8 +802,83 @@ mod tests {
     fn timeout_kills_long_running_process() {
         // ping 127.0.0.1 在 Windows 上会持续输出，旧实现超时后仍残留进程
         let started = std::time::Instant::now();
-        let res = run_capture_with_timeout("ping", &["-n", "10", "127.0.0.1"], 1);
+        let res = run_capture_with_timeout("ping", &["-n", "10", "127.0.0.1"], 1, None);
         assert!(res.is_err(), "超过 1 秒应返回超时错误");
         assert!(started.elapsed() < Duration::from_secs(5), "超时应及时生效");
+    }
+
+    #[test]
+    fn identifier_accepts_legal_package_names() {
+        for legal in [
+            "typescript",
+            "@scope/package",
+            "org.dot-net.runtime.8",
+            "pkg[extra]",
+            "vue-router_4",
+            "some+pkg",
+            "pip:name",
+        ] {
+            assert!(
+                validate_identifier(legal).is_ok(),
+                "合法标识被拒: {}",
+                legal
+            );
+        }
+    }
+
+    #[test]
+    fn identifier_rejects_shell_injection() {
+        for bad in [
+            "a&calc",
+            "a|dir",
+            "a;rm",
+            "a$(whoami)",
+            "a`whoami`",
+            "a\"b",
+            "a'b",
+            "a<b",
+            "a>b",
+            "a(b)",
+            "a b",
+            "a\nb",
+            "a\r",
+            "a\\b",
+            "",
+            "   ",
+        ] {
+            assert!(
+                validate_identifier(bad).is_err(),
+                "注入样例被放行: {:?}",
+                bad
+            );
+        }
+    }
+
+    #[test]
+    fn cancel_token_shares_state_across_clones() {
+        let token = CancelToken::new();
+        let other = token.clone();
+        assert!(!token.is_cancelled());
+        assert!(!other.is_cancelled());
+        other.cancel();
+        assert!(token.is_cancelled(), "取消必须对所有克隆生效");
+    }
+
+    #[test]
+    fn cancel_token_reset_clears_state() {
+        let token = CancelToken::new();
+        token.cancel();
+        assert!(token.is_cancelled());
+        token.reset();
+        assert!(!token.is_cancelled(), "复位后不应再判定为已取消");
+    }
+
+    #[test]
+    fn truncate_chars_limits_length_and_tails() {
+        assert_eq!(truncate_chars("hello", 10), "hello");
+        assert_eq!(truncate_chars("hello world", 5), "hello…");
+        // 多字节字符按字符计数，不能截断成半个 UTF-8
+        assert_eq!(truncate_chars("更新完成", 2), "更新…");
+        assert_eq!(truncate_chars("", 4), "");
     }
 }
