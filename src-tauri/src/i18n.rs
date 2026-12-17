@@ -39,10 +39,7 @@ pub fn set_lang(code: &str) {
     CURRENT.store(u8::from(en), Ordering::Relaxed);
 
     if let Some(path) = lang_path() {
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let _ = std::fs::write(&path, if en { "en-US" } else { "zh-CN" });
+        let _ = crate::util::write_atomic(&path, if en { b"en-US" } else { b"zh-CN" });
     }
 }
 
@@ -83,6 +80,16 @@ static TABLE: &[(&str, &str, &str)] = &[
     ),
     ("update.done", "{} 更新完成", "{} updated"),
     ("update.failed", "{} 更新失败", "{} update failed"),
+    (
+        "update.exitCode",
+        "{} 退出码：{}",
+        "{} exited with code {}",
+    ),
+    (
+        "update.errorDetail",
+        "{} 执行出错：{}",
+        "{} failed to run: {}",
+    ),
     // ---- 调度层（lib.rs）----
     (
         "log.threadPanic",
@@ -357,10 +364,12 @@ mod tests {
 
     #[test]
     fn substitutes_placeholders_in_order() {
-        set_lang("zh-CN");
+        // 测试直接改内存里的语言，不走 set_lang（否则会覆盖用户真实的 lang.txt）
+        CURRENT.store(0, Ordering::Relaxed);
         assert_eq!(tr("pip.found", &["3".to_string()]), "发现 3 个 pip 包可更新");
-        set_lang("en-US");
+        CURRENT.store(1, Ordering::Relaxed);
         assert_eq!(tr("pip.found", &["3".to_string()]), "Found 3 pip package(s) to update");
+        CURRENT.store(0, Ordering::Relaxed);
     }
 
     #[test]

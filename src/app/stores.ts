@@ -1,5 +1,5 @@
 /**
- * Pinia stores：主题与应用设置。
+ * Pinia stores：主题、应用设置、首次启动引导。
  *
  * 跨窗口同步模式（与旧版一致，但收拢到 store 里）：
  * - 本地修改 → commit()：应用 + 落盘 + emit Tauri 事件广播给其它窗口
@@ -12,14 +12,19 @@ import { emit } from '@tauri-apps/api/event';
 import {
   DEFAULT_THEME,
   PRESETS,
+  RADIUS_MAX,
+  RADIUS_MIN,
   applyMode,
   applyTheme,
   loadTheme,
+  sanitizeTheme,
   saveTheme,
   type ThemeMode,
   type ThemeState,
 } from './theme';
 import {
+  AUTOSTART_DELAY_MAX,
+  AUTOSTART_DELAY_MIN,
   SETTINGS_CHANGED_EVENT,
   DEFAULT_SETTINGS,
   ignorePermanently,
@@ -27,9 +32,12 @@ import {
   listIgnored,
   loadSettings,
   removeFromIgnore,
+  sanitizeSettings,
   saveSettings,
   type AppSettings,
 } from './app-settings';
+import { loadOnboarding, saveOnboarding, type OnboardingState } from './onboarding';
+import { clampInt } from './storage';
 
 export const useThemeStore = defineStore('theme', () => {
   const state = ref<ThemeState>(loadTheme());
@@ -41,11 +49,12 @@ export const useThemeStore = defineStore('theme', () => {
     void emit('theme-changed', JSON.parse(JSON.stringify(state.value))).catch(() => undefined);
   }
 
-  /** 收到其它窗口的广播：只应用，不广播 */
+  /** 收到其它窗口的广播：规整后只应用，不广播 */
   function applyRemote(t: ThemeState): void {
-    state.value = { ...t };
-    applyTheme(t);
-    saveTheme(t);
+    const clean = sanitizeTheme(t);
+    state.value = applyMode(clean, clean.mode);
+    applyTheme(state.value);
+    saveTheme(state.value);
   }
 
   /* ---- 各项修改 ---- */
@@ -58,7 +67,7 @@ export const useThemeStore = defineStore('theme', () => {
   }
 
   function setColor(key: 'accent' | 'text' | 'dim', value: string): void {
-    state.value = { ...state.value, [key]: value, presetId: 'custom' };
+    state.value = sanitizeTheme({ ...state.value, [key]: value, presetId: 'custom' });
     commit();
   }
 
@@ -74,7 +83,7 @@ export const useThemeStore = defineStore('theme', () => {
   }
 
   function setRadius(v: number): void {
-    state.value = { ...state.value, radius: v };
+    state.value = { ...state.value, radius: clampInt(v, RADIUS_MIN, RADIUS_MAX, state.value.radius) };
     commit();
   }
 
@@ -84,7 +93,7 @@ export const useThemeStore = defineStore('theme', () => {
   }
 
   function resetAll(): void {
-    state.value = { ...DEFAULT_THEME };
+    state.value = applyMode({ ...DEFAULT_THEME }, DEFAULT_THEME.mode);
     commit();
   }
 
@@ -124,7 +133,7 @@ export const useAppSettingsStore = defineStore('appSettings', () => {
   }
 
   function applyRemote(s: AppSettings): void {
-    state.value = { ...s };
+    state.value = sanitizeSettings(s);
   }
 
   /* ---- 各项修改 ---- */
@@ -135,7 +144,10 @@ export const useAppSettingsStore = defineStore('appSettings', () => {
   }
 
   function setAutostartDelay(v: number): void {
-    state.value = { ...state.value, autostartDelay: v };
+    state.value = {
+      ...state.value,
+      autostartDelay: clampInt(v, AUTOSTART_DELAY_MIN, AUTOSTART_DELAY_MAX, state.value.autostartDelay),
+    };
     commit();
   }
 
@@ -167,6 +179,45 @@ export const useAppSettingsStore = defineStore('appSettings', () => {
     removeIgnore,
     ignoredList,
   };
+});
+
+/**
+ * 首次启动引导状态。
+ * - maybeStartFirstRun()：正常启动且未完成过引导时自动进入（开机自启动静默模式不调用）
+ * - open()：从设置页重新进入引导
+ * - close()：从设置页重进时直接关闭（不改变已完成状态，已做的修改即时生效）
+ * - complete()：完成/跳过引导，持久化标记后关闭
+ */
+export const useOnboardingStore = defineStore('onboarding', () => {
+  const state = ref<OnboardingState>(loadOnboarding());
+  const active = ref(false);
+  /** 本次是否为首次启动自动进入（首启时引导独占窗口，不挂载主视图） */
+  const firstRun = ref(false);
+
+  function maybeStartFirstRun(): void {
+    if (state.value.completed) return;
+    firstRun.value = true;
+    active.value = true;
+  }
+
+  function open(): void {
+    firstRun.value = false;
+    active.value = true;
+  }
+
+  function close(): void {
+    active.value = false;
+    firstRun.value = false;
+  }
+
+  function complete(): void {
+    state.value = { completed: true, completedAt: new Date().toISOString() };
+    saveOnboarding(state.value);
+    active.value = false;
+    firstRun.value = false;
+  }
+
+  return { state, active, firstRun, maybeStartFirstRun, open, close, complete };
 });
 
 export { DEFAULT_SETTINGS };

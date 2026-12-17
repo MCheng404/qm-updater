@@ -23,19 +23,33 @@ export const LANGS: Array<{ code: Lang; label: string; flag: string }> = [
   { code: 'en-US', label: 'English', flag: '🇺🇸' },
 ];
 
-/** 与旧版 detectLang 一致：localStorage 优先，其次系统语言，兜底英文 */
-function detectLang(): Lang {
+/** 规范化语言代码：仅接受 zh-CN / en-US，其它回退英文 */
+export function normalizeLang(input: unknown): Lang {
+  return input === 'zh-CN' ? 'zh-CN' : 'en-US';
+}
+
+/** 检测系统语言：取系统首选语言（navigator.languages[0] → navigator.language），中文 → zh-CN，其它 → en-US */
+export function detectSystemLang(): Lang {
+  if (typeof navigator !== 'undefined') {
+    const list =
+      Array.isArray(navigator.languages) && navigator.languages.length > 0
+        ? navigator.languages
+        : [navigator.language];
+    const primary = list.find((l): l is string => typeof l === 'string' && l.length > 0);
+    if (primary && primary.toLowerCase().startsWith('zh')) return 'zh-CN';
+  }
+  return 'en-US';
+}
+
+/** 默认跟随系统语言；仅当用户在设置页手动选择过语言（localStorage 有有效记录）时才使用已保存值 */
+export function detectLang(): Lang {
   try {
-    const saved = localStorage.getItem(LANG_KEY) as Lang | null;
-    if (saved && (saved === 'zh-CN' || saved === 'en-US')) return saved;
+    const saved = localStorage.getItem(LANG_KEY);
+    if (saved === 'zh-CN' || saved === 'en-US') return saved;
   } catch {
     /* ignore */
   }
-  if (typeof navigator !== 'undefined') {
-    const sys = navigator.language;
-    if (sys.startsWith('zh')) return 'zh-CN';
-  }
-  return 'en-US';
+  return detectSystemLang();
 }
 
 export const i18n = createI18n({

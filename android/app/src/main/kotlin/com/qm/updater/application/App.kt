@@ -20,8 +20,14 @@ import org.koin.core.context.startKoin
 
 class App : Application(), SingletonImageLoader.Factory, KoinComponent {
 
+	companion object {
+		lateinit var instance: App
+			private set
+	}
+
 	override fun onCreate() {
 		super.onCreate()
+		instance = this
 
 		// 超时单位是秒。上游设为 10 秒，而 `pm install` 安装大 APK 很容易超过 10 秒，
 		// 会被 libsu 直接掐断并返回失败。这里改为 0（不设超时），由上层协程控制等待时长。

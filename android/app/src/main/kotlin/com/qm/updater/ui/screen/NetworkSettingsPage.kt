@@ -2,17 +2,17 @@ package com.qm.updater.ui.screen
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,24 +26,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
-import com.qm.updater.ui.component.SettingsGroup
 import com.qm.updater.ui.component.SettingsSubPage
+import com.qm.updater.ui.frontend.UiArrowRow
+import com.qm.updater.ui.frontend.UiButton
+import com.qm.updater.ui.frontend.UiDialog
+import com.qm.updater.ui.frontend.UiDropdownRow
+import com.qm.updater.ui.frontend.UiGroup
+import com.qm.updater.ui.frontend.UiIcon
+import com.qm.updater.ui.frontend.UiSectionTitle
+import com.qm.updater.ui.frontend.UiSwitchRow
+import com.qm.updater.ui.frontend.UiTextField
+import com.qm.updater.ui.frontend.UiText
+import com.qm.updater.ui.frontend.UiTextButton
+import com.qm.updater.ui.frontend.UiTextStyle
+import com.qm.updater.ui.frontend.frontendColors
+import com.qm.updater.util.net.MirrorOption
 import com.qm.updater.util.net.Mirrors
 import com.qm.updater.util.net.NetworkDiagnostics
 import com.qm.updater.viewmodel.SettingsViewModel
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.WorldClock
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 国内网络优化。
@@ -58,13 +58,16 @@ fun NetworkSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	val s = vm.state().collectAsStateWithLifecycle().value
 	val diagnostics by vm.diagnostics().collectAsStateWithLifecycle()
 	var showDiagnostics by remember { mutableStateOf(false) }
+	val githubItems = Mirrors.githubProxies.map { mirrorOptionLabel(it) }
+	val fdroidItems = Mirrors.fdroidMirrors.map { mirrorOptionLabel(it) }
+	val izzyItems = Mirrors.izzyMirrors.map { mirrorOptionLabel(it) }
 
 	SettingsSubPage(title = stringResource(R.string.settings_china_sources), onBack = onBack) { pad ->
 		LazyColumn(modifier = Modifier, contentPadding = pad) {
 			item {
-				SmallTitle(stringResource(R.string.settings_group_line))
-				SettingsGroup {
-					SwitchPreference(
+				UiSectionTitle(stringResource(R.string.settings_group_line))
+				UiGroup {
+					UiSwitchRow(
 						title = stringResource(R.string.use_china_mirror),
 						summary = stringResource(R.string.use_china_mirror_summary),
 						checked = s.useChinaMirror,
@@ -74,12 +77,12 @@ fun NetworkSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 			}
 
 			item {
-				SmallTitle(stringResource(R.string.settings_group_mirror))
-				SettingsGroup {
-					WindowDropdownPreference(
+				UiSectionTitle(stringResource(R.string.settings_group_mirror))
+				UiGroup {
+					UiDropdownRow(
 						title = stringResource(R.string.github_proxy),
 						summary = vm.effectiveGithubPrefix(),
-						items = Mirrors.githubProxies.map { it.label },
+						items = githubItems,
 						selectedIndex = s.githubProxyId.coerceIn(0, Mirrors.githubProxies.lastIndex),
 						onSelectedIndexChange = { vm.setGithubProxyId(it) }
 					)
@@ -90,7 +93,7 @@ fun NetworkSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 							onValueChange = vm::setGithubCustomProxy
 						)
 					}
-					SwitchPreference(
+					UiSwitchRow(
 						title = stringResource(R.string.github_proxy_downloads),
 						checked = s.githubProxyDownloads,
 						onCheckedChange = vm::setGithubProxyDownloads
@@ -99,12 +102,12 @@ fun NetworkSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 			}
 
 			item {
-				SmallTitle(stringResource(R.string.settings_group_repo))
-				SettingsGroup {
-					WindowDropdownPreference(
+				UiSectionTitle(stringResource(R.string.settings_group_repo))
+				UiGroup {
+					UiDropdownRow(
 						title = stringResource(R.string.fdroid_mirror),
 						summary = vm.effectiveFdroidRepo(),
-						items = Mirrors.fdroidMirrors.map { it.label },
+						items = fdroidItems,
 						selectedIndex = s.fdroidMirrorId.coerceIn(0, Mirrors.fdroidMirrors.lastIndex),
 						onSelectedIndexChange = { vm.setFdroidMirrorId(it) }
 					)
@@ -115,9 +118,9 @@ fun NetworkSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 							onValueChange = vm::setFdroidCustomUrl
 						)
 					}
-					WindowDropdownPreference(
+					UiDropdownRow(
 						title = stringResource(R.string.izzy_mirror),
-						items = Mirrors.izzyMirrors.map { it.label },
+						items = izzyItems,
 						selectedIndex = s.izzyMirrorId.coerceIn(0, Mirrors.izzyMirrors.lastIndex),
 						onSelectedIndexChange = { vm.setIzzyMirrorId(it) }
 					)
@@ -132,16 +135,17 @@ fun NetworkSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 			}
 
 			item {
-				SmallTitle(stringResource(R.string.settings_group_tools))
-				SettingsGroup {
-					ArrowPreference(
+				UiSectionTitle(stringResource(R.string.settings_group_tools))
+				UiGroup {
+					UiArrowRow(
 						title = stringResource(R.string.network_diagnostics),
 						summary = stringResource(R.string.network_diagnostics_summary),
-						startAction = {
-							Icon(
-								imageVector = MiuixIcons.WorldClock,
+						leading = {
+							UiIcon(
+								imageVector = Icons.Rounded.Public,
 								contentDescription = null,
-								modifier = Modifier.size(22.dp)
+								tint = frontendColors().primary,
+								size = 22.dp
 							)
 						},
 						onClick = {
@@ -178,8 +182,8 @@ fun ProxySettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	SettingsSubPage(title = stringResource(R.string.settings_proxy), onBack = onBack) { pad ->
 		LazyColumn(modifier = Modifier, contentPadding = pad) {
 			item {
-				SettingsGroup {
-					SwitchPreference(
+				UiGroup {
+					UiSwitchRow(
 						title = stringResource(R.string.proxy_enabled),
 						summary = stringResource(R.string.proxy_enabled_summary),
 						checked = s.proxyEnabled,
@@ -191,9 +195,9 @@ fun ProxySettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 			// 关闭时不渲染后面的输入框：留着三个灰掉的输入框只会让人以为还能填
 			if (s.proxyEnabled) {
 				item {
-					SmallTitle(stringResource(R.string.settings_group_proxy_detail))
-					SettingsGroup {
-						WindowDropdownPreference(
+					UiSectionTitle(stringResource(R.string.settings_group_proxy_detail))
+					UiGroup {
+						UiDropdownRow(
 							title = stringResource(R.string.proxy_type),
 							summary = stringResource(R.string.proxy_type_summary),
 							items = listOf(
@@ -217,12 +221,11 @@ fun ProxySettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun CustomUrlField(value: String, label: String, onValueChange: (String) -> Unit) = TextField(
+private fun CustomUrlField(value: String, label: String, onValueChange: (String) -> Unit) = UiTextField(
 	value = value,
 	onValueChange = onValueChange,
 	modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
 	label = label,
-	useLabelAsPlaceholder = true,
 	singleLine = true
 )
 
@@ -231,7 +234,7 @@ private fun ProxyPortField(current: Int, vm: SettingsViewModel) {
 	// 本地文本态：输入过程中不逐字符落库，避免"刚敲一位就被当成端口提交"
 	var text by remember(current) { mutableStateOf(if (current in 1..65535) current.toString() else "") }
 
-	TextField(
+	UiTextField(
 		value = text,
 		onValueChange = { input ->
 			val cleaned = input.filter { it.isDigit() }.take(5)
@@ -246,7 +249,6 @@ private fun ProxyPortField(current: Int, vm: SettingsViewModel) {
 		},
 		modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
 		label = stringResource(R.string.proxy_port),
-		useLabelAsPlaceholder = true,
 		singleLine = true,
 		keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
 	)
@@ -260,123 +262,146 @@ fun DiagnosticsDialog(
 	onRerun: () -> Unit,
 	onOptimize: () -> Unit,
 	onDismiss: () -> Unit
-) = OverlayDialog(
-	show = true,
-	title = stringResource(R.string.network_diagnostics),
-	summary = stringResource(R.string.network_diagnostics_summary),
-	onDismissRequest = onDismiss
 ) {
-	Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-		// 结果区必须自己限高并可滚动：诊断一次会返回近百条线路，
-		// 之前结果直接把下面的按钮挤出弹窗、而且整体推不动，用户根本点不到按钮。
-		// 现在把滚动限制在结果区内部，按钮固定在其下方。
-		Column(
-			modifier = Modifier
-				.fillMaxWidth()
-				.heightIn(max = 360.dp)
-				.verticalScroll(rememberScrollState()),
-			verticalArrangement = Arrangement.spacedBy(6.dp)
-		) {
-			when (state) {
-				SettingsViewModel.DiagnosticsState.Idle ->
-					Text(stringResource(R.string.diagnostics_hint))
+	val colors = frontendColors()
+	UiDialog(
+		title = stringResource(R.string.network_diagnostics),
+		summary = stringResource(R.string.network_diagnostics_summary),
+		onDismissRequest = onDismiss
+	) {
+		Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+			// 结果区必须自己限高并可滚动：诊断一次会返回近百条线路，
+			// 之前结果直接把下面的按钮挤出弹窗、而且整体推不动，用户根本点不到按钮。
+			// 现在把滚动限制在结果区内部，按钮固定在其下方。
+			Column(
+				modifier = Modifier
+					.fillMaxWidth()
+					.heightIn(max = 360.dp)
+					.verticalScroll(rememberScrollState()),
+				verticalArrangement = Arrangement.spacedBy(6.dp)
+			) {
+				when (state) {
+					SettingsViewModel.DiagnosticsState.Idle ->
+						UiText(stringResource(R.string.diagnostics_hint), style = UiTextStyle.Caption)
 
-				SettingsViewModel.DiagnosticsState.Running ->
-					Text(stringResource(R.string.diagnostics_running))
+					SettingsViewModel.DiagnosticsState.Running ->
+						UiText(stringResource(R.string.diagnostics_running), style = UiTextStyle.Caption)
 
-				is SettingsViewModel.DiagnosticsState.Done -> {
-					// 分组 + 最快优先 + 每组只显示前若干条。
-					// 接入 78 个 GitHub 节点后，平铺列表会长到没法看；而这个界面的目的
-					// 只是「挑一条能用的、最快的」，所以按类别收起、按延迟排序最有价值。
-					val byKind = state.results.groupBy { it.kind }
-					listOf(
-						NetworkDiagnostics.Kind.GITHUB,
-						NetworkDiagnostics.Kind.FDROID,
-						NetworkDiagnostics.Kind.SOURCE
-					).forEach { kind ->
-						val items = byKind[kind] ?: return@forEach
-						val sorted = items.sortedWith(compareBy({ !it.ok }, { it.millis }))
-						val best = sorted.firstOrNull { it.ok }
-						val usable = sorted.count { it.ok }
+					is SettingsViewModel.DiagnosticsState.Done -> {
+						// 分组 + 最快优先 + 每组只显示前若干条。
+						// 接入 78 个 GitHub 节点后，平铺列表会长到没法看；而这个界面的目的
+						// 只是「挑一条能用的、最快的」，所以按类别收起、按延迟排序最有价值。
+						val byKind = state.results.groupBy { it.kind }
+						listOf(
+							NetworkDiagnostics.Kind.GITHUB,
+							NetworkDiagnostics.Kind.FDROID,
+							NetworkDiagnostics.Kind.SOURCE
+						).forEach { kind ->
+							val items = byKind[kind] ?: return@forEach
+							val sorted = items.sortedWith(compareBy({ !it.ok }, { it.millis }))
+							val best = sorted.firstOrNull { it.ok }
+							val usable = sorted.count { it.ok }
 
-						Text(
-							text = diagnosticsKindLabel(kind) + "  ·  " +
-								stringResource(R.string.diagnostics_usable_count, usable, items.size),
-							style = MiuixTheme.textStyles.footnote2,
-							color = MiuixTheme.colorScheme.primary,
-							modifier = Modifier.padding(top = 10.dp)
-						)
-						Text(
-							text = if (best != null) {
-								stringResource(R.string.diagnostics_fastest, best.label, best.millis)
-							} else {
-								stringResource(R.string.diagnostics_none_usable)
-							},
-							style = MiuixTheme.textStyles.footnote1,
-							color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-						)
-
-						sorted.take(DIAGNOSTICS_MAX_ROWS).forEach { DiagnosticsRow(it) }
-						if (sorted.size > DIAGNOSTICS_MAX_ROWS) {
-							Text(
-								text = stringResource(
-									R.string.diagnostics_more_hidden,
-									sorted.size - DIAGNOSTICS_MAX_ROWS
-								),
-								style = MiuixTheme.textStyles.footnote2,
-								color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+							UiText(
+								text = diagnosticsKindLabel(kind) + "  ·  " +
+									stringResource(R.string.diagnostics_usable_count, usable, items.size),
+								style = UiTextStyle.Tiny,
+								color = colors.primary,
+								modifier = Modifier.padding(top = 10.dp)
 							)
+							UiText(
+								text = if (best != null) {
+									stringResource(R.string.diagnostics_fastest, diagnosticLabel(best), best.millis)
+								} else {
+									stringResource(R.string.diagnostics_none_usable)
+								},
+								style = UiTextStyle.Caption,
+								color = colors.secondaryText
+							)
+
+							sorted.take(DIAGNOSTICS_MAX_ROWS).forEach { DiagnosticsRow(it) }
+							if (sorted.size > DIAGNOSTICS_MAX_ROWS) {
+								UiText(
+									text = stringResource(
+										R.string.diagnostics_more_hidden,
+										sorted.size - DIAGNOSTICS_MAX_ROWS
+									),
+									style = UiTextStyle.Tiny,
+									color = colors.secondaryText
+								)
+							}
 						}
 					}
 				}
 			}
-		}
 
-		// 按钮合并为「优化线路」：原先后要用户分别点「使用最快 GitHub 线路」和
-		// 「使用最快 F-Droid 线路」两次，而且按钮被结果挤下去还推不动。
-		// 现在一次把两类都调到实测最快的线路。
-		Row(
-			modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-			horizontalArrangement = Arrangement.spacedBy(10.dp),
-			verticalAlignment = Alignment.CenterVertically
-		) {
-			TextButton(text = stringResource(R.string.diagnostics_rerun), onClick = onRerun)
-			TextButton(text = stringResource(R.string.diagnostics_optimize), onClick = onOptimize)
-		}
-		Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-			Text(stringResource(R.string.close))
+			// 按钮合并为「优化线路」：原先后要用户分别点「使用最快 GitHub 线路」和
+			// 「使用最快 F-Droid 线路」两次，而且按钮被结果挤下去还推不动。
+			// 现在一次把两类都调到实测最快的线路。
+			Row(
+				modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+				horizontalArrangement = Arrangement.spacedBy(10.dp),
+				verticalAlignment = Alignment.CenterVertically
+			) {
+				UiTextButton(text = stringResource(R.string.diagnostics_rerun), onClick = onRerun)
+				UiTextButton(text = stringResource(R.string.diagnostics_optimize), onClick = onOptimize)
+			}
+			UiButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+				UiText(
+					text = stringResource(R.string.close),
+					style = UiTextStyle.Label,
+					color = colors.onPrimary
+				)
+			}
 		}
 	}
 }
 
 @Composable
-private fun DiagnosticsRow(result: NetworkDiagnostics.Result) = Row(
-	modifier = Modifier.fillMaxWidth(),
-	verticalAlignment = Alignment.CenterVertically
-) {
-	Text(
-		text = if (result.ok) "✓" else "✕",
-		color = if (result.ok) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.error,
-		style = MiuixTheme.textStyles.body1
-	)
-	Text(
-		text = "  " + result.label,
-		style = MiuixTheme.textStyles.body2,
-		maxLines = 1,
-		overflow = TextOverflow.Ellipsis,
-		modifier = Modifier.weight(1f)
-	)
-	Text(
-		text = if (result.ok) result.millis.toString() + " ms" else result.detail,
-		style = MiuixTheme.textStyles.footnote1,
-		color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-		maxLines = 1,
-		modifier = Modifier.widthIn(max = 130.dp)
-	)
+private fun DiagnosticsRow(result: NetworkDiagnostics.Result) {
+	val colors = frontendColors()
+	Row(
+		modifier = Modifier.fillMaxWidth(),
+		verticalAlignment = Alignment.CenterVertically
+	) {
+		UiText(
+			text = if (result.ok) "✓" else "✕",
+			color = if (result.ok) colors.primary else colors.error,
+			style = UiTextStyle.Body
+		)
+		UiText(
+			text = "  " + diagnosticLabel(result),
+			style = UiTextStyle.Sub,
+			maxLines = 1,
+			overflow = TextOverflow.Ellipsis,
+			modifier = Modifier.weight(1f)
+		)
+		UiText(
+			text = if (result.ok) result.millis.toString() + " ms" else diagnosticDetail(result),
+			style = UiTextStyle.Caption,
+			color = colors.secondaryText,
+			maxLines = 1,
+			modifier = Modifier.widthIn(max = 130.dp)
+		)
+	}
 }
 
 /** 诊断结果每组最多显示多少条。 */
 private const val DIAGNOSTICS_MAX_ROWS = 8
+
+@Composable
+private fun mirrorOptionLabel(option: MirrorOption): String {
+	val res = Mirrors.labelResFor(option.value)
+	return if (res != 0) stringResource(res) else option.label
+}
+
+@Composable
+private fun diagnosticLabel(result: NetworkDiagnostics.Result): String =
+	if (result.labelRes != 0) stringResource(result.labelRes) else result.label
+
+@Composable
+private fun diagnosticDetail(result: NetworkDiagnostics.Result): String =
+	if (!result.ok && result.detailRes != 0) stringResource(result.detailRes) else result.detail
 
 @Composable
 private fun diagnosticsKindLabel(kind: NetworkDiagnostics.Kind): String = when (kind) {

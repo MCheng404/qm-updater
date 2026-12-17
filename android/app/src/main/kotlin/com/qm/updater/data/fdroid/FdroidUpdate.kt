@@ -24,5 +24,7 @@ fun FdroidUpdate.toAppUpdate(current: AppInstalled?, source: Source, url: String
     else
         "${url}icons-640/${app.icon}".toUri(),
     Link.Url("$url${apk.apkName}"),
-    if (current != null) app.localized["en-US"]?.whatsNew.orEmpty() else app.localized["en-US"]?.summary.orEmpty()
+    if (current != null) app.localized["en-US"]?.whatsNew.orEmpty() else app.localized["en-US"]?.summary.orEmpty(),
+    // 索引里的 APK 摘要（index-v1 的 hash 字段，默认算法为 sha256）；下载完成后由 Downloader 校验
+    apk.hash.takeIf { apk.hashType.isBlank() || apk.hashType.equals("sha256", ignoreCase = true) }.orEmpty()
 )

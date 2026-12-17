@@ -1,5 +1,12 @@
 package com.qm.updater.ui.component
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,106 +18,145 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.qm.updater.R
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Help
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.qm.updater.ui.frontend.LocalBottomOverlayInset
+import com.qm.updater.ui.frontend.MorphProgressIndicator
+import com.qm.updater.ui.frontend.UiIcon
+import com.qm.updater.ui.frontend.UiText
+import com.qm.updater.ui.frontend.UiTextStyle
+import com.qm.updater.ui.frontend.frontendColors
 
-/** 统一的应用列表容器。 */
+/**
+ * 统一的应用列表容器（两套前端共用；卡片本身由 [UiCard] 负责观感差异）。
+ *
+ * [contentPadding] 默认底部附加 [LocalBottomOverlayInset]（Miuix GPU 模糊底栏高度）：
+ * 列表可以滚到底栏下方被模糊，但最后一张卡片能完整滚出底栏上方。
+ */
 @Composable
 fun AppList(
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-    content: LazyListScope.() -> Unit
+	modifier: Modifier = Modifier,
+	state: LazyListState = rememberLazyListState(),
+	contentPadding: PaddingValues = PaddingValues(
+		start = 12.dp,
+		end = 12.dp,
+		top = 8.dp,
+		bottom = 8.dp + LocalBottomOverlayInset.current
+	),
+	content: LazyListScope.() -> Unit
 ) = LazyColumn(
-    modifier = modifier.fillMaxSize(),
-    contentPadding = contentPadding,
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-    content = content
+	modifier = modifier.fillMaxSize(),
+	state = state,
+	contentPadding = contentPadding,
+	verticalArrangement = Arrangement.spacedBy(10.dp),
+	content = content
 )
 
 /** 骨架屏：用几张空卡片占位，避免整屏白。 */
 @Composable
 fun LoadingList(modifier: Modifier = Modifier) = AppList(modifier) {
-    items(8) {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.height(68.dp)) {}
-        }
-    }
+	items(8, key = { "skeleton-$it" }, contentType = { "skeleton" }) {
+		Box(
+			Modifier
+				.fillMaxWidth()
+				.height(76.dp)
+				.clip(RoundedCornerShape(22.dp))
+				.background(frontendColors().cardContainer)
+		)
+	}
 }
 
 @Composable
 fun EmptyState(
-    text: String,
-    modifier: Modifier = Modifier,
-    detail: String? = null,
-    hint: String? = null
+	text: String,
+	modifier: Modifier = Modifier,
+	detail: String? = null,
+	hint: String? = null
 ) = Box(
-    modifier.fillMaxSize(),
-    contentAlignment = Alignment.Center
+	modifier.fillMaxSize(),
+	contentAlignment = Alignment.Center
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.padding(horizontal = 32.dp)
-    ) {
-        Icon(
-            imageVector = MiuixIcons.Help,
-            contentDescription = null,
-            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            modifier = Modifier.size(48.dp)
-        )
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.body1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            textAlign = TextAlign.Center
-        )
-        if (detail != null) {
-            Text(
-                text = detail,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                textAlign = TextAlign.Center
-            )
-        }
-        if (hint != null) {
-            Text(
-                text = hint,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
+	val colors = frontendColors()
+	Column(
+		horizontalAlignment = Alignment.CenterHorizontally,
+		verticalArrangement = Arrangement.spacedBy(12.dp),
+		modifier = Modifier.padding(horizontal = 32.dp)
+	) {
+		UiIcon(
+			imageVector = Icons.Rounded.HelpOutline,
+			contentDescription = null,
+			tint = colors.secondaryText,
+			size = 44.dp
+		)
+		UiText(
+			text = text,
+			style = UiTextStyle.Body,
+			color = colors.secondaryText,
+			textAlign = TextAlign.Center
+		)
+		if (detail != null) {
+			UiText(
+				text = detail,
+				style = UiTextStyle.Caption,
+				color = colors.secondaryText,
+				textAlign = TextAlign.Center
+			)
+		}
+		if (hint != null) {
+			UiText(
+				text = hint,
+				style = UiTextStyle.Caption,
+				color = colors.secondaryText.copy(alpha = 0.8f),
+				textAlign = TextAlign.Center
+			)
+		}
+	}
 }
 
 @Composable
 fun ErrorState(text: String = stringResource(R.string.something_went_wrong)) =
-    EmptyState(text)
+	EmptyState(text)
 
-/** 首次加载时的居中指示器。 */
+/**
+ * 首次加载时的居中指示器。
+ *
+ * 形变动画由 androidx graphics-shapes 的 Morph 驱动：八角星 ↔ 圆 往复形变。
+ */
 @Composable
-fun LoadingIndicator(modifier: Modifier = Modifier) = Box(
-    modifier.fillMaxSize(),
-    contentAlignment = Alignment.Center
-) {
-    InfiniteProgressIndicator(
-        color = MiuixTheme.colorScheme.primary,
-        size = 44.dp,
-        modifier = Modifier.padding(4.dp)
-    )
+fun LoadingIndicator(modifier: Modifier = Modifier) {
+	val transition = rememberInfiniteTransition(label = "LoadingMorph")
+	val progress by transition.animateFloat(
+		initialValue = 0f,
+		targetValue = 1f,
+		animationSpec = infiniteRepeatable(
+			animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+			repeatMode = RepeatMode.Reverse
+		),
+		label = "MorphProgress"
+	)
+	Box(
+		modifier.fillMaxSize(),
+		contentAlignment = Alignment.Center
+	) {
+		MorphProgressIndicator(
+			progress = progress,
+			modifier = Modifier.size(46.dp),
+			color = frontendColors().primary
+		)
+	}
 }
 
 /**
@@ -121,21 +167,26 @@ fun LoadingIndicator(modifier: Modifier = Modifier) = Box(
  */
 @Composable
 fun RefreshingView(
-    text: String,
-    modifier: Modifier = Modifier
+	text: String,
+	modifier: Modifier = Modifier
 ) = Box(
-    modifier = modifier.fillMaxSize(),
-    contentAlignment = Alignment.Center
+	modifier = modifier.fillMaxSize(),
+	contentAlignment = Alignment.Center
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        CircularProgressIndicator(modifier = Modifier.size(34.dp))
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-        )
-    }
+	val colors = frontendColors()
+	Column(
+		horizontalAlignment = Alignment.CenterHorizontally,
+		verticalArrangement = Arrangement.spacedBy(14.dp)
+	) {
+		CircularProgressIndicator(
+			modifier = Modifier.size(34.dp),
+			color = colors.primary,
+			trackColor = colors.divider
+		)
+		UiText(
+			text = text,
+			style = UiTextStyle.Caption,
+			color = colors.secondaryText
+		)
+	}
 }

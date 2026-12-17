@@ -30,7 +30,18 @@
 
 ### 安卓端（`android/`）
 
-- 🔍 **多源更新** — APKPure / Aurora / GitHub Release 聚合，批量检查更新
+- 🔍 **多源更新** — 应用宝 / 官网直链 / vivo / 小米 / APKMirror / APKPure / Aptoide / F-Droid / IzzyOnDroid / GitHub / GitLab / Google Play 聚合，批量检查更新
+- 🌐 **官网直链源（默认开启）** — 直接从软件官网页面/官方接口解析最新 APK：内置 12 个常用应用主动适配（微信、哔哩哔哩、QQ、QQ 音乐、网易云音乐、腾讯视频、爱奇艺、百度地图、支付宝、斗鱼、WPS Office、迅雷），支持解析版本号、versionCode 与 ABI 分流（微信 arm64 / QQ x64、B 站 android64、爱奇艺/斗鱼/WPS 等排除 TV、HD、极速版等变体）；通用解析器扫描页面/内联脚本/同域下载页并跟随跳转；支持添加自定义官网，搜索框可直接输入官网地址或域名；下载前拿不到包名/版本/签名时显示「待下载识别」，下载后自动解析真实元数据并校验包名、回填缓存用于后续更新扫描；前台/后台（MCP）安装均接入
+- 🎨 **双前端架构（运行时切换）** — 「设置 → 外观 → 界面风格」一键切换 **Miuix**（HyperOS 风格，全部机型）与 **Liquid Glass**（Glasmio + AndroidLiquidGlass/backdrop 液态玻璃材质 + androidx graphics-shapes 连续曲率圆角/形变，要求 Android 12+，低版本自动回落 Miuix），切换即时生效并持久化
+- 🧾 **开源引用透明** — 关于页逐项列出全部界面库与依赖（Miuix、Glasmio、AndroidLiquidGlass、androidx graphics-shapes、Haze、ProfileInstaller、AppMarket 等）及可点击的仓库链接
+- ⚡ **GPU 加速与流畅度** — Haze 2.2.0 让 Miuix 前端底栏对滚动内容做 GPU 硬件模糊（Android 12+ RenderEffect）；自研 `Modifier.gpuBlur()` 用 RenderEffect 柔化 Liquid Glass 壁纸；设置 → 外观可开关「GPU 加速」；列表 `contentType` / `@Immutable` 模型 / Baseline Profile 安装器（`androidx.profileinstaller`）减少掉帧
+- 🧪 **本地 WSL 模拟 CI** — `bash scripts/wsl-android-ci.sh` 在 WSL 复刻 `release.yml` / `test-build.yml` 的 Android job（JDK 17、版本号注入、release APK 收集与 SHA256 校验）
+- ✅ **下载校验** — 应用宝 / F-Droid 更新按远端 SHA-256 校验下载文件；应用宝校验 APK 签名与下架状态，F-Droid 严格比对已装签名，小米通道合并 listApp/miuiApp 重复候选
+- 🚀 **多线程下载加速** — 后端接入 [Yukitoki Download Manager](https://github.com/darkryh/yukitoki)（HTTP Range 并行分块 + 自动回退单流 + 重试 + SHA-256 校验，Ktor OkHttp 引擎复用项目 OkHttpClient 继承镜像/代理）；默认开启 4 线程（设置 → 安装可在 2–8 调整）；前台安装高优先级、后台 MCP/静默低优先级，共用同一引擎，安装后自动清理缓存文件
+- 🔎 **搜索现代化重写** — 查询规范化（NFKC / 大小写 / 分词 / 包名）；各来源独立协程并行 + 单独超时；增量聚合先到先展示；精确包名/名称/前缀/分段/包含/多词/子序列逐级相关度排序；同包名按版本号 → 摘要 → 来源可信度去重；LRU 秒出缓存；400ms 防抖 + 键盘搜索键立即刷新，新查询取消旧请求
+- 🖼️ **自定义界面背景与透明度** — 设置 → 外观：默认壁纸 / 纯色（预设色板 + `#RRGGBB` 自定义）/ 自定义图片（系统选择器 + 持久化权限 + 遮罩浓度）；卡片与面板不透明度 30–100%，两套前端通用、即时生效
+- 🏠 **启动默认界面** — 设置 → 外观：可选上次停留界面 / 应用 / 搜索 / 更新 / 设置作为冷启动默认页
+- 🪪 **包名与签名** — 点击应用卡片查看包名、本机已安装版本、签名证书 SHA-256 / SHA-1 与更新候选来源版本 / 安装包 SHA-256（点击复制）；已安装卡片显示签名前缀；关于页展示本应用签名指纹
 - 🔐 **静默安装** — Root / Shizuku 免确认直接安装；支持会话式分卷（xapk）安装
 - 🛡️ **伪装 Google Play 安装来源** — 静默安装时将安装来源记录为 `com.android.vending`，绕开「请在 Google Play 安装/更新」的来源校验（可关闭；不绕过 Play Integrity）
 - 🔔 **进度通知** — 下载/安装进度显示在通知栏，失败原因也会出现在通知里
@@ -55,11 +66,13 @@ npm run tauri:dev          # 开发模式
 npm run tauri:build        # x64 发布版
 npm run tauri:build -- --target aarch64-pc-windows-msvc   # ARM64 发布版
 
-# ---- 安卓端（需 JDK 17 + Android SDK，Gradle wrapper 已内置）----
+# ---- 安卓端（需 JDK 17 + Android SDK Platform 37.2，Gradle wrapper 已内置）----
 cd android
 ./gradlew :app:assembleDebug     # 调试包
 ./gradlew :app:assembleRelease   # 发布包（versionName/versionCode 自动从仓库根 package.json 读取；CI 可用 BUILD_VERSION/BUILD_NUMBER 覆盖）
 ```
+
+> 安卓端依赖 `io.github.neoruaa.glasmio:glasmio-ui`（minSdk 31）与 `io.github.kyant0:backdrop`，并通过 `androidx.graphics:graphics-shapes` 做形变与圆角；AAR 元数据要求 `compileSdk = 37.2`（`targetSdk` 仍为 37、`minSdk` 仍为 26，低版本设备运行时回落 Miuix 前端）。
 
 ## 项目结构
 
@@ -75,10 +88,12 @@ cd android
 │       └── sources/       # npm.rs / winget.rs / pip.rs / openclaw.rs
 ├── android/               # 安卓端（Kotlin + Compose，独立 Gradle 工程）
 │   ├── app/src/main/kotlin/com/qm/updater/
-│   │   ├── repository/    # 更新 / 搜索 / GitHub Release 检查
+│   │   ├── repository/    # 更新 / 搜索 / GitHub Release 检查（含签名与哈希校验）
 │   │   ├── viewmodel/     # 安装流程、通知
-│   │   ├── util/          # Downloader / RootInstaller / SessionInstaller
+│   │   ├── util/          # Downloader（SHA-256 校验） / RootInstaller / SessionInstaller
 │   │   └── ui/            # Compose 界面
+│   │       ├── frontend/  # 双前端套件（Miuix / Liquid Glass 组件与主题分叉）
+│   │       └── screen/    # 页面（Apps / Search / Updates / Settings 及二级页）
 │   └── gradle/            # Gradle wrapper 9.7.1（已配国内镜像）
 ├── .github/workflows/     # auto-tag.yml：推送到发版分支自动打 tag；release.yml：tag → 双端同号一次发布
 └── scripts/               # 版本同步工具

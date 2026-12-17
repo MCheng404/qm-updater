@@ -4,7 +4,22 @@ import java.util.Properties
 
 
 // Miuix (HyperOS 风格 Compose UI 库) 版本。要求 Kotlin >= 2.4.20 + Compose 1.12.x
-val miuixVersion = "0.9.4"
+// 0.9.5-rc06 为当前最新发布（含 PR #524 平滑圆角/边缘高光、#534 对话框系统栏适配等修复）；
+// miuix-icons 最新发布仍停留在 0.9.5-rc02，两者独立升版本。
+val miuixVersion = "0.9.5-rc06"
+val miuixIconsVersion = "0.9.5-rc02"
+// Glasmio —— 液态玻璃（Liquid Glass）UI 库，双前端之一「Liquid Glass 前端」的组件底座
+val glasmioVersion = "0.1.7"
+// AndroidLiquidGlass（com.kyant0:backdrop）—— 背景采样/折射/透镜效果库，用于玻璃底栏与高光控件
+val backdropVersion = "2.0.2"
+// androidx graphics-shapes —— 可变形多边形（Morph）能力，用于换肤/进度形变指示器
+val graphicsShapesVersion = "1.1.0"
+// Haze —— GitHub chrisbanes/haze：Compose 硬件加速背景模糊/玻璃特效库。
+// Android 12+ 走 RenderEffect（GPU RenderNode），Android 17 可走原生 Backdrop；用于 Miuix 前端底部导航栏的
+// GPU 模糊玻璃材质。固定 2.2.0：与 Miuix 同一 Compose Multiplatform 1.12.x 线（2.3.0 要求 1.13.0）。
+val hazeVersion = "2.2.0"
+// AndroidX ProfileInstaller —— 安装随 AAR 打包的 Baseline Profile，加速首帧并减少列表滚动掉帧
+val profileInstallerVersion = "1.4.1"
 
 plugins {
     id("com.android.application")
@@ -19,7 +34,11 @@ kotlin {
 
 android {
     namespace = "com.qm.updater"
+    // 依赖要求：backdrop / miuix 0.9.5-rc06 / androidx compose 1.13 需要 compileSdk 37.2，
+    // glasmio 需要 37.1 —— 统一用 37.2（本机 SDK platforms/android-37.2 已安装）。
+    // targetSdk 保持 37，不影响运行时行为。
     compileSdk = 37
+    compileSdkMinor = 2
 
     val buildNumber = System.getenv("BUILD_NUMBER").orEmpty()
     val buildVersion = System.getenv("BUILD_VERSION").orEmpty()
@@ -84,6 +103,7 @@ android {
             // 只有拿到真实签名密钥才绑定签名；否则产物为 unsigned APK（CI 无 secrets 时仍可出包测试）
             signingConfigs.getByName("release").storeFile?.let { signingConfig = signingConfigs.getByName("release") }
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -130,12 +150,35 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui")
 
-    // Miuix —— HyperOS 风格 Compose Multiplatform UI 库
+    // Miuix —— HyperOS 风格 Compose Multiplatform UI 库（前端 A：Miuix / HyperOS）
     implementation("top.yukonga.miuix.kmp:miuix-ui:$miuixVersion")
     implementation("top.yukonga.miuix.kmp:miuix-preference:$miuixVersion")
-    implementation("top.yukonga.miuix.kmp:miuix-icons:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-icons:$miuixIconsVersion")
     implementation("top.yukonga.miuix.kmp:miuix-squircle:$miuixVersion")
     implementation("top.yukonga.miuix.kmp:miuix-nav:$miuixVersion")
+
+    // Glasmio —— 液态玻璃 UI 组件（前端 B：Liquid Glass）。minSdk 31，低版本设备运行时回落到 Miuix 前端，
+    // 清单里通过 tools:overrideLibrary 放行合并。
+    implementation("io.github.neoruaa.glasmio:glasmio-ui:$glasmioVersion")
+
+    // AndroidLiquidGlass（io.github.kyant0:backdrop）—— 玻璃底栏/按钮的背景录制与折射透镜材质
+    implementation("io.github.kyant0:backdrop:$backdropVersion")
+
+    // androidx graphics-shapes —— RoundedPolygon / Morph 形变路径（更换前端与安装进度的形变动画）
+    implementation("androidx.graphics:graphics-shapes:$graphicsShapesVersion")
+
+    // Haze —— GPU 硬件加速模糊（chrisbanes/haze 2.2.0）：haze 负责采样源层，haze-blur 提供 RenderEffect 模糊
+    implementation("dev.chrisbanes.haze:haze:$hazeVersion")
+    implementation("dev.chrisbanes.haze:haze-blur:$hazeVersion")
+    // Baseline Profile 安装器：让 Compose 等 AAR 自带的启动/滚动 profile 在真机上生效
+    implementation("androidx.profileinstaller:profileinstaller:$profileInstallerVersion")
+
+    // Yukitoki Download Manager —— GitHub 开源多线程分段下载加速（HTTP Range 并行分块 + 自动回退单流，
+    // 3 次指数退避重试、空闲超时、SHA-256 校验；Apache-2.0）。用于前台/后台安装的下载后端，
+    // 默认开启 4 线程分段（设置中 2–8 可调）。Ktor OkHttp 引擎复用项目现有 OkHttp 5.5.1 网络栈
+    // （镜像改写 / 代理 / UA 拦截器全部继承）。
+    implementation("io.github.darkryh.yukitoki:download-manager:1.0.0-beta08")
+    implementation("io.ktor:ktor-client-okhttp:3.6.1")
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")

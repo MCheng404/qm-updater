@@ -1,28 +1,61 @@
 package com.qm.updater.ui.screen
 
 import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
-import com.qm.updater.ui.component.SettingsGroup
 import com.qm.updater.ui.component.SettingsSubPage
+import com.qm.updater.ui.frontend.BackgroundStyle
+import com.qm.updater.ui.frontend.UiArrowRow
+import com.qm.updater.ui.frontend.UiCard
+import com.qm.updater.ui.frontend.UiDropdownRow
+import com.qm.updater.ui.frontend.UiFrontend
+import com.qm.updater.ui.frontend.UiGroup
+import com.qm.updater.ui.frontend.UiNote
+import com.qm.updater.ui.frontend.UiSectionTitle
+import com.qm.updater.ui.frontend.UiSliderRow
+import com.qm.updater.ui.frontend.UiSwitchRow
+import com.qm.updater.ui.frontend.UiText
+import com.qm.updater.ui.frontend.UiTextButton
+import com.qm.updater.ui.frontend.UiTextField
+import com.qm.updater.ui.frontend.UiTextStyle
+import com.qm.updater.ui.frontend.frontendColors
 import com.qm.updater.ui.theme.ThemePref
 import com.qm.updater.viewmodel.SettingsViewModel
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.SliderPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import kotlin.math.roundToInt
 
 /**
  * 更新过滤。
@@ -38,19 +71,19 @@ fun FilterSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	SettingsSubPage(title = stringResource(R.string.settings_filter), onBack = onBack) { pad ->
 		LazyColumn(modifier = Modifier, contentPadding = pad) {
 			item {
-				SmallTitle(stringResource(R.string.sources_group_version))
-				SettingsGroup {
-					SwitchPreference(
+				UiSectionTitle(stringResource(R.string.sources_group_version))
+				UiGroup {
+					UiSwitchRow(
 						title = stringResource(R.string.ignore_alpha),
 						checked = s.ignoreAlpha,
 						onCheckedChange = vm::setIgnoreAlpha
 					)
-					SwitchPreference(
+					UiSwitchRow(
 						title = stringResource(R.string.ignore_beta),
 						checked = s.ignoreBeta,
 						onCheckedChange = vm::setIgnoreBeta
 					)
-					SwitchPreference(
+					UiSwitchRow(
 						title = stringResource(R.string.ignore_preRelease),
 						checked = s.ignorePreRelease,
 						onCheckedChange = vm::setIgnorePreRelease
@@ -59,21 +92,21 @@ fun FilterSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 			}
 
 			item {
-				SmallTitle(stringResource(R.string.settings_group_app_type))
-				SettingsGroup {
-					SwitchPreference(
+				UiSectionTitle(stringResource(R.string.settings_group_app_type))
+				UiGroup {
+					UiSwitchRow(
 						title = stringResource(R.string.update_system_apps),
 						summary = stringResource(R.string.update_system_apps_summary),
 						checked = s.updateSystemApps,
 						onCheckedChange = vm::setUpdateSystemApps
 					)
-					SwitchPreference(
+					UiSwitchRow(
 						title = stringResource(R.string.update_store_apps),
 						summary = stringResource(R.string.update_store_apps_summary),
 						checked = s.updateStoreApps,
 						onCheckedChange = vm::setUpdateStoreApps
 					)
-					SwitchPreference(
+					UiSwitchRow(
 						title = stringResource(R.string.use_safe_stores),
 						summary = stringResource(R.string.use_safe_stores_summary),
 						checked = s.useSafeStores,
@@ -88,18 +121,49 @@ fun FilterSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 /**
  * 外观。
  *
- * 只剩主题与文本动画两项。原来的「竖屏列数 / 横屏列数」滑块已在上轮删除 ——
- * 它们只写进偏好、没有任何地方读取（应用页早已是单列列表），拖动完全不产生效果。
+ * 主题、文本动画，以及**双前端架构**的界面风格切换：
+ *  - Miuix：经典 MIUI 风格（全部机型可用）；
+ *  - Liquid Glass：Glasmio + AndroidLiquidGlass(backdrop) 的毛玻璃/折射材质（Android 12+）。
+ * 切换即时生效并持久化到 Prefs.uiFrontend，下一次启动保持选择。
  */
 @Composable
 fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	val s = vm.state().collectAsStateWithLifecycle().value
+	val context = LocalContext.current
+	// 背景图片选择器：OpenDocument + 持久化读权限，重启后仍能读取同一张图片
+	val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+		if (uri != null) {
+			runCatching {
+				context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+			}.onFailure { Log.w("Appearance", "无法持久化背景图片访问权限: $uri", it) }
+			vm.setBackgroundImageUri(uri.toString())
+			vm.setBackgroundStyle(BackgroundStyle.IMAGE)
+		}
+	}
 
 	SettingsSubPage(title = stringResource(R.string.settings_ui), onBack = onBack) { pad ->
 		LazyColumn(modifier = Modifier, contentPadding = pad) {
 			item {
-				SettingsGroup {
-					WindowDropdownPreference(
+				UiSectionTitle(stringResource(R.string.ui_frontend_group))
+				UiGroup {
+					UiFrontend.entries.forEach { frontend ->
+						UiFrontendOption(
+							frontend = frontend,
+							selected = UiFrontend.fromId(s.uiFrontend) == frontend,
+							supported = frontend.supported,
+							onSelect = { vm.setUiFrontend(frontend.id) }
+						)
+					}
+				}
+				if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+					UiNote(stringResource(R.string.ui_frontend_unsupported))
+				}
+			}
+
+			item {
+				UiSectionTitle(stringResource(R.string.ui_group_style))
+				UiGroup {
+					UiDropdownRow(
 						title = stringResource(R.string.theme),
 						items = listOf(
 							stringResource(R.string.theme_system),
@@ -111,12 +175,257 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 						selectedIndex = s.theme.coerceIn(ThemePref.SYSTEM, ThemePref.DARK_PURE),
 						onSelectedIndexChange = vm::setTheme
 					)
-					SwitchPreference(
+					UiSwitchRow(
 						title = stringResource(R.string.play_text_animations),
 						checked = s.playTextAnimations,
 						onCheckedChange = vm::setPlayTextAnimations
 					)
+					// GPU 加速：Haze 模糊底栏 + RenderEffect 壁纸柔化（仅 Android 12+ 生效）
+					UiSwitchRow(
+						title = stringResource(R.string.gpu_acceleration),
+						summary = stringResource(R.string.gpu_acceleration_summary),
+						checked = s.gpuAcceleration && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+						enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+						onCheckedChange = vm::setGpuAcceleration
+					)
 				}
+				if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+					UiNote(stringResource(R.string.gpu_acceleration_unsupported))
+				}
+			}
+
+			// 启动默认界面：下次冷启动时由 MainViewModel.getStartRoute() 读取
+			item {
+				UiSectionTitle(stringResource(R.string.start_screen_group))
+				UiGroup {
+					UiDropdownRow(
+						title = stringResource(R.string.start_screen),
+						summary = stringResource(R.string.start_screen_summary),
+						items = listOf(
+							stringResource(R.string.start_screen_last),
+							stringResource(R.string.start_screen_apps),
+							stringResource(R.string.start_screen_search),
+							stringResource(R.string.start_screen_updates),
+							stringResource(R.string.start_screen_settings)
+						),
+						selectedIndex = s.startScreen.coerceIn(0, 4),
+						onSelectedIndexChange = vm::setStartScreen
+					)
+					UiSwitchRow(
+						title = stringResource(R.string.dock_search_button),
+						summary = stringResource(R.string.dock_search_button_summary),
+						checked = s.dockSearchButton,
+						onCheckedChange = vm::setDockSearchButton
+					)
+				}
+			}
+
+			// 界面背景与透明度：两套前端通用（自定义背景 + 图片遮罩 + 卡片/玻璃面板不透明度）
+			item {
+				UiSectionTitle(stringResource(R.string.background_group))
+				UiGroup {
+					UiDropdownRow(
+						title = stringResource(R.string.background_style),
+						items = listOf(
+							stringResource(R.string.background_style_default),
+							stringResource(R.string.background_style_solid),
+							stringResource(R.string.background_style_image)
+						),
+						selectedIndex = s.backgroundStyle.coerceIn(0, 2),
+						onSelectedIndexChange = { index ->
+							vm.setBackgroundStyle(index)
+							if (index == BackgroundStyle.IMAGE && s.backgroundImageUri.isBlank()) {
+								runCatching { pickImage.launch(arrayOf("image/*")) }
+							}
+						}
+					)
+
+					if (s.backgroundStyle == BackgroundStyle.SOLID) {
+						BackgroundColorPicker(
+							selectedColor = s.backgroundSolidColor,
+							onPick = vm::setBackgroundSolidColor
+						)
+					}
+
+					if (s.backgroundStyle == BackgroundStyle.IMAGE) {
+						UiArrowRow(
+							title = stringResource(R.string.background_pick_image),
+							summary = s.backgroundImageUri.ifBlank { stringResource(R.string.background_no_image) },
+							onClick = { runCatching { pickImage.launch(arrayOf("image/*")) } }
+						)
+						if (s.backgroundImageUri.isNotBlank()) {
+							UiArrowRow(
+								title = stringResource(R.string.background_clear_image),
+								summary = stringResource(R.string.background_clear_image_summary),
+								onClick = {
+									vm.setBackgroundImageUri("")
+									vm.setBackgroundStyle(BackgroundStyle.DEFAULT)
+								}
+							)
+						}
+						UiSliderRow(
+							title = stringResource(R.string.background_dim),
+							summary = stringResource(R.string.background_dim_value, s.backgroundDim),
+							value = s.backgroundDim.toFloat().coerceIn(0f, 100f),
+							onValueChange = { vm.setBackgroundDim(it.roundToInt()) },
+							valueRange = 0f..100f
+						)
+					}
+
+					UiSliderRow(
+						title = stringResource(R.string.card_opacity),
+						summary = stringResource(R.string.card_opacity_value, s.cardOpacity),
+						value = s.cardOpacity.toFloat().coerceIn(30f, 100f),
+						onValueChange = { vm.setCardOpacity(it.roundToInt()) },
+						valueRange = 30f..100f
+					)
+				}
+				UiNote(stringResource(R.string.background_note))
+			}
+		}
+	}
+}
+
+/** 纯色背景预设色板（覆盖深色 / 浅色主题常用底色）+ 自定义 #RRGGBB / #AARRGGBB 输入。 */
+private val BACKGROUND_COLOR_PRESETS = listOf(
+	0xFF0F172A.toInt(), 0xFF111827.toInt(), 0xFF1E293B.toInt(), 0xFF312E81.toInt(),
+	0xFF3B0764.toInt(), 0xFF0B2027.toInt(), 0xFF000000.toInt(), 0xFF334155.toInt(),
+	0xFFF8FAFC.toInt(), 0xFFFEF3C7.toInt(), 0xFFE0F2FE.toInt(), 0xFFEDE9FE.toInt(),
+	0xFFDCFCE7.toInt(), 0xFFFCE7F3.toInt(), 0xFFFFFFFF.toInt()
+)
+
+@Composable
+private fun BackgroundColorPicker(
+	selectedColor: Int,
+	onPick: (Int) -> Unit
+) {
+	val colors = frontendColors()
+	var hex by remember(selectedColor) { mutableStateOf("#%06X".format(selectedColor and 0xFFFFFF)) }
+	var invalid by remember(selectedColor) { mutableStateOf(false) }
+
+	Column(
+		modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+		verticalArrangement = Arrangement.spacedBy(8.dp)
+	) {
+		UiText(text = stringResource(R.string.background_color_title), style = UiTextStyle.Body)
+		LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+			items(BACKGROUND_COLOR_PRESETS) { argb ->
+				val selected = (selectedColor and 0xFFFFFF) == (argb and 0xFFFFFF)
+				Box(
+					modifier = Modifier
+						.size(34.dp)
+						.clip(CircleShape)
+						.background(Color(argb))
+						.border(
+							width = if (selected) 2.dp else 1.dp,
+							color = if (selected) colors.primary else colors.divider,
+							shape = CircleShape
+						)
+						.clickable {
+							invalid = false
+							onPick(argb)
+						}
+				)
+			}
+		}
+		Row(
+			modifier = Modifier.fillMaxWidth(),
+			verticalAlignment = Alignment.CenterVertically,
+			horizontalArrangement = Arrangement.spacedBy(8.dp)
+		) {
+			UiTextField(
+				value = hex,
+				onValueChange = { hex = it; invalid = false },
+				modifier = Modifier.weight(1f),
+				label = stringResource(R.string.background_color_custom)
+			)
+			UiTextButton(
+				text = stringResource(R.string.background_color_apply),
+				onClick = {
+					val parsed = parseHexColor(hex)
+					if (parsed == null) {
+						invalid = true
+					} else {
+						invalid = false
+						onPick(parsed)
+					}
+				}
+			)
+		}
+		if (invalid) {
+			UiText(
+				text = stringResource(R.string.background_color_invalid),
+				style = UiTextStyle.Tiny,
+				color = colors.error
+			)
+		}
+	}
+}
+
+/** 解析 #RRGGBB 或 #AARRGGBB；格式非法返回 null。 */
+private fun parseHexColor(text: String): Int? {
+	val raw = text.trim().removePrefix("#")
+	if (raw.length != 6 && raw.length != 8) return null
+	if (!raw.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+	val value = raw.toLong(16).toInt()
+	return if (raw.length == 6) (0xFF000000.toInt() or value) else value
+}
+
+/**
+ * 界面风格的单选项卡片。
+ *
+ * 不用下拉框而用带说明的卡片：两套前端的差异（兼容范围 / 视觉特征）是用户做选择
+ * 唯一需要的信息，下拉框只给一个名字，选完才知道发生了什么。
+ */
+@Composable
+internal fun UiFrontendOption(
+	frontend: UiFrontend,
+	selected: Boolean,
+	supported: Boolean,
+	onSelect: () -> Unit
+) {
+	val colors = frontendColors()
+	val title = when (frontend) {
+		UiFrontend.MIUIX -> stringResource(R.string.ui_frontend_miuix_title)
+		UiFrontend.LIQUID_GLASS -> stringResource(R.string.ui_frontend_glass_title)
+	}
+	val summary = when (frontend) {
+		UiFrontend.MIUIX -> stringResource(R.string.ui_frontend_miuix_summary)
+		UiFrontend.LIQUID_GLASS -> stringResource(R.string.ui_frontend_glass_summary)
+	}
+	UiCard(
+		modifier = Modifier.fillMaxWidth(),
+		onClick = if (supported) onSelect else null
+	) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			RadioButton(
+				selected = selected && supported,
+				onClick = if (supported) onSelect else null,
+				enabled = supported
+			)
+			Spacer(Modifier.width(8.dp))
+			Column(
+				modifier = Modifier.weight(1f),
+				verticalArrangement = Arrangement.spacedBy(2.dp)
+			) {
+				UiText(
+					text = title,
+					style = UiTextStyle.Body,
+					color = if (supported) colors.onSurface else colors.secondaryText
+				)
+				UiText(
+					text = summary,
+					style = UiTextStyle.Tiny,
+					color = colors.secondaryText
+				)
+			}
+			if (selected && supported) {
+				UiText(
+					text = stringResource(R.string.ui_frontend_current),
+					style = UiTextStyle.Tiny,
+					color = colors.primary,
+					modifier = Modifier.padding(start = 8.dp)
+				)
 			}
 		}
 	}
@@ -138,8 +447,8 @@ fun AlarmSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	SettingsSubPage(title = stringResource(R.string.settings_alarm), onBack = onBack) { pad ->
 		LazyColumn(modifier = Modifier, contentPadding = pad) {
 			item {
-				SettingsGroup {
-					SwitchPreference(
+				UiGroup {
+					UiSwitchRow(
 						title = stringResource(R.string.settings_alarm),
 						checked = s.enableAlarm,
 						onCheckedChange = { enabled ->
@@ -149,7 +458,7 @@ fun AlarmSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 							vm.setEnableAlarm(enabled)
 						}
 					)
-					WindowDropdownPreference(
+					UiDropdownRow(
 						title = stringResource(R.string.frequency),
 						items = listOf(
 							stringResource(R.string.settings_alarm_daily),
@@ -160,7 +469,7 @@ fun AlarmSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 						enabled = s.enableAlarm,
 						onSelectedIndexChange = { vm.setAlarmFrequency(it) }
 					)
-					SliderPreference(
+					UiSliderRow(
 						value = s.alarmHour.toFloat(),
 						onValueChange = { vm.setAlarmHour(it.toInt()) },
 						title = stringResource(R.string.settings_hour),
@@ -171,22 +480,6 @@ fun AlarmSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 					)
 				}
 			}
-		}
-	}
-}
-
-/**
- * 关于。
- *
- * 原先这是主页面里一个**没有 onClick 的 ArrowPreference**：界面上画了一个表示
- * 「可进入」的箭头，点击却什么都不发生，用户看到的就是「关于打不开」。
- * 现在它是主页面最后一个入口，点开是本页。
- */
-@Composable
-fun AboutSettingsPage(onBack: () -> Unit) {
-	SettingsSubPage(title = stringResource(R.string.about), onBack = onBack) { pad ->
-		LazyColumn(modifier = Modifier, contentPadding = pad) {
-			item { AboutContent() }
 		}
 	}
 }

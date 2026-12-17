@@ -80,14 +80,27 @@ class TencentRepository(
 
     private fun toUpdate(app: AppInstalled, response: TencentResponse): AppUpdate? {
         if (response.ret != 0) return null
-        val apk = response.records?.get(app.packageName)?.apk ?: return null
+        val record = response.records?.get(app.packageName) ?: return null
+        val apk = record.apk ?: return null
         if (apk.versionName.isBlank() || apk.url.isBlank()) return null
+        // 已下架 / 暂不提供下载：AppMarket 以 info.online_status == "0" 判定不可下载，同步这一判定
+        if (record.info?.onlineStatus == "0") return null
         // 版本护栏：只保留确实更高的版本（应用宝的 version_code 也可能与厂商自带方案不一致，
         // 因此版本号与 versionCode 都要过一遍）
         if (apk.versionCode <= app.versionCode) return null
 
+        // 签名校验（同步自 AppMarket TencentApi.isUpdateFor）：
+        // 远端返回了签名指纹且本机也能读到签名时，两者必须一致，否则不推荐 ——
+        // 用不同签名的包覆盖安装必然失败，还会让用户白等一次下载。
+        val remoteSigner = apk.signatureSha256.trim().lowercase()
+        val localSigner = app.signatureSha256.trim().lowercase()
+        if (remoteSigner.isNotEmpty() && localSigner.isNotEmpty() && remoteSigner != localSigner) {
+            AppLog.log(TAG, "跳过 " + app.packageName + "：应用宝签名与本机不一致")
+            return null
+        }
+
         return AppUpdate(
-            name = response.records[app.packageName]?.info?.name.orEmpty().ifBlank { app.name },
+            name = record.info?.name.orEmpty().ifBlank { app.name },
             packageName = app.packageName,
             version = apk.versionName,
             oldVersion = app.version,
@@ -95,7 +108,9 @@ class TencentRepository(
             oldVersionCode = app.versionCode,
             source = TencentSource,
             iconUri = "".toUri(),
-            link = Link.Url(apk.url)
+            link = Link.Url(apk.url),
+            // 下载完成后由 Downloader 校验文件 SHA-256
+            sha256 = apk.sha256.trim().lowercase()
         )
     }
 }

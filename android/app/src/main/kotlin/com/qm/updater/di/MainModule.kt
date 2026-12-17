@@ -11,10 +11,13 @@ import com.qm.updater.repository.ApkPureRepository
 import com.qm.updater.repository.AppsRepository
 import com.qm.updater.repository.AptoideRepository
 import com.qm.updater.repository.FdroidRepository
+import com.qm.updater.repository.OfficialSiteRepository
 import com.qm.updater.repository.GitHubRepository
 import com.qm.updater.repository.GitLabRepository
 import com.qm.updater.repository.PlayRepository
 import com.qm.updater.repository.SearchRepository
+import com.qm.updater.repository.SourceExtensionRepository
+import com.qm.updater.repository.SourceExtensionStore
 import com.qm.updater.repository.TencentRepository
 import com.qm.updater.repository.VivoRepository
 import com.qm.updater.repository.XiaomiRepository
@@ -250,7 +253,7 @@ val mainModule = module {
 			.addUserAgentInterceptor("APKPure/3.19.39 (Aegon)")
 			.build()
 		val dir = File(androidContext().cacheDir, "downloads").apply { mkdirs() }
-		Downloader(client, apkPureClient, auroraClient, dir)
+		Downloader(client, apkPureClient, auroraClient, dir, get(), get())
 	}
 
 	single { ApkMirrorRepository(get(), get(), androidContext().packageManager) }
@@ -278,14 +281,20 @@ val mainModule = module {
 		FdroidRepository(get(), MirrorResolver.OFFICIAL_IZZY, IzzySource, get(), get(named("fdroidIndexDir")))
 	}
 
+	single { OfficialSiteRepository(get(), get(), get()) }
+
+	single { SourceExtensionStore(get(), get()) }
+
+	single { SourceExtensionRepository(get(), get()) }
+
 	single {
 		UpdatesRepository(
 			get(), get(), get(), get(named("main")), get(named("izzy")),
-			get(), get(), get(), get(), get(), get(), get(), get()
+			get(), get(), get(), get(), get(), get(), get(), get(), get(), get()
 		)
 	}
 
-	single { SearchRepository(get(), get(named("main")), get(named("izzy")), get(), get(), get(), get(), get(), get()) }
+	single { SearchRepository(get(), get(named("main")), get(named("izzy")), get(), get(), get(), get(), get(), get(), get(), get()) }
 
 	single { KryptoBuilder.nocrypt(get(), androidContext().getString(R.string.app_name)) }
 
@@ -322,8 +331,8 @@ val mainModule = module {
 
 	viewModel { UpdatesViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
-	viewModel { SearchViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+	viewModel { SearchViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
 
-	viewModel { SettingsViewModel(get(), get(), get(), WorkManager.getInstance(androidContext()), get(), get(), get(), get(), get(), get()) }
+	viewModel { SettingsViewModel(get(), get(), get(), WorkManager.getInstance(androidContext()), get(), get(), get(), get(), get(), get(), get()) }
 
 }

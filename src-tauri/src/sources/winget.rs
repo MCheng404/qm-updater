@@ -86,7 +86,13 @@ impl UpdateSource for WingetSource {
                 log("ok", tr!("update.done", item.name));
                 true
             }
-            _ => {
+            Ok(c) => {
+                log("err", tr!("update.exitCode", format!("winget upgrade --id {}", id), c));
+                log("err", tr!("update.failed", item.name));
+                false
+            }
+            Err(e) => {
+                log("err", tr!("update.errorDetail", format!("winget upgrade --id {}", id), e));
                 log("err", tr!("update.failed", item.name));
                 false
             }

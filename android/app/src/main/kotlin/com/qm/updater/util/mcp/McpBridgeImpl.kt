@@ -12,12 +12,17 @@ import com.qm.updater.data.ui.GitHubSource
 import com.qm.updater.data.ui.GitLabSource
 import com.qm.updater.data.ui.IzzySource
 import com.qm.updater.data.ui.Link
+import com.qm.updater.data.ui.OfficialSource
 import com.qm.updater.data.ui.PlaySource
 import com.qm.updater.data.ui.TencentSource
 import com.qm.updater.data.ui.VivoSource
 import com.qm.updater.data.ui.XiaomiSource
+import com.qm.updater.data.official.isSyntheticOfficialPackage
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.repository.OfficialResolvedInfo
+import com.qm.updater.repository.OfficialResolvedStore
 import com.qm.updater.repository.UpdatesRepository
+import com.qm.updater.util.ApkInspector
 import com.qm.updater.util.AppLog
 import com.qm.updater.util.canSilentInstall
 import com.qm.updater.util.silentInstall
@@ -32,6 +37,7 @@ import com.qm.updater.util.filterVersionTag
 import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -126,16 +132,30 @@ class McpBridgeImpl(
         Link.Empty -> McpInstallResult(false, "该来源没有提供下载地址")
 
         is Link.Url -> if (prefs.canSilentInstall()) {
-            val file = downloader.download(link.link, referer = link.referer)
-            val result = prefs.silentInstall(listOf(file))
+            // 后台安装：同样走多线程分段加速，但使用低优先级，不抢占前台交互式安装
+            val file = downloader.download(link.link, referer = link.referer, expectedSha256 = update.sha256, foreground = false)
+            val result = try {
+                resolveOfficialPackageIfNeeded(update, file)
+                prefs.silentInstall(listOf(file))
+            } finally {
+                runCatching { file.delete() }
+            }
             McpInstallResult(result.success, if (result.success) "Root 静默安装成功" else result.message)
         } else {
             if (!installer.checkPermission()) {
                 // 无界面场景下只能明确告知，让 Agent/用户去授权
                 return McpInstallResult(false, "缺少「安装未知应用」权限，请在设备上授予后重试")
             }
-            val ok = downloader.downloadStream(link.link, link.referer).use { download ->
-                installer.install(update.id, update.packageName, download.stream, download.length)
+            val ok = downloader.withDownloadedFile(
+                url = link.link,
+                referer = link.referer,
+                expectedSha256 = update.sha256,
+                foreground = false
+            ) { file ->
+                val effectivePackage = resolveOfficialPackageIfNeeded(update, file)
+                file.inputStream().use { stream ->
+                    installer.install(update.id, effectivePackage, stream, file.length())
+                }
             }
             McpInstallResult(ok, if (ok) "安装成功" else "安装被取消或失败，详情见设备上的提示")
         }
@@ -143,9 +163,13 @@ class McpBridgeImpl(
         is Link.Xapk -> if (prefs.canSilentInstall()) {
             // 必须用真实结果：此前这里硬编码 true，导致安装实际失败（会话创建/写入报错）
             // 时也向调用方回报「已提交 Root 安装」，谎报成功。
-            val ok = installer.installXapk(
-                update.id, update.packageName, downloader.downloadStream(link.link, link.referer).stream
-            )
+            val ok = downloader.withDownloadedFile(
+                url = link.link,
+                referer = link.referer,
+                foreground = false
+            ) { file ->
+                installer.installXapk(update.id, update.packageName, file.inputStream(), file.length())
+            }
             McpInstallResult(
                 ok,
                 if (ok) "分卷包（xapk）安装成功" else "分卷包安装失败，详情见设备上的提示"
@@ -159,8 +183,12 @@ class McpBridgeImpl(
             if (files.isEmpty()) return McpInstallResult(false, "Play 来源未返回任何安装文件")
             if (prefs.canSilentInstall()) {
                 // 与界面侧保持一致：有静默通道就静默装，不弹系统安装器
-                val apks = files.map { downloader.download(it.url) }
-                val result = prefs.silentInstall(apks)
+                val apks = files.map { downloader.download(it.url, foreground = false) }
+                val result = try {
+                    prefs.silentInstall(apks)
+                } finally {
+                    apks.forEach { runCatching { it.delete() } }
+                }
                 return McpInstallResult(
                     result.success,
                     if (result.success) "静默安装成功" else result.message
@@ -169,19 +197,48 @@ class McpBridgeImpl(
             if (!installer.checkPermission()) {
                 return McpInstallResult(false, "缺少「安装未知应用」权限，请在设备上授予后重试")
             }
-            val streams = files.map { downloader.downloadStream(it.url) }
+            val apks = files.map { downloader.download(it.url, foreground = false) }
             val ok = try {
-                installer.install(
-                    update.id,
-                    update.packageName,
-                    streams.map { it.stream },
-                    files.sumOf { it.size }
-                )
+                val size = apks.sumOf { it.length() }.takeIf { it > 0L } ?: files.sumOf { it.size }
+                val streams = apks.map { it.inputStream() }
+                try {
+                    installer.install(update.id, update.packageName, streams, size)
+                } finally {
+                    streams.forEach { runCatching { it.close() } }
+                }
             } finally {
-                streams.forEach { runCatching { it.close() } }
+                apks.forEach { runCatching { it.delete() } }
             }
             McpInstallResult(ok, if (ok) "安装成功" else "安装被取消或失败")
         }
+    }
+
+    /** 后台安装官网源 APK 时同样解析真实包名/版本/签名并回填缓存，返回真实包名。 */
+    private fun resolveOfficialPackageIfNeeded(update: AppUpdate, file: File): String {
+        if (update.source != OfficialSource && !update.metadataPending) return update.packageName
+        val info = ApkInspector(context).inspect(file)
+            ?: throw IllegalStateException("官网下载的文件不是有效的 APK")
+        val expected = update.packageName.takeUnless { it.isBlank() || isSyntheticOfficialPackage(it) }.orEmpty()
+        if (expected.isNotBlank() && expected != info.packageName) {
+            throw IllegalStateException("官网 APK 包名不匹配：期望 $expected，实际 ${info.packageName}")
+        }
+        OfficialResolvedStore(prefs).put(
+            update.officialUrl,
+            OfficialResolvedInfo(
+                packageName = info.packageName,
+                versionName = info.versionName,
+                versionCode = info.versionCode,
+                signatureSha256 = info.signatureSha256,
+                appName = info.appName,
+                resolvedAt = System.currentTimeMillis(),
+                apkSize = file.length()
+            )
+        )
+        AppLog.log(
+            "McpBridge",
+            "官网 APK 元数据解析完成：" + info.packageName + " " + info.versionName + " (" + info.versionCode + ")"
+        )
+        return info.packageName
     }
 
     // ------------------------------------------------------------------ 来源开关
@@ -201,7 +258,8 @@ class McpBridgeImpl(
         Triple(ApkMirrorSource.name, { prefs.useApkMirror.get() }, { v -> prefs.useApkMirror.put(v) }),
         Triple(TencentSource.name, { prefs.useTencent.get() }, { v -> prefs.useTencent.put(v) }),
         Triple(XiaomiSource.name, { prefs.useXiaomi.get() }, { v -> prefs.useXiaomi.put(v) }),
-        Triple(VivoSource.name, { prefs.useVivo.get() }, { v -> prefs.useVivo.put(v) })
+        Triple(VivoSource.name, { prefs.useVivo.get() }, { v -> prefs.useVivo.put(v) }),
+        Triple(OfficialSource.name, { prefs.useOfficial.get() }, { v -> prefs.useOfficial.put(v) })
     )
 
     override fun sources(): List<McpSource> =

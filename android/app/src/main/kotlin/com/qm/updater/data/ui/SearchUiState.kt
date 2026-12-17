@@ -1,5 +1,6 @@
 package com.qm.updater.data.ui
 
+import androidx.compose.runtime.Immutable
 
 sealed class SearchUiState {
 
@@ -10,6 +11,7 @@ sealed class SearchUiState {
 
     data object Error : SearchUiState()
 
+    @Immutable
     data class Success(val updates: List<AppUpdate>) : SearchUiState()
 
     inline fun onEmpty(block: (Empty) -> Unit): SearchUiState {

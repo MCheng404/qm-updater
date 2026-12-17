@@ -1,6 +1,8 @@
 package com.qm.updater.util.net
 
 import android.os.SystemClock
+import androidx.annotation.StringRes
+import com.qm.updater.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -24,7 +26,12 @@ class NetworkDiagnostics(private val plainClient: OkHttpClient) {
 
     enum class Kind { GITHUB, FDROID, SOURCE }
 
-    data class Probe(val label: String, val url: String, val kind: Kind)
+    data class Probe(
+        val label: String,
+        val url: String,
+        val kind: Kind,
+        @StringRes val labelRes: Int = 0
+    )
 
     data class Result(
         val label: String,
@@ -33,7 +40,9 @@ class NetworkDiagnostics(private val plainClient: OkHttpClient) {
         val detail: String,
         val kind: Kind,
         /** 该结果对应的下拉选项下标；-1 表示不可作为线路切换目标。 */
-        val optionIndex: Int = -1
+        val optionIndex: Int = -1,
+        @StringRes val labelRes: Int = 0,
+        @StringRes val detailRes: Int = 0
     )
 
     companion object {
@@ -58,13 +67,13 @@ class NetworkDiagnostics(private val plainClient: OkHttpClient) {
         private const val GITHUB_API = "https://api.github.com/repos/rumboalla/apkupdater/releases/latest"
 
         private val SOURCES = listOf(
-            Probe("F-Droid 官方", "https://f-droid.org/repo/index-v1.jar", Kind.FDROID),
+            Probe("F-Droid", "https://f-droid.org/repo/index-v1.jar", Kind.FDROID, R.string.probe_fdroid_official),
             Probe("APKPure", "https://tapi.pureapk.com/", Kind.SOURCE),
             Probe("Aptoide", "https://ws75.aptoide.com/api/7/", Kind.SOURCE),
             Probe("APKMirror", "https://www.apkmirror.com/", Kind.SOURCE),
             Probe("GitLab", "https://gitlab.com/api/v4/projects", Kind.SOURCE),
-            Probe("腾讯应用宝", "https://upage.html5.qq.com/wechat-apkinfo", Kind.SOURCE),
-            Probe("GitHub 直连", GITHUB_API, Kind.GITHUB)
+            Probe("Tencent MyApp", "https://upage.html5.qq.com/wechat-apkinfo", Kind.SOURCE, R.string.probe_tencent),
+            Probe("GitHub direct", GITHUB_API, Kind.GITHUB, R.string.probe_github_direct)
         )
     }
 
@@ -75,16 +84,16 @@ class NetworkDiagnostics(private val plainClient: OkHttpClient) {
             if (option.value == Mirrors.CUSTOM) {
                 if (customPrefix.isNotBlank()) {
                     val prefix = if (customPrefix.endsWith("/")) customPrefix else "$customPrefix/"
-                    list += Probe("自定义加速", "$prefix$GITHUB_API", Kind.GITHUB) to index
+                    list += Probe("Custom accelerator", "$prefix$GITHUB_API", Kind.GITHUB, R.string.probe_custom_accel) to index
                 }
             } else if (option.value.isNotEmpty()) {
-                list += Probe(option.label, "${option.value}$GITHUB_API", Kind.GITHUB) to index
+                list += Probe(option.label, "${option.value}$GITHUB_API", Kind.GITHUB, Mirrors.labelResFor(option.value)) to index
             }
         }
         Mirrors.fdroidMirrors.forEachIndexed { index, option ->
             if (option.value == Mirrors.CUSTOM) return@forEachIndexed
             if (option.value.isEmpty()) return@forEachIndexed
-            list += Probe(option.label, "${option.value}index-v1.jar", Kind.FDROID) to index
+            list += Probe(option.label, "${option.value}index-v1.jar", Kind.FDROID, Mirrors.labelResFor(option.value)) to index
         }
         SOURCES.forEach { list += it to -1 }
         return list
@@ -122,18 +131,19 @@ class NetworkDiagnostics(private val plainClient: OkHttpClient) {
                     when {
                         rateLimited -> Result(
                             probe.label, false, millis,
-                            "被限流", probe.kind, optionIndex
+                            "Rate limited", probe.kind, optionIndex,
+                            probe.labelRes, R.string.diagnostics_rate_limited
                         )
                         response.isSuccessful || response.code == 206 -> Result(
-                            probe.label, true, millis, "HTTP ${response.code}", probe.kind, optionIndex
+                            probe.label, true, millis, "HTTP ${response.code}", probe.kind, optionIndex, probe.labelRes
                         )
                         // 第三方源探测的是站点根路径，返回 404/405 恰恰说明「能连通」。
                         // 若按 isSuccessful 判定，APKPure、Aptoide 会被误报成不可用（实测如此）。
                         probe.kind == Kind.SOURCE -> Result(
-                            probe.label, true, millis, "HTTP ${response.code}", probe.kind, optionIndex
+                            probe.label, true, millis, "HTTP ${response.code}", probe.kind, optionIndex, probe.labelRes
                         )
                         else -> Result(
-                            probe.label, false, millis, "HTTP ${response.code}", probe.kind, optionIndex
+                            probe.label, false, millis, "HTTP ${response.code}", probe.kind, optionIndex, probe.labelRes
                         )
                     }
                 }
@@ -141,7 +151,7 @@ class NetworkDiagnostics(private val plainClient: OkHttpClient) {
             Result(
                 probe.label, false,
                 SystemClock.elapsedRealtime() - started,
-                t.javaClass.simpleName, probe.kind, optionIndex
+                t.javaClass.simpleName, probe.kind, optionIndex, probe.labelRes
             )
         }
     }

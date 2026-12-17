@@ -6,8 +6,11 @@
 import { computed, onActivated, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { getVersion } from '@tauri-apps/api/app';
-import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-shell';
+import AppLogo from '../components/AppLogo.vue';
+import { pickLatestDesktopRelease, isNewerVersion } from '../app/release';
+import { ipc } from '../app/api';
+import { errorMessage } from '../app/errors';
 
 const { t } = useI18n();
 
@@ -22,7 +25,7 @@ const GITHUB_REPO = 'https://github.com/MCheng404/qm-updater';
 /** GitHub Releases 列表（需要多条才能筛出桌面版，故用列表接口而非 /latest） */
 const REPO_API = 'https://api.github.com/repos/MCheng404/qm-updater/releases?per_page=20';
 
-const version = ref('2.4.1');
+const version = ref('—');
 const arch = ref('x64');
 const platform = ref('Windows');
 const checking = ref(false);
@@ -45,55 +48,7 @@ const statusText = computed(() => {
   }
 });
 
-/**
- * 从 releases 列表里挑出**版本号最大的桌面版**。
- *
- * 为什么必须筛：本仓库同时发布 Android 版，tag 形如 `app-v3.1.4`，
- * 且全部标记为 prerelease=false / draft=false —— 所以 /releases/latest 必定返回 Android 版。
- * 桌面版 tag 规则：`v<semver>`（v2.3.0 / v2.2.2 …），按该形状过滤再按 semver 取最大值。
- */
-function pickLatestDesktopRelease(releases: unknown): {
-  tag: string;
-  version: string;
-  url?: string;
-} | null {
-  if (!Array.isArray(releases)) return null;
-
-  let best: { tag: string; version: string; url?: string } | null = null;
-  let bestKey: number[] = [0, 0, 0];
-
-  for (const r of releases) {
-    if (!r || typeof r !== 'object') continue;
-    const rel = r as {
-      tag_name?: unknown;
-      html_url?: unknown;
-      draft?: unknown;
-      prerelease?: unknown;
-    };
-    if (rel.draft === true || rel.prerelease === true) continue;
-    const tag = typeof rel.tag_name === 'string' ? rel.tag_name.trim() : '';
-    const m = /^v(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?$/.exec(tag);
-    if (!m) continue; // app-v3.1.4 等非桌面版在此被排除
-
-    const key = [Number(m[1]), Number(m[2]), Number(m[3])];
-    const isNewer =
-      key[0] > bestKey[0] ||
-      (key[0] === bestKey[0] && key[1] > bestKey[1]) ||
-      (key[0] === bestKey[0] && key[1] === bestKey[1] && key[2] > bestKey[2]);
-
-    if (!best || isNewer) {
-      best = {
-        tag,
-        version: `${m[1]}.${m[2]}.${m[3]}`,
-        url: typeof rel.html_url === 'string' ? rel.html_url : undefined,
-      };
-      bestKey = key;
-    }
-  }
-  return best;
-}
-
-/** 检查 GitHub 最新版本 */
+/** 检查 GitHub 最新桌面版 */
 async function checkUpdate(): Promise<void> {
   if (checking.value) return;
   checking.value = true;
@@ -116,7 +71,7 @@ async function checkUpdate(): Promise<void> {
     if (!latest) {
       // 列表里一个桌面版都没有：不能报"已是最新"，那是错误结论
       status.value = { kind: 'error' };
-    } else if (latest.version !== current) {
+    } else if (isNewerVersion(latest.version, current)) {
       status.value = { kind: 'new', version: latest.version, url: latest.url };
     } else {
       status.value = { kind: 'ok' };
@@ -146,16 +101,17 @@ onMounted(() => {
       version.value = v;
     })
     .catch(() => {
-      version.value = '2.1.0';
+      version.value = '—';
     });
 
-  void invoke<{ arch: string; platform: string }>('get_system_info')
+  void ipc
+    .getSystemInfo()
     .then((info) => {
       arch.value = info.arch === 'x86_64' ? 'x64' : info.arch === 'aarch64' ? 'ARM64' : info.arch;
       platform.value = info.platform === 'windows' ? 'Windows' : info.platform;
     })
     .catch((e) => {
-      console.warn('[about] 获取架构信息失败', e);
+      console.warn('[about] 获取架构信息失败', errorMessage(e));
     });
 });
 
@@ -165,44 +121,8 @@ onMounted(() => {
 <template>
   <div class="about-scroll">
       <div class="about-hero">
-        <div class="about-logo">
-          <!-- :key 保证每次进入都重建 → 绘制动画重播；reduce-motion 下直接呈现完成态 -->
-          <!-- 与 Android 端应用图标同款：黄/青双环交织（两个圆孔镂空），round 线帽无直角 -->
-          <svg :key="drawKey" class="about-logo-svg" viewBox="0 0 64 64" width="56" height="56" fill="none">
-            <path
-              class="icon-seg seg-a2"
-              d="M46.55 46.55A12 20 0 0 1 17.45 17.45"
-              stroke="var(--warn)"
-              stroke-width="6.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <path
-              class="icon-seg seg-b1"
-              d="M17.45 17.45A20 12 0 0 0 46.55 46.55"
-              stroke="var(--accent)"
-              stroke-width="6.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <path
-              class="icon-seg seg-a1"
-              d="M46.55 46.55A12 20 0 0 0 17.45 17.45"
-              stroke="var(--warn)"
-              stroke-width="6.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <path
-              class="icon-seg seg-b2"
-              d="M17.45 17.45A20 12 0 0 1 46.55 46.55"
-              stroke="var(--accent)"
-              stroke-width="6.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </div>
+        <!-- :refresh-key 保证每次进入都重建 → 绘制动画重播；reduce-motion 下直接呈现完成态 -->
+        <AppLogo :size="56" :refresh-key="drawKey" />
         <h1 class="about-app-name">{{ $t('about.appName') }}</h1>
         <div class="about-version-badge">
           <span>{{ $t('about.version') }}</span>
@@ -251,7 +171,7 @@ onMounted(() => {
                 d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"
               />
             </svg>
-            <span>GitHub Profile</span>
+            <span>{{ $t('about.githubProfile') }}</span>
             <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5">
               <path d="M3 9l6-6M5 3h4v4" />
             </svg>

@@ -3,10 +3,15 @@ package com.qm.updater.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
+import com.qm.updater.data.extension.InstalledSourceExtension
+import com.qm.updater.data.official.encodeOfficialCustomSite
+import com.qm.updater.data.official.normalizeOfficialUrl
+import com.qm.updater.data.official.parseOfficialCustomSites
 import com.qm.updater.data.ui.SettingsSnapshot
 import com.qm.updater.data.ui.SettingsUiState
 import com.qm.updater.prefs.Prefs
 import com.qm.updater.repository.AppsRepository
+import com.qm.updater.repository.SourceExtensionRepository
 import com.qm.updater.util.Clipboard
 import com.qm.updater.util.RootShell
 import com.qm.updater.util.ShizukuShell
@@ -36,8 +41,20 @@ class SettingsViewModel(
 	private val stringer: Stringer,
 	private val diagnostics: NetworkDiagnostics,
 	private val resolver: MirrorResolver,
-	private val mcpServer: McpServer
+	private val mcpServer: McpServer,
+	private val extensionRepository: SourceExtensionRepository
 ) : ViewModel() {
+
+	companion object {
+		const val PULL_BUSY_ID = "pull"
+	}
+
+	/** 扩展设置页的一次性操作状态（拉取/刷新中、最近一次错误）。 */
+	data class ExtensionOperation(
+		val busy: Boolean = false,
+		val busyId: String? = null,
+		val error: String? = null
+	)
 
 	/** 网络诊断的界面状态。 */
 	sealed interface DiagnosticsState {
@@ -58,6 +75,7 @@ class SettingsViewModel(
 	private val snapshot = MutableStateFlow(readSnapshot())
 	private val diagnosticsState = MutableStateFlow<DiagnosticsState>(DiagnosticsState.Idle)
 	private val rootState = MutableStateFlow<RootState>(RootState.Unknown)
+	private val extensionOperation = MutableStateFlow(ExtensionOperation())
 
 	fun state(): StateFlow<SettingsSnapshot> = snapshot.asStateFlow()
 
@@ -66,6 +84,10 @@ class SettingsViewModel(
 	fun diagnostics(): StateFlow<DiagnosticsState> = diagnosticsState.asStateFlow()
 
 	fun root(): StateFlow<RootState> = rootState.asStateFlow()
+
+	fun extensionOperation(): StateFlow<ExtensionOperation> = extensionOperation.asStateFlow()
+
+	fun extensions(): StateFlow<List<InstalledSourceExtension>> = extensionRepository.extensions()
 
 	fun openAbout() { screenState.value = SettingsUiState.About }
 
@@ -86,6 +108,136 @@ class SettingsViewModel(
 	fun setUseTencent(v: Boolean) = put { prefs.useTencent.put(v) }
 	fun setUseXiaomi(v: Boolean) = put { prefs.useXiaomi.put(v) }
 	fun setUseVivo(v: Boolean) = put { prefs.useVivo.put(v) }
+	fun setUseOfficial(v: Boolean) = put { prefs.useOfficial.put(v) }
+
+	/** 添加自定义官网；地址非法返回 false。重复地址视为成功（不重复写入）。 */
+	fun addOfficialCustomSite(name: String, packageName: String, url: String): Boolean {
+		val normalized = normalizeOfficialUrl(url) ?: return false
+		val existing = parseOfficialCustomSites(prefs.officialCustomSites.get())
+		if (existing.any { it.url == normalized }) return true
+		val entry = encodeOfficialCustomSite(name, packageName, normalized)
+		put {
+			val lines = prefs.officialCustomSites.get().lines().filter { it.isNotBlank() } + entry
+			prefs.officialCustomSites.put(lines.joinToString("\n"))
+		}
+		return true
+	}
+
+	/** 移除指定地址的自定义官网（兼容地址格式差异）。 */
+	fun removeOfficialCustomSite(url: String) {
+		val target = normalizeOfficialUrl(url) ?: url.trim()
+		put {
+			val kept = prefs.officialCustomSites.get().lines().filter { line ->
+				val rawUrl = line.split('|').lastOrNull()?.trim() ?: return@filter true
+				normalizeOfficialUrl(rawUrl) != target
+			}
+			prefs.officialCustomSites.put(kept.joinToString("\n"))
+		}
+	}
+
+	// ---------------- 扩展设置 ----------------
+
+	fun setExtensionEnabled(id: String, enabled: Boolean) {
+		extensionRepository.setEnabled(id, enabled)
+	}
+
+	fun removeExtension(id: String) {
+		if (extensionRepository.remove(id)) {
+			extensionOperation.value = ExtensionOperation()
+			snackBar.snackBar(
+				viewModelScope,
+				stringer.get(com.qm.updater.R.string.extensions_removed)
+			)
+		}
+	}
+
+	/** 校验并保存手写 JSON 清单；失败时在页面内展示具体原因并返回 false。 */
+	fun saveExtensionJson(rawJson: String): Boolean {
+		val result = extensionRepository.installFromJson(rawJson)
+		return result.fold(
+			onSuccess = { extension ->
+				extensionOperation.value = ExtensionOperation()
+				snackBar.snackBar(
+					viewModelScope,
+					stringer.get(com.qm.updater.R.string.extensions_saved, extension.manifest.name)
+				)
+				true
+			},
+			onFailure = { error ->
+				extensionOperation.value = ExtensionOperation(
+					error = stringer.get(com.qm.updater.R.string.extension_invalid_json, extensionError(error))
+				)
+				false
+			}
+		)
+	}
+
+	/** 从 URL 拉取清单并安装/更新；网络操作在 ViewModel 协程中完成，失败时保留原扩展。 */
+	fun pullExtension(rawUrl: String) {
+		val url = rawUrl.trim()
+		if (url.isEmpty()) {
+			extensionOperation.value = ExtensionOperation(
+				error = stringer.get(com.qm.updater.R.string.extension_url_invalid)
+			)
+			return
+		}
+		viewModelScope.launch {
+			extensionOperation.value = ExtensionOperation(busy = true, busyId = PULL_BUSY_ID)
+			val result = extensionRepository.installFromUrl(url)
+			result.fold(
+				onSuccess = { extension ->
+					extensionOperation.value = ExtensionOperation()
+					snackBar.snackBar(
+						viewModelScope,
+						stringer.get(com.qm.updater.R.string.extensions_pulled, extension.manifest.name)
+					)
+				},
+				onFailure = { error ->
+					val message = stringer.get(
+						com.qm.updater.R.string.extension_pull_failed,
+						extensionError(error)
+					)
+					extensionOperation.value = ExtensionOperation(error = message)
+					snackBar.snackBar(viewModelScope, message)
+				}
+			)
+		}
+	}
+
+	/** 按原清单地址刷新远程扩展；返回的 id 不一致时拒绝覆盖。 */
+	fun refreshExtension(id: String) {
+		viewModelScope.launch {
+			extensionOperation.value = ExtensionOperation(busy = true, busyId = id)
+			val result = extensionRepository.refresh(id)
+			result.fold(
+				onSuccess = { extension ->
+					extensionOperation.value = ExtensionOperation()
+					snackBar.snackBar(
+						viewModelScope,
+						stringer.get(com.qm.updater.R.string.extensions_refreshed, extension.manifest.name)
+					)
+				},
+				onFailure = { error ->
+					val message = stringer.get(
+						com.qm.updater.R.string.extension_refresh_failed,
+						extensionError(error)
+					)
+					extensionOperation.value = ExtensionOperation(error = message)
+					snackBar.snackBar(viewModelScope, message)
+				}
+			)
+		}
+	}
+
+	fun clearExtensionError() {
+		if (extensionOperation.value.error != null) {
+			extensionOperation.value = extensionOperation.value.copy(error = null)
+		}
+	}
+
+	private fun extensionError(error: Throwable): String =
+		error.message?.takeIf { it.isNotBlank() }
+			?: stringer.get(com.qm.updater.R.string.extensions_unknown_error)
 
 	// ---------------- 过滤 ----------------
 
@@ -127,8 +279,47 @@ class SettingsViewModel(
 	// ---------------- 界面 ----------------
 
 	fun setTheme(value: Int) = put { themer.setTheme(value) }
+
+	/** 切换界面前端（双前端架构）：0 = Miuix，1 = Liquid Glass。 */
+	fun setUiFrontend(value: Int) = put { prefs.uiFrontend.put(value.coerceIn(0, 1)) }
+
 	fun setAndroidTvUi(v: Boolean) = put { prefs.androidTvUi.put(v) }
 	fun setPlayTextAnimations(v: Boolean) = put { prefs.playTextAnimations.put(v) }
+
+	/** GPU 加速（Haze 模糊底栏 / RenderEffect 壁纸柔化）：即时生效并持久化。 */
+	fun setGpuAcceleration(v: Boolean) = put { prefs.gpuAcceleration.put(v) }
+
+	/** 完成首次启动引导设置，之后启动不再自动弹出（仍可从设置重新进入）。 */
+	fun completeOnboarding() = put { prefs.onboardingCompleted.put(true) }
+
+	/** 启动应用时默认进入的主界面（0 = 上次停留，1..4 = 固定界面）；下次启动生效。 */
+	fun setStartScreen(value: Int) = put { prefs.startScreen.put(value.coerceIn(0, com.qm.updater.data.ui.StartScreen.MAX)) }
+
+	/** 底栏右侧独立搜索按钮（iOS 风格）：即时生效并持久化，默认关闭。 */
+	fun setDockSearchButton(v: Boolean) = put { prefs.dockSearchButton.put(v) }
+
+	/** 界面背景样式：0 = 默认，1 = 纯色，2 = 自定义图片。 */
+	fun setBackgroundStyle(value: Int) = put { prefs.backgroundStyle.put(value.coerceIn(0, 2)) }
+
+	/** 纯色背景 ARGB 颜色。 */
+	fun setBackgroundSolidColor(argb: Int) = put { prefs.backgroundSolidColor.put(argb) }
+
+	/** 自定义背景图片 URI（空串清除图片）。 */
+	fun setBackgroundImageUri(uri: String) = put { prefs.backgroundImageUri.put(uri.trim()) }
+
+	/** 图片背景遮罩浓度（0..100）。 */
+	fun setBackgroundDim(value: Int) = put { prefs.backgroundDim.put(value.coerceIn(0, 100)) }
+
+	/** 卡片与面板不透明度（30..100）。 */
+	fun setCardOpacity(value: Int) = put { prefs.cardOpacity.put(value.coerceIn(30, 100)) }
+
+	// ---------------- 下载加速 ----------------
+
+	/** 多线程分段下载开关（默认开启）。 */
+	fun setDownloadMultithread(v: Boolean) = put { prefs.downloadMultiThread.put(v) }
+
+	/** 单文件分段线程数（2..8，默认 4）。 */
+	fun setDownloadThreads(value: Int) = put { prefs.downloadThreads.put(value.coerceIn(2, 8)) }
 
 	// ---------------- 定时检查 ----------------
 
@@ -186,8 +377,11 @@ class SettingsViewModel(
 		}
 		prefs.githubProxyId.put(best.optionIndex)
 		refresh()
-		snackBar.snackBar(viewModelScope, "${best.label} · ${best.millis} ms")
+		snackBar.snackBar(viewModelScope, "${diagnosticLabel(best)} · ${best.millis} ms")
 	}
+
+	private fun diagnosticLabel(result: NetworkDiagnostics.Result): String =
+		if (result.labelRes != 0) stringer.get(result.labelRes) else result.label
 
 	/** 采纳诊断结果：切换 F-Droid 镜像。 */
 	/**
@@ -216,10 +410,10 @@ class SettingsViewModel(
 		refresh()
 
 		val parts = buildList {
-			bestGithub?.let { add("GitHub: " + it.label + " " + it.millis + "ms") }
-			bestFdroid?.let { add("F-Droid: " + it.label + " " + it.millis + "ms") }
+			bestGithub?.let { add("GitHub: " + diagnosticLabel(it) + " " + it.millis + " ms") }
+			bestFdroid?.let { add("F-Droid: " + diagnosticLabel(it) + " " + it.millis + " ms") }
 		}
-		snackBar.snackBar(viewModelScope, parts.joinToString("；"))
+		snackBar.snackBar(viewModelScope, parts.joinToString(", "))
 	}
 
 	fun applyBestFdroidMirror() {
@@ -233,7 +427,7 @@ class SettingsViewModel(
 		}
 		prefs.fdroidMirrorId.put(best.optionIndex)
 		refresh()
-		snackBar.snackBar(viewModelScope, "${best.label} · ${best.millis} ms")
+		snackBar.snackBar(viewModelScope, "${diagnosticLabel(best)} · ${best.millis} ms")
 	}
 
 	// ---------------- Shizuku ----------------
@@ -361,6 +555,8 @@ class SettingsViewModel(
 		useXiaomi = prefs.useXiaomi.get(),
 		useVivo = prefs.useVivo.get(),
 		usePlay = prefs.usePlay.get(),
+		useOfficial = prefs.useOfficial.get(),
+		officialCustomSites = prefs.officialCustomSites.get(),
 		ignoreAlpha = prefs.ignoreAlpha.get(),
 		ignoreBeta = prefs.ignoreBeta.get(),
 		ignorePreRelease = prefs.ignorePreRelease.get(),
@@ -373,8 +569,20 @@ class SettingsViewModel(
 		installMode = prefs.installMode.get(),
 		fakePlayInstaller = prefs.fakePlayInstaller.get(),
 		theme = prefs.theme.get(),
+		uiFrontend = prefs.uiFrontend.get(),
 		androidTvUi = prefs.androidTvUi.get(),
 		playTextAnimations = prefs.playTextAnimations.get(),
+		gpuAcceleration = prefs.gpuAcceleration.get(),
+		startScreen = prefs.startScreen.get(),
+		dockSearchButton = prefs.dockSearchButton.get(),
+		onboardingCompleted = prefs.onboardingCompleted.get(),
+		backgroundStyle = prefs.backgroundStyle.get(),
+		backgroundSolidColor = prefs.backgroundSolidColor.get(),
+		backgroundImageUri = prefs.backgroundImageUri.get(),
+		backgroundDim = prefs.backgroundDim.get(),
+		cardOpacity = prefs.cardOpacity.get(),
+		downloadMultiThread = prefs.downloadMultiThread.get(),
+		downloadThreads = prefs.downloadThreads.get(),
 		enableAlarm = prefs.enableAlarm.get(),
 		alarmHour = prefs.alarmHour.get(),
 		alarmFrequency = prefs.alarmFrequency.get(),

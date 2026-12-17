@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.qm.updater.data.ui.Screen
+import com.qm.updater.data.ui.StartScreen
 import com.qm.updater.prefs.Prefs
 import com.qm.updater.util.InstallLog
 import com.qm.updater.util.UpdatesNotification
@@ -18,7 +19,7 @@ class MainViewModel(
 	private val updatesNotification: UpdatesNotification
 ) : ViewModel() {
 
-	val screens = listOf(Screen.Apps, Screen.Search, Screen.Updates, Screen.Settings)
+	val screens = listOf(Screen.Apps, Screen.Updates, Screen.Settings)
 
 	/**
 	 * 触发一次全量刷新。
@@ -57,7 +58,34 @@ class MainViewModel(
 		prefs.lastTab.put(route)
 	}
 
-	fun getLastRoute() = prefs.lastTab.get()
+	/**
+	 * 上次停留的主界面。
+	 *
+	 * 旧版本留下的 `search` 路由迁移到「应用」页（搜索会在该页自动展开）；
+	 * 其他历史遗留的非法路由回落到「更新」页，避免 NavHost 启动崩溃。
+	 */
+	fun getLastRoute(): String {
+		val last = prefs.lastTab.get()
+		if (last == StartScreen.LEGACY_SEARCH_ROUTE) return Screen.Apps.route
+		return last.takeIf { it in StartScreen.allRoutes } ?: Screen.Updates.route
+	}
+
+	/**
+	 * 冷启动的起始界面：优先使用用户在设置中定制的默认界面（启动页偏好），
+	 * 选「上次停留的界面」时回落到 [getLastRoute]。
+	 */
+	fun getStartRoute(): String = StartScreen.routeOf(prefs.startScreen.get()) ?: getLastRoute()
+
+	/**
+	 * 冷启动后是否应自动展开搜索面板：
+	 *  - 启动界面设为「搜索」（旧偏好值 2，实际落在应用页）；
+	 *  - 或启动界面为「上次停留」且上次停留在旧版独立搜索页。
+	 */
+	fun shouldStartWithSearch(): Boolean {
+		val start = prefs.startScreen.get()
+		if (StartScreen.opensSearch(start)) return true
+		return StartScreen.routeOf(start) == null && prefs.lastTab.get() == StartScreen.LEGACY_SEARCH_ROUTE
+	}
 
 	fun cancelCurrentInstall() = installLog.cancelCurrentInstall()
 

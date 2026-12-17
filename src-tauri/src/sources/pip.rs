@@ -130,7 +130,13 @@ impl UpdateSource for PipSource {
                 log("ok", tr!("update.done", item.name));
                 true
             }
-            _ => {
+            Ok(c) => {
+                log("err", tr!("update.exitCode", format!("pip install --upgrade {}", item.name), c));
+                log("err", tr!("update.failed", item.name));
+                false
+            }
+            Err(e) => {
+                log("err", tr!("update.errorDetail", format!("pip install --upgrade {}", item.name), e));
                 log("err", tr!("update.failed", item.name));
                 false
             }

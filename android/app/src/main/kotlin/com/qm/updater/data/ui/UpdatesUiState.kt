@@ -1,5 +1,7 @@
 package com.qm.updater.data.ui
 
+import androidx.compose.runtime.Immutable
+
 
 sealed class UpdatesUiState {
 	data object Loading: UpdatesUiState()
@@ -9,6 +11,7 @@ sealed class UpdatesUiState {
 	 *        用来在「暂无更新」时告诉用户「其实检查过 N 个应用」，
 	 *        避免空列表被误解为功能失效。
 	 */
+	@Immutable
 	data class Success(
 		val updates: List<AppUpdate>,
 		val scannedApps: Int = 0,

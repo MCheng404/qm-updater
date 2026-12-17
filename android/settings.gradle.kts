@@ -16,7 +16,13 @@ dependencyResolutionManagement {
     repositories {
         // 同上：国内镜像优先，原仓库兜底。
         maven("https://maven.aliyun.com/repository/google")
-        maven("https://maven.aliyun.com/repository/public")
+        maven("https://maven.aliyun.com/repository/public") {
+            content {
+                // 阿里云镜像对刚发布的新库偶尔只同步了 Gradle 元数据（.module）而缺少 .aar，
+                // Gradle 命中元数据后不会再去后面的仓库找构件，这里排除 Yukitoki 让其回落到 mavenCentral()。
+                excludeGroup("io.github.darkryh.yukitoki")
+            }
+        }
         google()
         mavenCentral()
         // JitPack 与 GitLab 没有可用的国内镜像（Miuix 走 JitPack），只能直连

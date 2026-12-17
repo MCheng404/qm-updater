@@ -154,10 +154,15 @@ class FdroidRepository(
         .map { it.toAppUpdate(apps?.getApp(it.app.packageName), source, url) }
         .toList()
 
-    private fun filterSignature(installed: AppInstalled, update: FdroidApp) = when {
-        update.allowedAPKSigningKeys.isEmpty() -> true
-        update.allowedAPKSigningKeys.contains(installed.signatureSha256) -> true
-        else -> false
+    private fun filterSignature(installed: AppInstalled, update: FdroidApp): Boolean {
+        // 同步自 AppMarket FDroidApi.checkUpdates：F-Droid 会给 APK 重新签名，
+        // 只推荐签名与本机已装版本一致的更新。allowedAPKSigningKeys 为空时也不放行 ——
+        // 任一侧签名缺失都保守跳过，否则覆盖安装会因签名冲突失败。
+        val remote = update.allowedAPKSigningKeys
+        if (remote.isEmpty()) return false
+        val local = installed.signatureSha256
+        if (local.isBlank()) return false
+        return remote.any { it.equals(local, ignoreCase = true) }
     }
 
     private fun filterAlpha(update: FdroidUpdate) = when {

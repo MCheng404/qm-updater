@@ -1,48 +1,62 @@
 package com.qm.updater.ui.screen
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
+import com.qm.updater.data.ui.AppUpdate
 import com.qm.updater.data.ui.UpdatesUiState
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.repository.LocalSearch
 import com.qm.updater.ui.component.AppList
 import com.qm.updater.ui.component.EmptyState
 import com.qm.updater.ui.component.ErrorState
 import com.qm.updater.ui.component.LoadingList
+import com.qm.updater.ui.component.PackageSignatureDialog
 import com.qm.updater.ui.component.RefreshingView
+import com.qm.updater.ui.component.UiSearchBar
 import com.qm.updater.ui.component.UpdateGroupCard
 import com.qm.updater.ui.component.groupByPackage
+import com.qm.updater.ui.frontend.UiIcon
+import com.qm.updater.ui.frontend.UiIconButton
+import com.qm.updater.ui.frontend.UiPullToRefresh
+import com.qm.updater.ui.frontend.UiText
+import com.qm.updater.ui.frontend.UiTextStyle
+import com.qm.updater.ui.frontend.UiTopBar
+import com.qm.updater.ui.frontend.frontendColors
 import com.qm.updater.util.isSystemApp
 import com.qm.updater.viewmodel.UpdatesViewModel
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.PullToRefresh
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.Refresh
 import org.koin.compose.koinInject
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-
 
 /** 组合空状态副标题：先报检查数量，再列出生效的过滤条件（「排除商店」不影响更新扫描，故不列出）。 */
 @Composable
@@ -59,43 +73,106 @@ private fun activeFilterHint(prefs: Prefs): String? {
 	if (prefs.ignoredApps.get().isNotEmpty()) active.add(ignored)
 
 	if (active.isEmpty()) return null
-	return prefix + active.joinToString("、")
+	return prefix + active.joinToString(stringResource(R.string.list_separator))
 }
 
 @Composable
 private fun scannedLine(scannedApps: Int): String =
-	stringResource(R.string.scanned_apps, scannedApps)
+	pluralStringResource(R.plurals.scanned_apps, scannedApps, scannedApps)
 
+/**
+ * 更新页：支持页面内搜索，按应用名 / 包名 / 版本 / 来源 / 更新说明过滤当前更新列表。
+ * 搜索激活时只展示命中的分段（用户应用 / 系统应用），不再显示空分段的占位说明。
+ */
 @Composable
-fun UpdatesScreen(viewModel: UpdatesViewModel) {
+fun UpdatesScreen(viewModel: UpdatesViewModel, searchToken: Long = 0L) {
 	val state = viewModel.state().collectAsStateWithLifecycle().value
 	val refreshing = viewModel.refreshing().collectAsStateWithLifecycle().value
 	val handler = LocalUriHandler.current
+	val focusManager = LocalFocusManager.current
 	val prefs: Prefs = koinInject()
+	val colors = frontendColors()
+	val listState = rememberLazyListState()
+	var infoTarget by remember { mutableStateOf<AppUpdate?>(null) }
+
+	var searchActive by rememberSaveable { mutableStateOf(false) }
+	var query by rememberSaveable { mutableStateOf("") }
+	var focusRequestKey by rememberSaveable { mutableLongStateOf(0L) }
+	var handledSearchToken by rememberSaveable { mutableLongStateOf(0L) }
+
+	// 底栏搜索按钮 / 启动偏好触发：展开搜索并自动聚焦
+	LaunchedEffect(searchToken) {
+		if (searchToken > handledSearchToken) {
+			handledSearchToken = searchToken
+			searchActive = true
+			focusRequestKey++
+		}
+	}
+
+	val trimmed = query.trim()
+	val searching = trimmed.isNotEmpty()
+	val closeSearch = {
+		searchActive = false
+		query = ""
+		focusManager.clearFocus()
+	}
+
+	LaunchedEffect(searchActive, trimmed) {
+		runCatching { listState.scrollToItem(0) }
+	}
 
 	Column {
-		SmallTopAppBar(
+		UiTopBar(
 			title = stringResource(R.string.tab_updates),
 			actions = {
-				IconButton(onClick = { viewModel.installAll() }) {
-					Icon(
-						imageVector = MiuixIcons.Download,
-						contentDescription = stringResource(R.string.install_all),
-						tint = MiuixTheme.colorScheme.primary,
-						modifier = Modifier.size(22.dp)
+				UiIconButton(onClick = {
+					if (searchActive) {
+						closeSearch()
+					} else {
+						searchActive = true
+						focusRequestKey++
+					}
+				}) {
+					UiIcon(
+						imageVector = if (searchActive) Icons.Rounded.Close else Icons.Rounded.Search,
+						contentDescription = stringResource(
+							if (searchActive) R.string.search_close else R.string.tab_search
+						),
+						tint = if (searchActive) colors.primary else colors.onSurface,
+						size = 22.dp
 					)
 				}
-				IconButton(onClick = { viewModel.refresh() }) {
-					Icon(
-						imageVector = MiuixIcons.Refresh,
+				UiIconButton(onClick = { viewModel.installAll() }) {
+					UiIcon(
+						imageVector = Icons.Rounded.Download,
+						contentDescription = stringResource(R.string.install_all),
+						tint = colors.primary,
+						size = 22.dp
+					)
+				}
+				UiIconButton(onClick = { viewModel.refresh() }) {
+					UiIcon(
+						imageVector = Icons.Rounded.Refresh,
 						contentDescription = stringResource(R.string.refresh_updates),
-						modifier = Modifier.size(22.dp)
+						tint = colors.onSurface,
+						size = 22.dp
 					)
 				}
 			}
 		)
 
-		PullToRefresh(
+		if (searchActive) {
+			UiSearchBar(
+				query = query,
+				onQueryChange = { query = it },
+				placeholder = stringResource(R.string.search_updates_hint),
+				onSearch = { focusManager.clearFocus() },
+				onCancel = closeSearch,
+				focusRequestKey = focusRequestKey
+			)
+		}
+
+		UiPullToRefresh(
 			isRefreshing = refreshing,
 			// 下拉刷新不显示骨架屏，避免列表整体闪一下
 			onRefresh = { viewModel.refresh(load = false) }
@@ -108,96 +185,129 @@ fun UpdatesScreen(viewModel: UpdatesViewModel) {
 
 				UpdatesUiState.Error -> ErrorState()
 
-				is UpdatesUiState.Success -> if (state.updates.isEmpty()) {
-					// 上游这里只有一句"没有更新"，于是「真的没有更新」和「过滤/数据源出问题」
-					// 在界面上完全无法区分，用户只能认为功能坏了。
-					// 现在先说明本轮实际检查了多少个应用，再列出生效中的过滤条件。
-					EmptyState(
-						text = stringResource(R.string.no_updates),
-						detail = scannedLine(state.scannedApps),
-						hint = activeFilterHint(prefs)
-					)
-				} else {
-					// 按包名归并：一个应用一行，多个来源作为该行下可切换的选项，
-					// 而不是把同一应用的多个来源拆成多条列表项。
-					val groups = remember(state.updates) { state.updates.groupByPackage() }
-					val context = LocalContext.current
-
-					// 自动识别系统应用并分段。识别结果按包名缓存（见 isSystemApp），
-					// 否则滚动时每行一次跨进程查询会直接掉帧。
-					val (systemGroups, userGroups) = remember(groups) {
-						groups.partition { context.isSystemApp(it.first().packageName) }
+				is UpdatesUiState.Success -> {
+					val filtered = remember(state.updates, trimmed) {
+						LocalSearch.updates(state.updates, trimmed)
 					}
-
-					// === 为什么每项都要显式声明 contentType ===
-					// 列表里混了三类结构完全不同的项：分段标题、分隔线/说明文字、应用卡片。
-					// 不声明 contentType 时，LazyColumn 认为它们「可以互相复用组合槽」，
-					// 于是卡片可能被按标题那种纯文本项去测量 —— 实测表现为
-					// 「系统应用段的第一张卡片被撑到 1900px 高、内容错位，滚动后才恢复」。
-					// 声明后，卡片只会与卡片复用，结构不同的项各自独立。
-					AppList {
-						if (userGroups.isNotEmpty()) {
-							item(key = "header-user", contentType = TYPE_HEADER) {
-								SectionHeader(
-									stringResource(R.string.section_user_apps),
-									userGroups.size
-								)
-							}
-							items(
-								items = userGroups,
-								key = { "user:" + it.first().packageName },
-								contentType = { TYPE_CARD }
-							) { candidates ->
-								UpdateGroupCard(
-									candidates = candidates,
-									onInstall = { viewModel.install(it, handler) },
-									onIgnore = { viewModel.ignoreVersion(it.id) }
-								)
-							}
-						}
-
-						// 两段之间画明显分界线（只在前面确实有内容时才画，避免顶部凭空一条线）
-						if (userGroups.isNotEmpty()) {
-							item(key = "separator", contentType = TYPE_SEPARATOR) { SectionSeparator() }
-						}
-
-						item(key = "header-system", contentType = TYPE_HEADER) {
-							SectionHeader(
-								stringResource(R.string.section_system_apps),
-								systemGroups.size
+					when {
+						state.updates.isEmpty() -> {
+							// 上游这里只有一句"没有更新"，于是「真的没有更新」和「过滤/数据源出问题」
+							// 在界面上完全无法区分，用户只能认为功能坏了。
+							// 现在先说明本轮实际检查了多少个应用，再列出生效中的过滤条件。
+							EmptyState(
+								text = stringResource(R.string.no_updates),
+								detail = scannedLine(state.scannedApps),
+								hint = activeFilterHint(prefs)
 							)
 						}
 
-						when {
-							// 未开启「允许更新系统应用」时，明确告诉用户去哪开，
-							// 而不是让系统应用「凭空消失」。
-							// 读的是扫描结果带回来的状态，不是直接读偏好 ——
-							// 偏好不可观察，直接读会与设置切换不同步。
-							!state.systemAppsIncluded -> item(
-								key = "system-off",
-								contentType = TYPE_NOTE
-							) { SectionNote(stringResource(R.string.system_section_disabled)) }
+						searching && filtered.isEmpty() -> {
+							EmptyState(
+								text = stringResource(R.string.no_search_results),
+								detail = stringResource(R.string.search_no_matching_updates)
+							)
+						}
 
-							systemGroups.isEmpty() -> item(
-								key = "system-empty",
-								contentType = TYPE_NOTE
-							) { SectionNote(stringResource(R.string.system_section_empty)) }
+						else -> {
+							// 按包名归并：一个应用一行，多个来源作为该行下可切换的选项，
+							// 而不是把同一应用的多个来源拆成多条列表项。
+							val groups = remember(filtered) { filtered.groupByPackage() }
+							val context = LocalContext.current
 
-							else -> items(
-								items = systemGroups,
-								key = { "system:" + it.first().packageName },
-								contentType = { TYPE_CARD }
-							) { candidates ->
-								UpdateGroupCard(
-									candidates = candidates,
-									onInstall = { viewModel.install(it, handler) },
-									onIgnore = { viewModel.ignoreVersion(it.id) }
-								)
+							// 自动识别系统应用并分段。识别结果按包名缓存（见 isSystemApp），
+							// 否则滚动时每行一次跨进程查询会直接掉帧。
+							val (systemGroups, userGroups) = remember(groups) {
+								groups.partition { context.isSystemApp(it.first().packageName) }
+							}
+
+							// === 为什么每项都要显式声明 contentType ===
+							// 列表里混了三类结构完全不同的项：分段标题、分隔线/说明文字、应用卡片。
+							// 不声明 contentType 时，LazyColumn 认为它们「可以互相复用组合槽」，
+							// 于是卡片可能被按标题那种纯文本项去测量 —— 实测表现为
+							// 「系统应用段的第一张卡片被撑到 1900px 高、内容错位，滚动后才恢复」。
+							// 声明后，卡片只会与卡片复用，结构不同的项各自独立。
+							AppList(state = listState) {
+								if (userGroups.isNotEmpty()) {
+									item(key = "header-user", contentType = TYPE_HEADER) {
+										SectionHeader(
+											stringResource(R.string.section_user_apps),
+											userGroups.size
+										)
+									}
+									items(
+										items = userGroups,
+										key = { "user:" + it.first().packageName },
+										contentType = { TYPE_CARD }
+									) { candidates ->
+										UpdateGroupCard(
+											candidates = candidates,
+											onInstall = { viewModel.install(it, handler) },
+											onIgnore = { viewModel.ignoreVersion(it.id) },
+											onClick = { infoTarget = it }
+										)
+									}
+								}
+
+								// 两段之间画明显分界线（只在前面确实有内容且后面有系统段时才画）
+								if (userGroups.isNotEmpty() && (systemGroups.isNotEmpty() || !searching)) {
+									item(key = "separator", contentType = TYPE_SEPARATOR) { SectionSeparator() }
+								}
+
+								if (systemGroups.isNotEmpty()) {
+									item(key = "header-system", contentType = TYPE_HEADER) {
+										SectionHeader(
+											stringResource(R.string.section_system_apps),
+											systemGroups.size
+										)
+									}
+									items(
+										items = systemGroups,
+										key = { "system:" + it.first().packageName },
+										contentType = { TYPE_CARD }
+									) { candidates ->
+										UpdateGroupCard(
+											candidates = candidates,
+											onInstall = { viewModel.install(it, handler) },
+											onIgnore = { viewModel.ignoreVersion(it.id) },
+											onClick = { infoTarget = it }
+										)
+									}
+								} else if (!searching) {
+									// 未开启「允许更新系统应用」时，明确告诉用户去哪开，
+									// 而不是让系统应用「凭空消失」。
+									// 读的是扫描结果带回来的状态，不是直接读偏好 ——
+									// 偏好不可观察，直接读会与设置切换不同步。
+									item(key = "header-system", contentType = TYPE_HEADER) {
+										SectionHeader(
+											stringResource(R.string.section_system_apps),
+											0
+										)
+									}
+									when {
+										!state.systemAppsIncluded -> item(
+											key = "system-off",
+											contentType = TYPE_NOTE
+										) { SectionNote(stringResource(R.string.system_section_disabled)) }
+
+										else -> item(
+											key = "system-empty",
+											contentType = TYPE_NOTE
+										) { SectionNote(stringResource(R.string.system_section_empty)) }
+									}
+								}
 							}
 						}
 					}
 				}
 			}
+		}
+
+		infoTarget?.let { target ->
+			PackageSignatureDialog(
+				packageName = target.packageName,
+				update = target,
+				onDismiss = { infoTarget = null }
+			)
 		}
 	}
 }
@@ -210,21 +320,24 @@ private const val TYPE_CARD = "updateCard"
 
 /** 分段标题，例如「用户应用 · 3」。 */
 @Composable
-private fun SectionHeader(label: String, count: Int) = Row(
-	modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
-	verticalAlignment = Alignment.CenterVertically
-) {
-	Text(
-		text = label,
-		style = MiuixTheme.textStyles.body2,
-		color = MiuixTheme.colorScheme.primary
-	)
-	Spacer(Modifier.width(6.dp))
-	Text(
-		text = count.toString(),
-		style = MiuixTheme.textStyles.footnote1,
-		color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-	)
+private fun SectionHeader(label: String, count: Int) {
+	val colors = frontendColors()
+	Row(
+		modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
+		verticalAlignment = Alignment.CenterVertically
+	) {
+		UiText(
+			text = label,
+			style = UiTextStyle.Sub,
+			color = colors.primary
+		)
+		Spacer(Modifier.width(6.dp))
+		UiText(
+			text = count.toString(),
+			style = UiTextStyle.Caption,
+			color = colors.secondaryText
+		)
+	}
 }
 
 /**
@@ -232,19 +345,22 @@ private fun SectionHeader(label: String, count: Int) = Row(
  * 用 2dp 实线 + 上下留白，比默认的 1dp 分隔线明显得多，一眼能看出分段。
  */
 @Composable
-private fun SectionSeparator() = Box(
-	Modifier
-		.fillMaxWidth()
-		.padding(horizontal = 8.dp, vertical = 14.dp)
-		.height(2.dp)
-		.background(MiuixTheme.colorScheme.dividerLine)
-)
+private fun SectionSeparator() {
+	val colors = frontendColors()
+	Box(
+		Modifier
+			.fillMaxWidth()
+			.padding(horizontal = 8.dp, vertical = 14.dp)
+			.height(2.dp)
+			.background(colors.divider)
+	)
+}
 
 /** 分段内的说明文字，用于「未开启」或「暂无更新」等状态。 */
 @Composable
-private fun SectionNote(text: String) = Text(
+private fun SectionNote(text: String) = UiText(
 	text = text,
-	style = MiuixTheme.textStyles.footnote1,
-	color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+	style = UiTextStyle.Caption,
+	color = frontendColors().secondaryText,
 	modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
 )

@@ -15,6 +15,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.core.net.toUri
 import com.qm.updater.BuildConfig
+import com.qm.updater.R
 import com.qm.updater.data.ui.AppInstallProgress
 import com.qm.updater.data.ui.AppInstallStatus
 import com.qm.updater.prefs.Prefs
@@ -64,6 +65,10 @@ class SessionInstaller(
     private val installLog: InstallLog,
     private val prefs: Prefs
 ) {
+    private val apkInspector by lazy { ApkInspector(context) }
+
+    /** 安装前解析离线 APK 的真实包名/版本/签名（官网源等下载前未知元数据的场景）。 */
+    fun inspectApk(file: File): ApkArchiveInfo? = apkInspector.inspect(file)
     companion object {
         const val INSTALL_ACTION = "installAction"
         private const val TAG = "SessionInstaller"
@@ -143,7 +148,7 @@ class SessionInstaller(
             override fun onFinished(sessionId: Int, success: Boolean) {
                 if (sessionId != currentSessionId) return
                 Log.i(TAG, "onFinished session=$sessionId success=$success")
-                if (!success) failureReason.compareAndSet(null, "安装被取消或安装失败")
+                if (!success) failureReason.compareAndSet(null, context.getString(R.string.install_error_cancelled_or_failed))
                 finishWith(success)
             }
         }
@@ -169,7 +174,7 @@ class SessionInstaller(
                             userActionRequested.complete(Unit)
                             val confirm = intent.getInstallIntentExtra()
                             if (confirm == null) {
-                                finishWith(false, "系统未返回安装确认 Intent")
+                                finishWith(false, context.getString(R.string.install_error_no_confirm_intent))
                                 return
                             }
                             confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -178,7 +183,7 @@ class SessionInstaller(
                                 Log.e(TAG, "拉起安装确认界面失败。", it)
                                 finishWith(
                                     false,
-                                    "系统阻止了后台拉起安装界面，请打开 App 后重试，或在设置中开启 Root 静默安装"
+                                    context.getString(R.string.install_error_background_blocked)
                                 )
                             }
                         }
@@ -229,7 +234,7 @@ class SessionInstaller(
                 }
                 installLog.emitProgress(AppInstallProgress(id, written))
                 if (written == 0L) {
-                    finishWith(false, "下载内容为空")
+                    finishWith(false, context.getString(R.string.install_error_empty))
                     return false
                 }
 
@@ -259,7 +264,7 @@ class SessionInstaller(
                             delay(2_000)
                             if (!terminal.isCompleted) {
                                 Log.w(TAG, "看门狗：会话 $currentSessionId 已消失但无回执，判定为取消")
-                                finishWith(false, "安装已取消")
+                                finishWith(false, context.getString(R.string.install_error_cancelled))
                             }
                             break
                         }
@@ -272,7 +277,7 @@ class SessionInstaller(
                 }
             } ?: run {
                 Log.w(TAG, "安装超时（$INSTALL_TIMEOUT）")
-                finishWith(false, "安装超时")
+                finishWith(false, context.getString(R.string.install_error_timeout))
                 false
             }
 
@@ -345,7 +350,7 @@ class SessionInstaller(
                 installLog.emitStatus(
                     AppInstallStatus(
                         false, id, true,
-                        "xapk/apks 分卷包需要 Root 权限才能静默安装，请在设置中开启"
+                        context.getString(R.string.install_error_split_needs_root)
                     )
                 )
                 return false
@@ -381,14 +386,14 @@ class SessionInstaller(
     }
 
     private fun installStatusToString(status: Int) = when (status) {
-        PackageInstaller.STATUS_FAILURE -> "安装失败"
-        PackageInstaller.STATUS_FAILURE_BLOCKED -> "安装被阻止"
-        PackageInstaller.STATUS_FAILURE_ABORTED -> "安装被中止"
-        PackageInstaller.STATUS_FAILURE_INVALID -> "APK 无效"
-        PackageInstaller.STATUS_FAILURE_CONFLICT -> "与已安装应用冲突"
-        PackageInstaller.STATUS_FAILURE_STORAGE -> "存储空间不足"
-        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "与设备不兼容"
-        else -> "未知错误（$status）"
+        PackageInstaller.STATUS_FAILURE -> context.getString(R.string.install_error_failed)
+        PackageInstaller.STATUS_FAILURE_BLOCKED -> context.getString(R.string.install_error_blocked)
+        PackageInstaller.STATUS_FAILURE_ABORTED -> context.getString(R.string.install_error_aborted)
+        PackageInstaller.STATUS_FAILURE_INVALID -> context.getString(R.string.install_error_invalid)
+        PackageInstaller.STATUS_FAILURE_CONFLICT -> context.getString(R.string.install_error_conflict)
+        PackageInstaller.STATUS_FAILURE_STORAGE -> context.getString(R.string.install_error_storage)
+        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> context.getString(R.string.install_error_incompatible)
+        else -> context.getString(R.string.install_error_unknown, status)
     }
 
     /** 释放资源（应用退出时调用）。 */

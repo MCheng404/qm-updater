@@ -207,7 +207,15 @@ class XiaomiRepository(
 				"，商店未收录 " + response.invalidPackages.size
 		)
 
-		val entries = response.listApp.map { it to false } + response.miuiApp.map { it to true }
+		// 同步自 AppMarket XiaomiApi.mergeUpdateCandidates：
+		// listApp 与 miuiApp 可能返回同一个包的两个候选，按包名合并，
+		// 取 versionCode 最高的一条；版本号相同时优先系统应用（milestone：系统通道通常带完整包信息）。
+		val entries = (response.listApp.map { it to false } + response.miuiApp.map { it to true })
+			.groupBy { it.first.packageName }
+			.values
+			.map { candidates ->
+				candidates.maxWith(compareBy({ it.first.versionCode }, { it.second }))
+			}
 		if (response.miuiApp.isNotEmpty()) {
 			Log.i(TAG, "miuiApp 通道返回 " + response.miuiApp.size + " 条 MIUI 系统应用更新")
 		}

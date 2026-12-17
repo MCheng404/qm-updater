@@ -1,6 +1,8 @@
 package com.qm.updater.util
 
 import android.util.Log
+import com.qm.updater.R
+import com.qm.updater.application.App
 import com.qm.updater.util.RootShell.quote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -87,9 +89,9 @@ object RootInstaller {
         grantPermissions: Boolean,
         installerPackage: String?
     ): Result {
-        if (apks.isEmpty()) return Result(false, "没有可安装的 APK")
+        if (apks.isEmpty()) return Result(false, App.instance.getString(R.string.install_error_no_apk))
         val invalid = apks.firstOrNull { !it.exists() || it.length() == 0L }
-        if (invalid != null) return Result(false, "APK 文件不存在或为空: ${invalid.name}")
+        if (invalid != null) return Result(false, App.instance.getString(R.string.install_error_apk_missing, invalid.name))
 
         val staged = apks.map { "$STAGING_DIR/qm-${randomUUID()}.apk" }
         return try {
@@ -109,7 +111,7 @@ object RootInstaller {
                 }
                 val stageResult = exec(stageCmd)
                 if (!stageResult.success) {
-                    return@withContext Result(false, "暂存 APK 失败: " + (stageResult.stderr.ifBlank { stageResult.stdout }).trim())
+                    return@withContext Result(false, App.instance.getString(R.string.install_error_stage_failed, (stageResult.stderr.ifBlank { stageResult.stdout }).trim()))
                 }
 
                 // 2) 安装到当前前台用户（兼容小米分身等多用户场景）
@@ -135,7 +137,7 @@ object RootInstaller {
                     output.contains("Failure", ignoreCase = true) ||
                     !output.contains("Success", ignoreCase = true)
 
-                if (failed) Result(false, output.ifBlank { "pm $verb 失败（无输出）" })
+                if (failed) Result(false, output.ifBlank { App.instance.getString(R.string.install_error_pm_failed_no_output, verb) })
                 else Result(true, output)
             }
         } catch (t: Throwable) {
@@ -173,7 +175,10 @@ object RootInstaller {
         val sessionId = SESSION_ID.find(create.stdout)?.groupValues?.get(1)
             ?: return ExecResult(
                 false, create.exitCode, create.stdout,
-                "无法创建安装会话：" + create.stdout.trim().ifBlank { create.stderr.trim() }
+                App.instance.getString(
+                    R.string.install_error_create_session,
+                    create.stdout.trim().ifBlank { create.stderr.trim() }
+                )
             )
 
         for ((index, path) in staged.withIndex()) {
@@ -185,7 +190,11 @@ object RootInstaller {
                 exec("pm install-abandon $sessionId")
                 return ExecResult(
                     false, write.exitCode, write.stdout,
-                    "写入分卷 split$index.apk 失败：" + write.stdout.trim().ifBlank { write.stderr.trim() }
+                    App.instance.getString(
+                        R.string.install_error_write_split,
+                        index,
+                        write.stdout.trim().ifBlank { write.stderr.trim() }
+                    )
                 )
             }
         }

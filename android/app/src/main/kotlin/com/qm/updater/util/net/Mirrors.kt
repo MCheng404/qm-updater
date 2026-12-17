@@ -1,5 +1,6 @@
 package com.qm.updater.util.net
 
+import com.qm.updater.R
 import java.net.URL
 
 /**
@@ -32,6 +33,23 @@ object Mirrors {
 
     /** 自定义线路的特殊标记值。 */
     const val CUSTOM = "__custom__"
+
+    const val FDROID_OFFICIAL_URL = "https://f-droid.org/repo/"
+    const val FDROID_TUNA_URL = "https://mirrors.tuna.tsinghua.edu.cn/fdroid/repo/"
+    const val FDROID_NJU_URL = "https://mirror.nju.edu.cn/fdroid/repo/"
+    const val IZZY_OFFICIAL_URL = "https://apt.izzysoft.de/fdroid/repo/"
+
+    /** 内置线路的本地化名称资源；远程节点返回 0，直接展示其 host。 */
+    @androidx.annotation.StringRes
+    fun labelResFor(value: String): Int = when (value) {
+        "" -> R.string.mirror_github_direct
+        CUSTOM -> R.string.mirror_custom
+        FDROID_OFFICIAL_URL -> R.string.mirror_fdroid_official
+        FDROID_TUNA_URL -> R.string.mirror_fdroid_tuna
+        FDROID_NJU_URL -> R.string.mirror_fdroid_nju
+        IZZY_OFFICIAL_URL -> R.string.mirror_izzy_official
+        else -> 0
+    }
 
     private val DIRECT_OPTION = MirrorOption("直连 GitHub", "", "不经过任何代理")
     private val CUSTOM_OPTION = MirrorOption("自定义…", CUSTOM, "在下方填写自己的加速前缀")
@@ -155,14 +173,14 @@ object Mirrors {
     }
 
     val fdroidMirrors = listOf(
-        MirrorOption("F-Droid 官方", "https://f-droid.org/repo/", "官方源，国内直连较慢"),
-        MirrorOption("清华 TUNA", "https://mirrors.tuna.tsinghua.edu.cn/fdroid/repo/", "已验证，最快"),
-        MirrorOption("南京大学 NJU", "https://mirror.nju.edu.cn/fdroid/repo/", "已验证"),
+        MirrorOption("F-Droid", FDROID_OFFICIAL_URL, "官方源，国内直连较慢"),
+        MirrorOption("清华 TUNA", FDROID_TUNA_URL, "已验证，最快"),
+        MirrorOption("南京大学 NJU", FDROID_NJU_URL, "已验证"),
         MirrorOption("自定义…", CUSTOM, "在下方填写完整的 repo 根地址")
     )
 
     val izzyMirrors = listOf(
-        MirrorOption("IzzyOnDroid 官方", "https://apt.izzysoft.de/fdroid/repo/", "暂无国内镜像"),
+        MirrorOption("IzzyOnDroid", IZZY_OFFICIAL_URL, "暂无国内镜像"),
         MirrorOption("自定义…", CUSTOM, "在下方填写完整的 repo 根地址")
     )
 

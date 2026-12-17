@@ -1,12 +1,17 @@
 package com.qm.updater.data.ui
 
+import androidx.compose.runtime.Immutable
+
 /**
  * 设置页的一次性快照。
  *
  * 上游用「`fun getX()` / `fun setX()`」成对暴露偏好项，但读取发生在组合期，
  * 偏好变化不会触发重组（开关点一下不会变）。这里改为不可变快照 + StateFlow，
  * 任何一项变化都会让界面正确刷新。
+ *
+ * 标注 @Immutable：全部字段为 val 基本类型/不可变 String，Compose 可跳过值未变化的重组。
  */
+@Immutable
 data class SettingsSnapshot(
 	// 更新来源
 	val useApkMirror: Boolean = false,
@@ -20,6 +25,10 @@ data class SettingsSnapshot(
 	val useXiaomi: Boolean = false,
 	val useVivo: Boolean = false,
 	val usePlay: Boolean = true,
+	/** 官网官方源（直接从软件官网解析最新 APK，下载后自动识别包名/版本/签名）。 */
+	val useOfficial: Boolean = true,
+	/** 自定义官网列表（每行 `名称|包名|地址`）。 */
+	val officialCustomSites: String = "",
 
 	// 过滤
 	val ignoreAlpha: Boolean = true,
@@ -40,8 +49,32 @@ data class SettingsSnapshot(
 
 	// 界面
 	val theme: Int = 0,
+	/** 界面前端：0 = Miuix，1 = Liquid Glass。 */
+	val uiFrontend: Int = 0,
 	val androidTvUi: Boolean = true,
 	val playTextAnimations: Boolean = true,
+	/** GPU 加速（Android 12+，RenderEffect / Haze 硬件模糊）。 */
+	val gpuAcceleration: Boolean = true,
+	/** 启动应用时默认进入的主界面：0 = 上次停留，1 = 应用，2 = 应用页搜索，3 = 更新，4 = 设置。 */
+	val startScreen: Int = 0,
+	/** 底栏右侧独立搜索按钮（iOS 风格，默认关闭）。 */
+	val dockSearchButton: Boolean = false,
+	/** 首次启动引导设置是否已完成（设置页可重新打开向导）。 */
+	val onboardingCompleted: Boolean = false,
+	/** 界面背景样式：0 = 默认，1 = 纯色，2 = 自定义图片。 */
+	val backgroundStyle: Int = 0,
+	/** 纯色背景 ARGB。 */
+	val backgroundSolidColor: Int = 0xFF0F172A.toInt(),
+	/** 自定义背景图片 URI（空串表示未选择）。 */
+	val backgroundImageUri: String = "",
+	/** 图片背景暗色遮罩浓度（0..100）。 */
+	val backgroundDim: Int = 30,
+	/** 卡片与面板不透明度（30..100）。 */
+	val cardOpacity: Int = 100,
+
+	// 下载加速
+	val downloadMultiThread: Boolean = true,
+	val downloadThreads: Int = 4,
 
 	// 定时检查
 	val enableAlarm: Boolean = false,

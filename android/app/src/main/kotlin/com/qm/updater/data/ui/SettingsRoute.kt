@@ -12,6 +12,7 @@ import com.qm.updater.R
  */
 object SettingsRoute {
 	const val SOURCES = "settings/sources"
+	const val EXTENSIONS = "settings/extensions"
 	const val FILTER = "settings/filter"
 	const val INSTALL = "settings/install"
 	const val NETWORK = "settings/network"
@@ -25,6 +26,7 @@ object SettingsRoute {
 /** 二级页标题，供路由与页面共用，避免标题字符串写两份。 */
 object SettingsPage {
 	@StringRes val sourcesTitle = R.string.settings_sources
+	@StringRes val extensionsTitle = R.string.settings_extensions
 	@StringRes val filterTitle = R.string.settings_filter
 	@StringRes val installTitle = R.string.settings_install
 	@StringRes val networkTitle = R.string.settings_china_sources

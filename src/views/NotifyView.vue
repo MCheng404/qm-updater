@@ -8,24 +8,15 @@
  * - 窗口尺寸贴合内容（透明留白会拦截鼠标点击），用 ResizeObserver 跟随
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import ToastCard from '../components/ToastCard.vue';
 import { useCrossWindowSync } from '../app/shared';
+import { ipc } from '../app/api';
+import { DEFAULT_NOTIFY, sanitizeNotifyPrefs } from '../app/notify-prefs';
 import type { NotifyPrefs, ToastPayload } from '../app/types';
 
 useCrossWindowSync();
-
-/** 与 Rust 侧 notify::default_prefs() 及设置面板默认值保持一致 */
-const DEFAULT_PREFS: NotifyPrefs = {
-  mode: 'native',
-  position: 'bottom-right',
-  durationMs: 4500,
-  opacity: 90,
-  maxStack: 4,
-  stack: 'list',
-};
 
 const EXIT_ANIM_MS = 280;
 const HIDE_DELAY_MS = 360;
@@ -45,7 +36,7 @@ interface LiveToast extends ToastPayload {
   out: boolean;
 }
 
-const prefs = ref<NotifyPrefs>({ ...DEFAULT_PREFS });
+const prefs = ref<NotifyPrefs>({ ...DEFAULT_NOTIFY });
 const toasts = ref<LiveToast[]>([]);
 const root = ref<HTMLElement>();
 
@@ -118,7 +109,7 @@ function syncWindowSize(): void {
       ROOT_PAD * 2 +
       SIZE_SLACK;
 
-  void invoke('layout_notify', { height }).catch(() => undefined);
+  void ipc.layoutNotify(height).catch(() => undefined);
 }
 
 /**
@@ -197,16 +188,17 @@ function listenSafe<T>(event: string, handler: (payload: T) => void): void {
 }
 
 onMounted(() => {
-  void invoke<NotifyPrefs>('load_notify_prefs')
+  void ipc
+    .loadNotifyPrefs()
     .then((p) => {
-      prefs.value = p;
+      prefs.value = sanitizeNotifyPrefs(p);
     })
     .catch(() => {
-      prefs.value = { ...DEFAULT_PREFS };
+      prefs.value = { ...DEFAULT_NOTIFY };
     });
 
   listenSafe<NotifyPrefs>('notify-prefs-changed', (p) => {
-    prefs.value = p;
+    prefs.value = sanitizeNotifyPrefs(p);
     // 位置/堆叠方向变化后重新校正窗口
     nextTick(() => {
       syncWindowSize();

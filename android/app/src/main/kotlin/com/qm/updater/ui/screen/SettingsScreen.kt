@@ -11,15 +11,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.qm.updater.BuildConfig
 import com.qm.updater.R
 import com.qm.updater.data.ui.SettingsRoute
 import com.qm.updater.data.ui.SettingsSnapshot
-import com.qm.updater.ui.component.SettingsGroup
+import com.qm.updater.ui.frontend.LocalBottomOverlayInset
+import com.qm.updater.ui.frontend.UiArrowRow
+import com.qm.updater.ui.frontend.UiFrontend
+import com.qm.updater.ui.frontend.UiGroup
+import com.qm.updater.ui.frontend.UiSectionTitle
+import com.qm.updater.ui.frontend.UiTopBar
 import com.qm.updater.viewmodel.SettingsViewModel
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 
 /**
  * 设置主页面：现在只有「入口」，没有任何具体设置项。
@@ -31,8 +32,8 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
  * 打开设置要先滚动过 20 行才能摸到「安装方式」。
  *
  * 改法参照 AppMarket（MIUI 系）的做法：**主页面只做索引，细节进二级页**。
- * 另外把每个分组的控件套进 [SettingsGroup]（Card）—— Miuix 的 Preference 默认平铺，
- * 40 条控件在屏幕上连成一片，根本看不出哪几项是一组。
+ * 每个分组的控件套进 [UiGroup]——Miuix 下是 Card，Liquid Glass 下是玻璃分组列表，
+ * 40 条控件不再连成一片，一眼看得出哪几项是一组。
  *
  * ### 副标题的取舍
  * 每个入口都带一句 summary，说明「进去能看到什么、当前是什么状态」，
@@ -42,37 +43,50 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 @Composable
 fun SettingsScreen(
 	viewModel: SettingsViewModel,
-	onNavigate: (String) -> Unit
+	onNavigate: (String) -> Unit,
+	onOpenOnboarding: () -> Unit = {}
 ) {
 	val s = viewModel.state().collectAsStateWithLifecycle().value
 	val mcp by viewModel.mcpState().collectAsStateWithLifecycle()
+	val extensions by viewModel.extensions().collectAsStateWithLifecycle()
 
-	// 11 个来源开关的启用数，两个入口共用一个统计
+	// 12 个内置来源开关的启用数，两个入口共用一个统计
 	val sourceFlags = listOf(
 		s.useGitHub, s.useFdroid, s.useIzzy, s.useGitLab, s.useAptoide, s.useApkPure,
-		s.useVivo, s.useXiaomi, s.useTencent, s.useApkMirror, s.usePlay
+		s.useVivo, s.useXiaomi, s.useTencent, s.useApkMirror, s.usePlay, s.useOfficial
 	)
 	val onCount = sourceFlags.count { it }
 	val sourceCountText = stringResource(R.string.sources_enabled_count, onCount, sourceFlags.size)
+	val extensionSummary = stringResource(
+		R.string.extensions_summary,
+		extensions.count { it.enabled },
+		extensions.size
+	)
 
 	Column {
-		SmallTopAppBar(title = stringResource(R.string.tab_settings))
+		UiTopBar(title = stringResource(R.string.tab_settings))
 
 		LazyColumn(
 			modifier = Modifier.fillMaxSize(),
 			state = rememberLazyListState(),
-			contentPadding = PaddingValues(bottom = 32.dp)
+			// GPU 模糊底栏悬浮在内容之上：底部留出底栏高度 + 32dp，最后一项才能滚到可见区域
+			contentPadding = PaddingValues(bottom = 32.dp + LocalBottomOverlayInset.current)
 		) {
 			// ---- 更新来源：11 个开关全塞进一个列表没人受得了，移进二级页 ----
 			item {
-				SmallTitle(stringResource(R.string.settings_group_update))
-				SettingsGroup {
-					ArrowPreference(
+				UiSectionTitle(stringResource(R.string.settings_group_update))
+				UiGroup {
+					UiArrowRow(
 						title = stringResource(R.string.settings_sources),
 						summary = sourceCountText,
 						onClick = { onNavigate(SettingsRoute.SOURCES) }
 					)
-					ArrowPreference(
+					UiArrowRow(
+						title = stringResource(R.string.settings_extensions),
+						summary = extensionSummary,
+						onClick = { onNavigate(SettingsRoute.EXTENSIONS) }
+					)
+					UiArrowRow(
 						title = stringResource(R.string.settings_filter),
 						summary = filterSummary(s),
 						onClick = { onNavigate(SettingsRoute.FILTER) }
@@ -82,9 +96,9 @@ fun SettingsScreen(
 
 			// ---- 安装 ----
 			item {
-				SmallTitle(stringResource(R.string.settings_group_install))
-				SettingsGroup {
-					ArrowPreference(
+				UiSectionTitle(stringResource(R.string.settings_group_install))
+				UiGroup {
+					UiArrowRow(
 						title = stringResource(R.string.settings_install),
 						summary = stringResource(
 							when (s.installMode) {
@@ -100,16 +114,16 @@ fun SettingsScreen(
 
 			// ---- 网络 ----
 			item {
-				SmallTitle(stringResource(R.string.settings_group_network))
-				SettingsGroup {
-					ArrowPreference(
+				UiSectionTitle(stringResource(R.string.settings_group_network))
+				UiGroup {
+					UiArrowRow(
 						title = stringResource(R.string.settings_china_sources),
 						summary = stringResource(
 							R.string.network_summary, viewModel.effectiveGithubPrefix()
 						),
 						onClick = { onNavigate(SettingsRoute.NETWORK) }
 					)
-					ArrowPreference(
+					UiArrowRow(
 						title = stringResource(R.string.settings_proxy),
 						summary = if (s.proxyEnabled) {
 							proxySummary(s)
@@ -123,9 +137,9 @@ fun SettingsScreen(
 
 			// ---- 自动化 ----
 			item {
-				SmallTitle(stringResource(R.string.settings_group_automation))
-				SettingsGroup {
-					ArrowPreference(
+				UiSectionTitle(stringResource(R.string.settings_group_automation))
+				UiGroup {
+					UiArrowRow(
 						title = stringResource(R.string.settings_alarm),
 						summary = if (s.enableAlarm) {
 							stringResource(R.string.alarm_on_summary, s.alarmHour)
@@ -134,13 +148,14 @@ fun SettingsScreen(
 						},
 						onClick = { onNavigate(SettingsRoute.ALARM) }
 					)
-					ArrowPreference(
+					UiArrowRow(
 						title = stringResource(R.string.mcp_service),
 						summary = when {
 							mcp.error != null -> stringResource(R.string.mcp_status_error)
 							mcp.running -> stringResource(
 								R.string.mcp_running_summary, mcp.boundAddress, mcp.port
 							)
+
 							else -> stringResource(R.string.mcp_status_stopped)
 						},
 						onClick = { onNavigate(SettingsRoute.MCP) }
@@ -150,22 +165,29 @@ fun SettingsScreen(
 
 			// ---- 其他 ----
 			item {
-				SmallTitle(stringResource(R.string.settings_group_other))
-				SettingsGroup {
-					ArrowPreference(
+				UiSectionTitle(stringResource(R.string.settings_group_other))
+				UiGroup {
+					UiArrowRow(
+						title = stringResource(R.string.settings_onboarding),
+						summary = stringResource(R.string.settings_onboarding_summary),
+						onClick = onOpenOnboarding
+					)
+					UiArrowRow(
 						title = stringResource(R.string.settings_ui),
-						summary = stringResource(R.string.appearance_summary, themeLabel(s.theme)),
+						summary = stringResource(
+							R.string.appearance_summary,
+							themeLabel(s.theme) + " · " + frontendLabel(s.uiFrontend)
+						),
 						onClick = { onNavigate(SettingsRoute.APPEARANCE) }
 					)
-					ArrowPreference(
-						title = stringResource(R.string.app_name),
+					UiArrowRow(
+						title = stringResource(R.string.about),
 						summary = versionText(),
 						onClick = { onNavigate(SettingsRoute.ABOUT) }
 					)
 					// 复制应用列表是独立工具，不属于任何设置分组，也不值得单开一页，
-					// 所以留在主页面末尾。原先它独占一个「工具」分组标题，
-					// 为一个条目单开标题反而显得空。
-					ArrowPreference(
+					// 所以留在主页面末尾。
+					UiArrowRow(
 						title = stringResource(R.string.copy_app_list),
 						onClick = { viewModel.copyAppList() }
 					)
@@ -186,7 +208,7 @@ private fun filterSummary(s: SettingsSnapshot): String {
 	return if (active.isEmpty()) {
 		stringResource(R.string.filter_none_summary)
 	} else {
-		active.joinToString("、")
+		active.joinToString(stringResource(R.string.list_separator))
 	}
 }
 
@@ -198,6 +220,13 @@ private fun proxySummary(s: SettingsSnapshot): String {
 	)
 	val port = s.proxyPort
 	return if (port in 1..65535) "$type · $port" else type
+}
+
+/** 前端名：与外观页两张选择卡的标题一致。 */
+@Composable
+private fun frontendLabel(id: Int): String = when (UiFrontend.fromId(id)) {
+	UiFrontend.MIUIX -> stringResource(R.string.ui_frontend_miuix_title)
+	UiFrontend.LIQUID_GLASS -> stringResource(R.string.ui_frontend_glass_title)
 }
 
 /** 主题名：与外观二级页的下拉选项文案保持一致，避免两处各写一份。 */

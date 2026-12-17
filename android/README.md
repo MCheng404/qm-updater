@@ -1,67 +1,122 @@
-# APKUpdater [![](https://github.com/rumboalla/apkupdater/workflows/Android%20Build/badge.svg)](https://github.com/rumboalla/apkupdater/actions?query=workflow%3A%22Android+Build%22)
-**APKUpdater** is an open source tool that simplifies the process of **finding updates** for your installed apps.  
-It provides similar functionality to an app store, but instead of depending on a single source, it aggregates the results from **APKMirror**, **Aptoide**, **F-Droid**, **IzzyOnDroid**, **APKPure**, **GitLab** and **GitHub**.
+# QM Updater · Android
 
-The 3.x branch is a full rewrite using modern technologies like **Jetpack Compose**, **Flow** and **WorkManager**.
+QM Updater 的安卓端：多来源应用更新检查与安装工具（Kotlin + Jetpack Compose，独立 Gradle 工程）。
+上游原型为 [rumboalla/apkupdater](https://github.com/rumboalla/apkupdater)，在此基础上做了大量重构与增强。
 
-# Features
-* **Update Sources**: Find updates from **APKMirror**, **Aptoide**, **F-Droid**, **IzzyOnDroid**, **APKPure**, **GitLab**, **GitHub** and **Google Play**.
-* **Search Sources**: Find new apps to install from **APKMirror**, **Aptoide**, **F-Droid**, **IzzyOnDroid**, **APKPure**, **GitLab**, **GitHub** and **Google Play**.
-* Schedule **background update checks** and receive a **notification** when updates are found.
-* Supports **Android 5** (**21**) to **Android 14** (**34**).
-* Supports **Android TV**.
-* **Material Design 3** with **Dark**, **Light** and **System** theme support.
-* Supports **Material You** on Android 12+.
-* **Direct install** of updates for sources that support it.
-* Supports **installs without user interaction** on Android 12+.
-* **Root install** of updates.
-* No ads. No tracking.
-* **Languages**: Albanian, Arabic, Burmese, Dutch, English, German, Hebrew, Hungarian, Indonesian, Italian, Korean, Malay, Portuguese, Romanian, Russian, Simplified Chinese, Spanish, Traditional Chinese, Turkish.
+- 包名：`com.qm.updater`
+- `minSdk 26` · `targetSdk 37` · `compileSdk 37.2`（AAR 元数据要求，见 `app/build.gradle.kts`）
+- 版本号与仓库根 `package.json` 同源（CI 可用 `BUILD_VERSION` / `BUILD_NUMBER` 覆盖）
 
-# Download
-* [Stable Release (3.0.3)](https://github.com/rumboalla/apkupdater/releases/download/3.0.3/com.apkupdater-release.apk)
-* [CI Pre-release Builds](https://github.com/rumboalla/apkupdater/releases?q=CI&expanded=true)
-* [Older releases](https://github.com/rumboalla/apkupdater/releases)
+## 功能概览
 
-# Translations
-If you want to help with translations, open a [Pull Request](https://github.com/rumboalla/apkupdater/pulls) or an [Issue](https://github.com/rumboalla/apkupdater/issues) with the translated [strings.xml](https://github.com/rumboalla/apkupdater/blob/3.x/app/src/main/res/values/strings.xml).
+- **更新来源（12 个）**：应用宝、官网直链（内置 12 个常用应用官网适配 + 自定义官网）、vivo、小米、APKMirror（国内）；GitHub、F-Droid、IzzyOnDroid、GitLab、Aptoide、APKPure、Google Play（国外）
+- **官网直链源（`OfficialSource`，默认开启）**：
+  - **主动适配（12 个内置站点）**：
+    - 微信（`weixin.qq.com`）：从 Nuxt SSR payload 提取 `dldir*.qq.com` APK 直链，解析版本名 / versionCode 并按 ABI 选 arm64 包
+    - 哔哩哔哩（`app.bilibili.com`）：排除 TV / HD 变体，优先 android64 / 通用 latest 链接
+    - QQ（`im.qq.com`）：读取 `mobileConfig.json` 配置，arm64 取 `x64Link`、否则 `x32Link`，解析版本与构建号
+    - QQ 音乐（`y.qq.com/download/`）：取 Android Phone（`data-type=4`）签名跳转 `QQMusic*.apk` 与页面版本号
+    - 网易云音乐（`music.163.com`）：请求 `latest2` 接口 302 直链，从 CDN 文件名解析版本名 / versionCode
+    - 腾讯视频（`v.qq.com/download.html`）：读取 Wuji 下载配置接口 `app=Android` 的直链与版本
+    - 爱奇艺（`iqiyi.com/appstore.html`）：只取手机主客户端 `universal_iqiyi.apk`，排除极速版 / TV / 儿童版
+    - 百度地图（`map.baidu.com/zt/client/index/`）：提取 `baidumap_AndroidPhone` 直链，并从跳转路径解析版本号
+    - 支付宝（`render.alipay.com/p/s/download`）：通用解析页面内官方 APK 直链
+    - 斗鱼（`douyu.com/client`）：筛选 `app_douyu_<版本>_<versionCode>_market.apk`，排除 HD 包
+    - WPS Office（`wps.cn/product/wpsandroid`）：扫描官网页面脚本中的 `moffice_*.apk`（优先 64 位）
+    - 迅雷（`mobile.xunlei.com`）：取手机官网 `OfficialSite_MobileThunder1.apk` 并升级为 HTTPS
+    - 其他官网走通用解析器（Jsoup + 正则扫描 `<a href>`、meta refresh、内联 script / JSON 中 `\/` 转义直链，必要时跟随同域下载子页），下载前用 HEAD / Range 探测校验内容类型与大小
+  - **下载前信息缺失适配**：链接不含版本号或未填包名时返回 `metadataPending` 条目（版本显示「待下载识别」，包名用 `official.<host>` 占位并展示官网域名）；搜索框可直接输入官网地址 / 域名（如 `https://weixin.qq.com`、`bilibili.com`）即时解析
+  - **下载后元数据解析与回填**：安装前用 `ApkInspector`（`PackageManager.getPackageArchiveInfo` + `GET_SIGNING_CERTIFICATES` / `GET_SIGNATURES`）读取真实包名、版本名、versionCode 与签名 SHA-256；校验真实包名与预设包名一致（不一致拒绝安装），写入 `OfficialResolvedStore` 缓存并用于更新扫描（无版本链接通过 APK 大小指纹变化判断官网是否换包）
+  - **设置 → 更新来源 → 官网直链**：支持添加 / 移除自定义官网（名称、包名提示可留空、地址），MCP 来源开关同步支持 `Official Site`
+- **双前端架构**：运行时切换 **Miuix**（`top.yukonga.miuix.kmp` 0.9.5-rc06，HyperOS 风格）与 **Liquid Glass**（`io.github.neoruaa.glasmio:glasmio-ui` 0.1.7 + `io.github.kyant0:backdrop` 2.0.2 + `androidx.graphics:graphics-shapes` 1.1.0，要求 Android 12+，低版本自动回落 Miuix）
+  - 入口：设置 → 外观 → 界面风格（写入 `Prefs.uiFrontend`，切换即时生效，无需重启）
+  - 全部页面只写一份逻辑，皮肤层在 `ui/frontend/` 的 `Ui*` 套件内按 `LocalUiFrontend` 分叉
+- **GPU 加速与流畅度**：
+  - **Haze 2.2.0**（[chrisbanes/haze](https://github.com/chrisbanes/haze)）：Miuix 前端底部导航栏使用 GPU 硬件模糊（Android 12+ 走 `RenderEffect` / RenderNode，Android 17 可走原生 Backdrop；`HazePerformanceMode.Fixed(0.75f)` 平衡画质与功耗），页面内容滚动到底栏下方被实时模糊
+  - **自研 `GpuAcceleration.kt`**：`Modifier.gpuBlur()` 用 `RenderEffect.createBlurEffect` 在 GPU 离屏层上柔化 Liquid Glass 壁纸色斑，静态内容按层缓存
+  - **设置 → 外观 → GPU 加速** 开关（`Prefs.gpuAcceleration`，默认开启，仅 Android 12+ 生效）；关闭或低版本自动回落普通绘制
+  - **流畅度**：列表项 `contentType` / 稳定 key、数据模型 `@Immutable`（`AppUpdate` / `AppInstalled` / `Source` / `SettingsSnapshot` / 各 `UiState.Success`）、`collectAsStateWithLifecycle`、release 开启 `isShrinkResources`，并引入 `androidx.profileinstaller` 让 Compose 等 AAR 自带的 Baseline Profile 生效
+- **安装**：自动 / 安装会话 / Root 三种模式；Shizuku 与 Root 静默安装；xapk 分卷安装；可选「伪装 Google Play 安装来源」
+- **安全校验**（同步自 [HSSkyBoy/AppMarket](https://github.com/HSSkyBoy/AppMarket) 的更新逻辑）：
+  - 应用宝：校验 `signatureSha256` 与本机已装签名一致、`online_status != "0"` 可下载；下载完成后按 `sha256` 校验文件
+  - F-Droid：严格要求远端 `allowedAPKSigningKeys` 与本机签名匹配（缺失即跳过）；下载完成后按索引 `hash`（sha256）校验文件
+  - 小米：`listApp` 与 `miuiApp` 按包名合并，取 `versionCode` 最高者（相同则优先系统应用）
+- **网络**：GitHub / F-Droid / Izzy 镜像选择与自定义、HTTP/SOCKS 代理、内置网络诊断与一键优化线路
+- **自动化**：定时检查（每日 / 3 天 / 每周）与通知、MCP 服务（端口 / 令牌 / adb forward 提示）
+- **搜索（现代化重写）**：
+  - 查询规范化（Unicode NFKC、大小写折叠、空白折叠、包名 / 词元 / 紧凑形式多视图）
+  - 各来源独立协程并行 + 单独 25s 超时，collector 取消自动清理全部子任务；跨源增量聚合（先到先展示）
+  - 逐级相关度评分（精确包名 / 名称 → 前缀 → 包名分段 / 词首 → 包含 → 多词命中 → 子序列模糊匹配），同包名按版本号 → SHA-256 摘要 → 来源可信度择优
+  - 短期 LRU 缓存（相同查询秒出旧结果后继续网络刷新）；界面防抖 400ms、软键盘「搜索」键跳过防抖立即刷新、旧请求结果不会覆盖新结果
+- **自定义界面背景与透明度**（设置 → 外观 → 界面背景与透明度，两套前端通用、即时生效）：
+  - 背景样式：默认壁纸 / 纯色（预设色板 + `#RRGGBB` / `#AARRGGBB` 自定义）/ 自定义图片（系统文件选择器 OpenDocument + 持久化读取权限 + Coil 裁切铺满 + 0–100% 暗色遮罩）
+  - 卡片与面板不透明度 30–100%：Miuix 作用于 `Card` 容器色 alpha，Liquid Glass 乘算到 `container` / `prominentContainer` 玻璃色；自定义背景时 Miuix 的 Scaffold / 顶栏透明、底栏半透明，让背景贯穿全屏
+- **启动默认界面**：设置 → 外观 → 启动与导航，可选「上次停留的界面 / 应用 / 搜索 / 更新 / 设置」（`Prefs.startScreen`，下次冷启动生效，历史非法路由自动回落）
+- **包名与签名**：
+  - 点击任意应用卡片（已安装 / 更新 / 搜索结果）打开包名与签名详情：包名、本机已安装版本、已安装签名证书 SHA-256 / SHA-1（实时读取 `GET_SIGNING_CERTIFICATES`）、更新候选来源版本与安装包文件 SHA-256，字段可点击复制
+  - 已安装卡片直接显示签名 SHA-256 前缀；关于页显示本应用自身签名证书 SHA-256（可复制）
+- **下载加速（Yukitoki 多线程分段下载）**：
+  - 后端接入 GitHub 开源 [Yukitoki Download Manager](https://github.com/darkryh/yukitoki)（`io.github.darkryh.yukitoki:download-manager:1.0.0-beta08`）：HTTP Range 并行分块 + 自动回退单流 + 3 次指数退避重试 + 空闲超时 + SHA-256 校验；通过 Ktor OkHttp 引擎 `preconfigured` 复用项目 OkHttpClient（镜像改写 / 代理 / UA 拦截器全部继承）
+  - **默认开启，默认 4 线程**（设置 → 安装 → 下载与加速可在 2–8 间调整）；前台交互安装为高优先级，后台 MCP / 静默调用为低优先级，共用同一引擎
+  - 前台与后台的 URL / XAPK / Play 分卷路径统一为「加速下载到缓存文件 → 流式安装 → 自动清理」；来源提供 `sha256` 时由引擎校验；关闭开关回退单线程流式下载
+- **界面**：应用列表过滤（系统 / 商店 / 停用）、搜索防抖、按应用归并的更新列表（多来源可切换）、忽略管理、二次确认
 
-* Albanian by [Jvr2022](https://github.com/Jvr2022)
-* Arabic by [Muhammadbahaa2001](https://github.com/Muhammadbahaa2001)
-* Burmese by [kyawlinnthant](https://github.com/kyawlinnthant)
-* Dutch by [AnonymousWP](https://github.com/AnonymousWP)
-* German by [peat80](https://github.com/peat80)
-* Hebrew by [electriquo](https://github.com/electriquo)
-* Hungarian by [gidano](https://github.com/gidano)
-* Indonesian by [HazakuraID](https://github.com/HazakuraID)
-* Italian by [NicKoehler](https://github.com/NicKoehler)
-* Korean by [Apious](https://github.com/Apious)
-* Malay by [HazakuraID](https://github.com/HazakuraID)
-* Portuguese by [zekabra](https://github.com/zekabra)
-* Romanian by [StormProductionsMusic](https://github.com/StormProductionsMusic)
-* Russian by [Xenorant](https://github.com/Xenorant)
-* Simplified Chinese by [Nriver](https://github.com/Nriver)
-* Traditional Chinese by [abc0922001](https://github.com/abc0922001)
-* Turkish by [kyoyacchi](https://github.com/kyoyacchi)
-* Japanese by [anonym499](https://github.com/anonym499)
+## 构建
 
-# Feedback
-- To give feedback and request new features go to [Discussions](https://github.com/rumboalla/apkupdater/discussions).
-- To report bugs, crashes, typos and translations go to [Issues](https://github.com/rumboalla/apkupdater/issues).
+需要 JDK 17 与 Android SDK Platform 37.2：
 
-# Screenshots
+```bash
+cd android
+./gradlew :app:assembleDebug     # 调试包
+./gradlew :app:assembleRelease   # 发布包（R8 压缩；无签名密钥时输出 unsigned APK）
+```
 
-| ![1](https://github.com/rumboalla/apkupdater/assets/21153554/b5b4943b-e12a-43e2-a056-26d6f06f9bc4) | ![2](https://github.com/rumboalla/apkupdater/assets/21153554/c4679c1b-09d4-429d-9160-77d4d33b0a0f) | ![3](https://github.com/rumboalla/apkupdater/assets/21153554/7b89c5a6-672c-44e4-836e-e01f51f33591) | ![4](https://github.com/rumboalla/apkupdater/assets/21153554/7ec15783-e719-4feb-9e07-a14c0f1defcc) |
-|----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
+或直接在 Android Studio 中打开 `android/` 目录。
 
-| ![5](https://github.com/rumboalla/apkupdater/assets/21153554/bbf1132a-b0b6-4890-aed7-8fe95c0da11b) | ![6](https://github.com/rumboalla/apkupdater/assets/21153554/32236bfb-b53e-4999-8363-e957fa8f77a9) |
-|----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
+### 在本地 WSL 模拟 GitHub Actions
 
-# Other Projects
-* [CoolRs](https://github.com/rumboalla/coolrs): A collection of Android RenderScript effects. 
-* [KryptoPrefs](https://github.com/rumboalla/KryptoPrefs): Kotlin library for handling encrypted SharedPreferences.
-* [KryptoStore](https://github.com/rumboalla/kryptostore): A thin wrapper around Jetpack Datastore Preferences that provides useful features.
+`scripts/wsl-android-ci.sh` 会在 WSL 里复刻 `.github/workflows/release.yml` 与 `test-build.yml` 的 `android` job（干净检出 → JDK 17 → tag 解析 → `BUILD_VERSION` / `BUILD_NUMBER` 注入 → `./gradlew :app:assembleRelease` → 收集 `dist-android/qm-updater-<version>.apk` 与 `SHA256SUMS-android.txt` 并 `sha256sum -c` 校验）：
 
-# License
-Copyright &copy; 2016-2024 rumboalla.  
-Licensed under the [GNU General Public License v3](https://www.gnu.org/licenses/gpl-3.0.en.html).
+```bash
+bash scripts/wsl-android-ci.sh                    # 依次模拟正式版 v2.4.2 与测试版 v2.4.2-build.87
+bash scripts/wsl-android-ci.sh release v2.5.0     # versionCode = 20500
+bash scripts/wsl-android-ci.sh test v2.4.2-build.87  # versionCode = 87
+```
+
+前置：WSL 内安装 JDK 17 与 Android SDK（`$HOME/android-sdk`，含 `platforms;android-37.2`、`build-tools;37.0.0`、`platform-tools`）；产物在 `~/ci/out/<release|test>/android-artifacts/`。没有 `KEYSTORE` / `PROPERTIES` secrets 时与 CI 一致输出 unsigned APK。
+
+## 目录结构（`app/src/main/kotlin/com/qm/updater/`）
+
+| 目录 | 说明 |
+|------|------|
+| `ui/frontend/` | 双前端套件：`UiFrontend`（枚举 + `LocalUiFrontend` + 版本回落）、`FrontendTheme`、`FrontendScaffold`（顶栏 / 底栏 / 玻璃 Dock / Haze GPU 模糊底栏 / Snackbar）、`FrontendControls`（按钮 / 卡片 / 输入框 / 弹窗 / 下拉刷新 / 滑块）、`FrontendSettings`（设置分组与行）、`FrontendTokens`（颜色与文字样式映射）、`FrontendShapes`（graphics-shapes 圆角与 Morph 形变）、`GpuAcceleration`（RenderEffect 壁纸柔化与 GPU 开关）、`AppBackground`（自定义背景层 / 卡片不透明度 CompositionLocal） |
+| `ui/screen/` | 页面：`MainScreen`、`AppsScreen`、`SearchScreen`、`UpdatesScreen`、`SettingsScreen` 及二级页（来源 / 过滤 / 安装 / 网络 / 代理 / MCP / 定时 / 外观 / 关于） |
+| `ui/component/` | 通用组件：`AppCards`、`AppIcon`、`StateViews`、`SettingsSubPage`、`PackageSignatureDialog`（包名与签名详情弹窗） |
+| `ui/theme/` | Miuix 主题（`ThemePref` / 动态取色） |
+| `repository/`、`service/`、`data/` | 各更新来源实现与数据模型；`SearchRepository` 内含 `SearchQuery` 规范化/相关度与增量 `SearchAggregator`；`OfficialSiteRepository`（官网直链解析与主动适配器）、`OfficialResolvedStore`（下载后元数据缓存） |
+| `util/` | `Downloader`（Yukitoki 多线程分段下载 + 单流回退 + SHA-256 校验，前台/后台优先级）、`ApkInspector`（离线 APK 包名/版本/签名解析）、Root / Shizuku / 会话安装器、网络镜像与诊断、MCP 服务 |
+| `viewmodel/`、`prefs/`、`worker/`、`di/` | 状态管理、偏好（KryptoPrefs）、定时任务、Koin 注入 |
+
+## 开源引用
+
+关于页（设置 → 关于）逐项列出全部界面库与依赖并附仓库链接；主要项目：
+
+| 项目 | 用途 |
+|------|------|
+| [Miuix](https://github.com/compose-miuix-ui/miuix) | HyperOS 风格 Compose UI 库（`miuix-ui / preference / icons / squircle / nav`） |
+| [Glasmio](https://github.com/NEORUAA/Glasmio) | 液态玻璃 UI 组件（`glasmio-ui`） |
+| [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) | 背景采样 / 模糊 / 透镜折射（`io.github.kyant0:backdrop`） |
+| [androidx graphics-shapes](https://github.com/androidx/androidx/tree/androidx-main/graphics/graphics-shapes) | `RoundedPolygon` / `Morph` 连续曲率圆角与进度形变 |
+| [Haze](https://github.com/chrisbanes/haze) | GPU 硬件加速背景模糊（`dev.chrisbanes.haze:haze / haze-blur` 2.2.0）：Miuix 前端 GPU 模糊底栏 |
+| [AndroidX ProfileInstaller](https://github.com/androidx/androidx/tree/androidx-main/profileinstaller) | Baseline Profile 安装器（`androidx.profileinstaller:profileinstaller` 1.4.1）：加速首帧与滚动 |
+| [AppMarket](https://github.com/HSSkyBoy/AppMarket) | 更新逻辑参考（签名校验、候选合并等） |
+| [Yukitoki Download Manager](https://github.com/darkryh/yukitoki) | 多线程分段下载引擎（`io.github.darkryh.yukitoki:download-manager` 1.0.0-beta08）：HTTP Range 并行分块、自动回退单流、重试与校验 |
+| [Ktor Client](https://github.com/ktorio/ktor) | Yukitoki 的 HTTP 客户端底层（`ktor-client-core` / `ktor-client-okhttp` 3.6.1，复用项目 OkHttp 引擎） |
+| [ApkUpdater](https://github.com/rumboalla/apkupdater) | 上游项目 |
+| Jetpack Compose · AndroidX · Coil 3 · Koin · Retrofit · OkHttp · Gson · Jsoup · libsu · Shizuku · KryptoPrefs · versioncompare · gplayapi | 运行时与依赖 |
+
+> 说明：`glasmio-*`（minSdk 31）及其传递依赖 `sfcompose`（minSdk 28）通过清单 `tools:overrideLibrary` 放行合并，运行时由 `UiFrontend.effective()` 在低版本设备上回落 Miuix 前端。
+
+## 许可证
+
+GPL-3.0（继承自上游 ApkUpdater）。

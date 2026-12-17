@@ -424,6 +424,7 @@ body.reduce-motion *::after {
 
 /* ============ 单窗口外壳：标题栏 + 左侧导航 + 右侧内容 ============ */
 .app-shell {
+  position: relative;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -2284,4 +2285,268 @@ input[type='color']:focus-visible {
   max-width: 620px;
   margin-left: auto;
   margin-right: auto;
+}
+
+/* ============ 首次启动引导 ============ */
+.onboarding-host {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 14px 14px;
+}
+/* 从设置页重新进入：覆盖在原有内容之上，保留底层视图状态 */
+.onboarding-host.is-overlay {
+  position: absolute;
+  inset: 46px 0 0 0;
+  z-index: 40;
+  background: var(--bg-root);
+  animation: viewIn var(--dur) var(--ease) both;
+}
+.app-body.is-covered {
+  pointer-events: none;
+}
+
+.onboarding {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-1);
+  border: 1px solid var(--card-line);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+  animation: cardIn var(--dur-slow) var(--ease) both;
+}
+
+.ob-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 22px 10px;
+}
+.ob-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ob-brand-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent-glow);
+  flex: 0 0 auto;
+}
+.ob-title {
+  margin: 0;
+  font-size: calc(17px * var(--fs));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+.ob-top-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+.ob-count {
+  font-size: var(--t-4);
+  color: var(--text-faint);
+}
+
+/* 步骤条 */
+.ob-stepper {
+  list-style: none;
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0 22px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.ob-stepper li {
+  flex: 1;
+  min-width: 0;
+}
+.ob-step {
+  width: 100%;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: var(--t-4);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.ob-step:hover {
+  background: var(--surface-3);
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+.ob-step:active {
+  transform: scale(0.98);
+}
+.ob-step.active {
+  border-color: var(--accent);
+  background: var(--accent-softer);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+.ob-step:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ob-step-num {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: var(--t-2);
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+}
+.ob-step-num .ico {
+  width: 11px;
+  height: 11px;
+}
+.ob-step.done .ob-step-num {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: transparent;
+}
+.ob-step.active .ob-step-num {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+.ob-step-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 内容区 */
+.ob-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 22px 20px;
+}
+.ob-body:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+  background-clip: padding-box;
+}
+.ob-body:hover::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text) 30%, transparent);
+  background-clip: padding-box;
+}
+.ob-pane {
+  max-width: 760px;
+  margin: 0 auto;
+  animation: viewIn var(--dur) var(--ease) both;
+}
+.ob-pane-title {
+  margin: 0 0 4px;
+  font-size: calc(18px * var(--fs));
+  font-weight: 600;
+  color: var(--text);
+}
+.ob-pane-desc {
+  margin: 0 0 14px;
+  font-size: var(--t-6);
+  line-height: 1.65;
+  color: var(--text-dim);
+}
+.ob-panel {
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  margin-top: 12px;
+}
+.ob-panel-title {
+  margin: 0 0 10px;
+  font-size: var(--t-3);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--text-faint);
+}
+
+/* 完成页：居中简洁 */
+.ob-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 28px 0 12px;
+}
+.ob-done-icon {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  margin-bottom: 16px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-line);
+}
+.ob-done-icon .ico {
+  width: 26px;
+  height: 26px;
+}
+.ob-done-title {
+  margin: 0 0 8px;
+  font-size: calc(20px * var(--fs));
+  font-weight: 600;
+  color: var(--text);
+}
+.ob-done-hint {
+  margin: 0;
+  max-width: 460px;
+  font-size: var(--t-6);
+  line-height: 1.7;
+  color: var(--text-dim);
+}
+
+/* 底部导航 */
+.ob-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 22px 18px;
+  border-top: 1px solid var(--line);
+  /* 左右各一枚按钮：Back 靠左、Next/Finish 靠右（末页只有单按钮时自然靠左，用 margin 修正） */
+}
+.ob-foot > .btn:only-child {
+  margin-left: auto;
+}
+
+/* 设置项保存失败提示 */
+.field-hint-error {
+  color: var(--err);
+}
+
+/* 字体预览支持多行文案 */
+.font-preview .fp-body {
+  white-space: pre-line;
 }

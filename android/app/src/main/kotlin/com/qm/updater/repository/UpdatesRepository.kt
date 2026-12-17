@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.timeout
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.flow.catch
 
 
 class UpdatesRepository(
@@ -30,7 +29,9 @@ class UpdatesRepository(
     private val tencentRepository: TencentRepository,
     private val xiaomiRepository: XiaomiRepository,
     private val vivoRepository: VivoRepository,
-    private val prefs: Prefs
+    private val officialSiteRepository: OfficialSiteRepository,
+    private val prefs: Prefs,
+    private val extensionRepository: SourceExtensionRepository
 ) {
 
     /**
@@ -75,6 +76,13 @@ class UpdatesRepository(
                 if (prefs.useTencent.get()) sources.add(tencentRepository.updates(filtered))
                 if (prefs.useXiaomi.get()) sources.add(xiaomiRepository.updates(filtered))
                 if (prefs.useVivo.get()) sources.add(vivoRepository.updates(filtered))
+                if (prefs.useOfficial.get()) sources.add(officialSiteRepository.updates(filtered))
+                // 用户/开发者声明式扩展源：每个启用的扩展独立占一个槽位，互不阻塞。
+                extensionRepository.extensions().value
+                    .filter { it.enabled }
+                    .forEach { extension ->
+                        sources.add(extensionRepository.updates(extension, filtered))
+                    }
 
                 if (sources.isEmpty()) {
                     emit(UpdateScan(emptyList(), filtered.size, systemIncluded))

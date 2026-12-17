@@ -5,7 +5,7 @@
     <string name="tab_search">Search</string>
     <string name="tab_updates">Updates</string>
     <string name="tab_settings">Settings</string>
-    <string name="something_went_wrong">"Something went wrong\n\uD83E\uDD26"</string>
+    <string name="something_went_wrong">Something went wrong.</string>
     <string name="ignore_version">Ignore Version</string>
     <string name="ignore_cd">Ignore App</string>
     <string name="unignore_cd">Unignore App</string>
@@ -21,7 +21,7 @@
     <string name="app_cd">App Icon</string>
     <string name="install_success">%1$s installed.</string>
     <string name="install_failure">%1$s failed to install.</string>
-    <string name="root_install_not_supported">Root install of this app is not supported.</string>
+    <string name="root_install_not_supported">Root installation is not supported on this device.</string>
 
     // Settings
     <string name="settings_experimental_installer">Use Experimental New Installer</string>
@@ -39,7 +39,7 @@
     <string name="ignore_alpha">Ignore Alpha</string>
     <string name="ignore_beta">Ignore Beta</string>
     <string name="ignore_preRelease">Ignore Pre-release</string>
-    <string name="use_safe_stores">Use Safe Stores (Aptoide)</string>
+    <string name="use_safe_stores">Use safe stores (Aptoide)</string>
     <string name="root_install">Root Install</string>
     <string name="source_apkmirror" translatable="false">ApkMirror</string>
     <string name="source_fdroid" translatable="false">F-Droid Main</string>
@@ -55,15 +55,15 @@
     <string name="theme_system">System</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
-    <string name="about_github">Get the source code, report bugs, request new features and add translations.</string>
-    <string name="about_donate">If you like the app, consider donating to a worthy cause.</string>
+    <string name="about_github">View source, report issues, or help translate.</string>
+    <string name="about_donate">If you enjoy this app, consider supporting its development.</string>
     <string name="copy_to_clipboard">Copy to clipboard</string>
-    <string name="copy_app_list">Copy App List</string>
-    <string name="copy_app_logs">Copy App Logs</string>
+    <string name="copy_app_list">Copy app list</string>
+    <string name="copy_app_logs">Copy app logs</string>
 
-    // Notifications
+    <!-- Notifications -->
     <string name="notification_channel_name">Updates</string>
-    <string name="notification_channel_description">Channel for update notifications.</string>
+    <string name="notification_channel_description">Update and install notifications.</string>
     <string name="notification_progress_pct">%1$s · %2$d%%</string>
     <string name="notification_progress_unknown">%1$s · working…</string>
     <string name="notification_install_failed">Install failed</string>
@@ -81,149 +81,166 @@
     <string name="no_updates">No updates available</string>
     <string name="no_apps">No apps to show</string>
     <string name="no_search_results">No results</string>
-    <string name="search_hint">Search apps</string>
-    <string name="search_hint_long">Type at least 2 characters to search across all enabled sources</string>
+    <string name="search_hint">Search installed apps, packages, or online sources</string>
+    <string name="search_hint_long">Type at least 2 characters to search enabled online sources, or enter an official URL such as weixin.qq.com</string>
     <string name="clear_search">Clear</string>
+    <string name="search_cancel">Cancel</string>
+    <string name="search_close">Close search</string>
+    <string name="search_section_installed">Installed apps</string>
+    <string name="search_section_online">Online results</string>
+    <string name="search_online_loading">Searching enabled sources…</string>
+    <string name="search_online_failed">Some sources could not be searched. Try again later.</string>
+    <string name="search_updates_hint">Search updates by app, package, source, or version</string>
+    <string name="search_no_matching_updates">No matching updates</string>
     <string name="copied">Copied to clipboard</string>
     <string name="close">Close</string>
     <string name="settings_filter">Filtering</string>
-    <string name="source_apkmirror_summary">Requires opening the browser to download</string>
-    <string name="source_play_summary">Experimental, requires sign-in</string>
+    <string name="source_apkmirror_summary">Opens the browser to download</string>
+    <string name="source_play_summary">Experimental; requires Google sign-in</string>
     <string name="use_safe_stores_summary">Only trusted Aptoide stores</string>
     <string name="settings_install_mode">Install method</string>
-    <string name="settings_install_mode_summary">How downloaded packages are installed</string>
-    <string name="install_mode_auto">Automatic (root if available)</string>
+    <string name="settings_install_mode_summary">Choose how downloaded apps are installed</string>
+    <string name="install_mode_auto">Automatic (silent with root)</string>
     <string name="install_mode_session">System installer (confirm each time)</string>
     <string name="install_mode_root">Root silent install (su)</string>
-    <string name="install_mode_note">The system installer will always ask for confirmation unless the device is rooted; with root, installs complete silently. XAPK split packages require root.</string>
+    <string name="install_mode_note">Without root, Android asks for confirmation each time. Root or Shizuku enables silent installs. Split XAPK/APKS packages require root.</string>
     <string name="root_status">Root status</string>
     <string name="root_granted">Root granted</string>
     <string name="root_denied">Root denied</string>
     <string name="root_checking">Requesting root…</string>
-    <string name="root_unknown">Not checked yet, tap to request</string>
-    <string name="settings_china_sources">China-friendly network</string>
-    <string name="use_china_mirror">Use domestic mirrors</string>
-    <string name="use_china_mirror_summary">Rewrite official endpoints to mirrors reachable in mainland China</string>
+    <string name="root_unknown">Not checked — tap to request</string>
+    <string name="settings_china_sources">China network</string>
+    <string name="use_china_mirror">Use China mirrors</string>
+    <string name="use_china_mirror_summary">Route official endpoints through mirrors reachable in mainland China</string>
     <string name="github_proxy">GitHub accelerator</string>
     <string name="github_custom_proxy">Custom accelerator prefix</string>
-    <string name="github_proxy_downloads">Proxy GitHub release downloads</string>
+    <string name="github_proxy_downloads">Proxy GitHub downloads</string>
     <string name="fdroid_mirror">F-Droid repository</string>
     <string name="fdroid_custom_url">Custom F-Droid repo URL</string>
     <string name="izzy_mirror">IzzyOnDroid repository</string>
     <string name="izzy_custom_url">Custom IzzyOnDroid repo URL</string>
     <string name="mirror_direct">Direct</string>
     <string name="network_diagnostics">Network diagnostics</string>
-    <string name="network_diagnostics_summary">Probe every line and pick a reachable one</string>
-    <string name="diagnostics_hint">Tap to start probing all lines</string>
+    <string name="network_diagnostics_summary">Probe all routes and pick the fastest working one</string>
+    <string name="diagnostics_hint">Tap to start probing all routes</string>
     <string name="diagnostics_running">Probing…</string>
     <string name="diagnostics_rerun">Re-run</string>
-    <string name="diagnostics_apply_github">Use fastest GitHub line</string>
+    <string name="diagnostics_apply_github">Use fastest GitHub route</string>
     <string name="diagnostics_apply_fdroid">Use fastest F-Droid mirror</string>
-    <string name="diagnostics_no_working_line">No reachable line found</string>
+    <string name="diagnostics_no_working_line">No working route found</string>
     <string name="no_download_link">This source provides no download link</string>
-    <string name="xapk_requires_root">XAPK/APKS split packages require root to install silently</string>
-    <string name="need_install_permission">Grant "Install unknown apps" permission for this app, then retry</string>
+    <string name="xapk_requires_root">Split XAPK/APKS packages need root for silent install</string>
+    <string name="need_install_permission">Grant “Install unknown apps” permission, then try again</string>
 
-    // Empty-state filter hints
+    <!-- Empty-state filter hints -->
     <string name="filter_hint_prefix">Note: </string>
     <string name="filter_hint_store">app-store apps</string>
     <string name="filter_hint_system">system apps</string>
     <string name="filter_hint_disabled">disabled apps</string>
     <string name="filter_hint_ignored">ignored apps</string>
+    <string name="list_separator">", "</string>
 
-    // Scanned app count
-    <string name="scanned_apps">Checked %1$d installed apps</string>
+    <!-- Grouped update source label -->
+    <plurals name="source_with_count">
+        <item quantity="one">%1$d source</item>
+        <item quantity="other">%1$d sources</item>
+    </plurals>
 
-    // Grouped update source label
-    <string name="source_with_count">%1$d sources</string>
-
-    // Update scope + sectioned list
+    <!-- Update scope + sectioned list -->
     <string name="settings_update_scope">Update scope</string>
     <string name="update_system_apps">Allow updating system apps</string>
-    <string name="update_system_apps_summary">System apps (including preinstalled-then-updated ones like Chrome / WebView) will be checked for updates. Sideloading a system app update may fail or cause issues.</string>
+    <string name="update_system_apps_summary">Check system apps for updates too. Updating some system apps manually may fail.</string>
     <string name="update_store_apps">Include app-store installed apps</string>
-    <string name="update_store_apps_summary">When off, apps installed by an app store are skipped</string>
-    <string name="update_scope_note">These options decide which apps are checked for updates. The three icons on the \"Apps\" tab only filter what that list displays.</string>
+    <string name="update_store_apps_summary">Skip apps installed by app stores when off</string>
+    <string name="update_scope_note">These options choose which apps are checked. Filters on the Apps tab only change what the list shows.</string>
     <string name="section_user_apps">User apps</string>
     <string name="section_system_apps">System apps</string>
-    <string name="system_section_disabled">System apps are not being checked. Enable \"Settings → Update scope → Allow updating system apps\" to include them.</string>
+    <string name="system_section_disabled">System apps are not checked. Turn on “Allow updating system apps” in Settings → Updates.</string>
     <string name="system_section_empty">No system app updates available</string>
 
-    // MCP 服务（PC 端 AI Agent 远程控制更新器）
-    <string name="mcp_service">MCP Service</string>
-    <string name="mcp_enable">Enable MCP server</string>
-    <string name="mcp_enable_summary">Lets a PC AI agent control this updater over the local network: scan, list updates, install, read logs.</string>
+    <!-- MCP service -->
+    <string name="mcp_service">MCP service</string>
+    <string name="mcp_enable">Enable MCP service</string>
+    <string name="mcp_enable_summary">Let an AI agent on your PC control the updater over LAN or ADB: scan, check updates, install, and read logs.</string>
     <string name="mcp_port">Port</string>
-    <string name="mcp_port_summary">Must be 1024–65535. Changing it restarts the server.</string>
+    <string name="mcp_port_summary">1024–65535. The service restarts automatically after changes.</string>
     <string name="mcp_port_invalid">Port must be between 1024 and 65535</string>
     <string name="mcp_allow_lan">Allow LAN access</string>
-    <string name="mcp_allow_lan_summary">Binds to 0.0.0.0 — any device on your network can reach the server. Always rely on the token.</string>
+    <string name="mcp_allow_lan_summary">Allow other devices on your LAN to connect. Keep the access token private.</string>
     <string name="mcp_token">Access token</string>
     <string name="mcp_token_unset">Not generated yet</string>
     <string name="mcp_token_dialog_title">Access token</string>
-    <string name="mcp_token_dialog_summary">Anyone with this token can control the updater. Keep it secret.</string>
+    <string name="mcp_token_dialog_summary">Anyone with this token can control the app. Keep it private.</string>
     <string name="mcp_token_copy">Copy</string>
     <string name="mcp_token_regenerate">Regenerate</string>
     <string name="mcp_status_running">Running</string>
     <string name="mcp_status_stopped">Stopped</string>
     <string name="mcp_status_error">Error</string>
-    <string name="mcp_adb_hint">Run on PC to reach this device:</string>
+    <string name="mcp_adb_hint">Run this on your PC to connect:</string>
 
-    // App list permission hint
-    <string name="app_list_permission_title">Only a few apps were detected</string>
-    <string name="app_list_permission_summary">Only %1$d apps were read. If your device has more installed, the system has not granted this app access to the installed-app list. Allow it in system settings, then pull down to refresh.</string>
-    <string name="app_list_permission_action">Open system settings</string>
+    <!-- App list permission hint -->
+    <string name="app_list_permission_title">Only a few apps found</string>
+    <string name="app_list_permission_summary">Only %1$d apps were read. Allow access to installed apps in system settings, then return and pull to refresh.</string>
+    <string name="app_list_permission_action">Open settings</string>
+    <string name="app_system_settings">App system settings</string>
 
-    // Diagnostics grouping
-    <string name="diagnostics_group_github">GitHub lines</string>
+    <!-- Diagnostics grouping -->
+    <string name="diagnostics_group_github">GitHub routes</string>
     <string name="diagnostics_group_fdroid">F-Droid mirrors</string>
     <string name="diagnostics_group_source">Third-party sources</string>
     <string name="diagnostics_usable_count">%1$d of %2$d usable</string>
     <string name="diagnostics_fastest">Fastest: %1$s · %2$d ms</string>
-    <string name="diagnostics_none_usable">No usable line in this group</string>
-    <string name="diagnostics_more_hidden">%1$d more hidden (sorted by latency, only the fastest shown)</string>
+    <string name="diagnostics_none_usable">No usable route in this group</string>
+    <string name="diagnostics_more_hidden">%1$d more hidden (sorted by latency, fastest shown)</string>
 
-    // Tencent MyApp source
+    <!-- Tencent MyApp source -->
     <string name="source_tencent">Tencent MyApp</string>
-    <string name="source_tencent_summary">Queried package by package (the API has no batch mode), limited to 80 apps per scan with concurrency capped at 4.</string>
+    <string name="source_tencent_summary">Good for popular apps in China; scans up to 80 apps per check.</string>
 
     // Diagnostics optimize button
     <string name="diagnostics_optimize">Optimize lines</string>
 
-    // Proxy settings
+    <!-- Proxy settings -->
     <string name="settings_proxy">Proxy</string>
     <string name="proxy_enabled">Use custom proxy</string>
-    <string name="proxy_enabled_summary">Route update checks, downloads and icon loading through your proxy. Applied at the HTTP layer, so all sources follow it.</string>
+    <string name="proxy_enabled_summary">Route update checks, downloads, and icons through this proxy</string>
     <string name="proxy_type">Proxy type</string>
-    <string name="proxy_type_summary">Choose based on your proxy server</string>
+    <string name="proxy_type_summary">Match your proxy server type</string>
     <string name="proxy_type_http">HTTP</string>
     <string name="proxy_type_socks">SOCKS</string>
     <string name="proxy_host">Proxy host, e.g. 127.0.0.1</string>
     <string name="proxy_port">Proxy port</string>
     <string name="proxy_port_invalid">Port must be between 1 and 65535</string>
 
-    // About dialog
+    <!-- About page -->
     <string name="about_version">Version</string>
     <string name="about_package">Package</string>
     <string name="about_upstream">Upstream project</string>
     <string name="about_project">Project home</string>
     <string name="about_license">License</string>
-    <string name="about_based_on">Rebuilt from apkupdater 3.x, licensed under GPL-3.0.</string>
+    <string name="about_based_on">Rebuilt from apkupdater 3.x under GPL-3.0.</string>
+    <string name="about_brand" translatable="false">QM Updater</string>
+    <string name="about_tagline">Open-source app updater for Android</string>
+    <string name="about_description">Aggregates app stores and official download links, with dual frontends, signature checks, and multi-threaded downloads.</string>
+    <string name="about_section_app_info">App info</string>
+    <string name="about_section_links">Project &amp; links</string>
+    <string name="about_section_refs">Open-source references</string>
+    <string name="about_refs_summary">Third-party components, system APIs, and reference projects used by this app (%1$d total). Tap an item to open its page.</string>
 
-    // Shizuku
+    <!-- Shizuku -->
     <string name="shizuku_enable">Use Shizuku for silent install</string>
-    <string name="shizuku_enable_summary">When Root is unavailable, use Shizuku (shell identity) to run pm install, so updates install without the system confirmation dialog.</string>
+    <string name="shizuku_enable_summary">Without root, install silently via Shizuku (shell identity).</string>
     <string name="shizuku_status">Shizuku</string>
     <string name="shizuku_running">Running · v%1$s</string>
     <string name="shizuku_not_running">Not running — tap to open Shizuku</string>
     <string name="shizuku_not_installed">Shizuku is not installed</string>
     <string name="shizuku_disabled">Disabled</string>
 
-    // 主题
+    <!-- Theme -->
     <string name="theme_dynamic">Material You (system)</string>
     <string name="theme_dark_pure">Pure black (AMOLED)</string>
 
-    // 应用列表与刷新态
+    <!-- App list and refresh states -->
     <string name="refreshing_apps">Refreshing installed apps…</string>
     <string name="refreshing_updates">Checking for updates…</string>
     <string name="app_version_line">Version %1$s</string>
@@ -234,16 +251,16 @@
     <string name="confirm_ignore">Confirm before ignoring</string>
     <string name="confirm_ignore_summary">Show a confirmation dialog when you ignore an app.</string>
     <string name="fake_play_installer">Spoof Google Play installer</string>
-    <string name="fake_play_installer_summary">Record silent installs as coming from Google Play (pm install -i com.android.vending). Root/Shizuku only. Fixes &quot;install from Google Play&quot; source checks.</string>
+    <string name="fake_play_installer_summary">Mark silent installs as coming from Google Play to pass installer checks (root or Shizuku required).</string>
 
-    // Xiaomi Store source
+    <!-- Xiaomi Store source -->
     <string name="source_xiaomi">Xiaomi Store</string>
-    <string name="source_xiaomi_summary">Version check only. Download links require a Xiaomi device identity (xmsf), so entries from this source can be seen but not installed. Off by default.</string>
+    <string name="source_xiaomi_summary">Version checks only; downloads are not supported yet.</string>
 
-    // vivo store source
+    <!-- vivo store source -->
     <string name="source_vivo">vivo App Store</string>
-    <string name="source_vivo_summary">No signing and no device identity required — the only domestic store that also returns a directly downloadable https link. Apps the store does not carry will never appear.</string>
-    <!-- ===== 设置界面重组：主页面分组入口 + 二级页面 ===== -->
+    <string name="source_vivo_summary">Provides direct APK downloads; apps not in the store will not appear.</string>
+    <!-- Settings pages -->
     <string name="back">Back</string>
     <string name="settings_install">Installation</string>
 
@@ -253,8 +270,8 @@
     <string name="settings_group_automation">Automation</string>
     <string name="settings_group_other">Other</string>
 
-    <string name="sources_group_domestic">China stores</string>
-    <string name="sources_group_global">Overseas sources</string>
+    <string name="sources_group_domestic">China app stores</string>
+    <string name="sources_group_global">Global sources</string>
     <string name="sources_group_version">Version types</string>
     <string name="settings_group_app_type">App types</string>
     <string name="settings_group_install_mode">Install mode</string>
@@ -278,4 +295,299 @@
     <string name="install_done">Installation complete</string>
     <string name="install_failure_named">%1$s failed to install</string>
     <string name="install_failed">Installation failed</string>
+
+    <!-- Dual-frontend architecture (Miuix / Liquid Glass) -->
+    <string name="ui_frontend_group">Interface style</string>
+    <string name="ui_frontend_miuix_title" translatable="false">Miuix</string>
+    <string name="ui_frontend_miuix_summary">Classic HyperOS style, lightweight and fast on all devices</string>
+    <string name="ui_frontend_glass_title" translatable="false">Liquid Glass</string>
+    <string name="ui_frontend_glass_summary">Liquid glass material with live refraction; requires Android 12+</string>
+    <string name="ui_frontend_unsupported">Android 12 or newer is required for Liquid Glass; Miuix is used on this device.</string>
+    <string name="ui_frontend_current">In use</string>
+    <string name="ui_group_style">Theme</string>
+
+    <!-- About: open-source references -->
+    <string name="about_refs_ui">UI and design</string>
+    <string name="about_refs_core">Build and runtime</string>
+    <string name="about_refs_system">System interfaces</string>
+    <string name="about_refs_upstream">Upstream and references</string>
+
+    <!-- GPU acceleration (Haze blur dock + RenderEffect wallpaper) -->
+    <string name="gpu_acceleration">GPU acceleration</string>
+    <string name="gpu_acceleration_summary">Hardware-accelerated blur dock and soft wallpaper effects (Android 12+)</string>
+    <string name="gpu_acceleration_unsupported">This device is below Android 12, so GPU effects are unavailable; normal rendering is used.</string>
+
+    <!-- Package name & signature details -->
+    <string name="app_signature_line">Signature %1$s…</string>
+    <string name="signature_dialog_summary">Package name &amp; signature</string>
+    <string name="signature_package">Package name</string>
+    <string name="signature_installed_version">Installed version</string>
+    <string name="signature_installed_sha256">Installed signature SHA-256</string>
+    <string name="signature_installed_sha1">Installed signature SHA-1</string>
+    <string name="signature_candidate">Update candidate</string>
+    <string name="signature_file_sha256">Package file SHA-256</string>
+    <string name="signature_hash_unavailable">Not provided by source</string>
+    <string name="signature_not_installed">Not installed on this device</string>
+    <string name="signature_loading">Reading…</string>
+    <string name="signature_dialog_note">Tap a field to copy. The installed signature is read from the system to verify the update is signed by the same developer.</string>
+    <string name="about_signature">App signature SHA-256</string>
+    <string name="about_signature_unavailable">Unavailable</string>
+
+    <!-- Default launch screen -->
+    <string name="start_screen_group">Launch and navigation</string>
+    <string name="start_screen">Default screen on launch</string>
+    <string name="start_screen_summary">Opens this screen on next launch</string>
+    <string name="start_screen_last">Last used screen</string>
+    <string name="start_screen_apps">Installed apps</string>
+    <string name="start_screen_search">Apps search</string>
+    <string name="start_screen_updates">Updates</string>
+    <string name="start_screen_settings">Settings</string>
+    <string name="dock_search_button">Search button in bottom bar</string>
+    <string name="dock_search_button_summary">Show a separate search button on the right (iOS style); opens search in the current screen</string>
+
+    <!-- Download acceleration (Yukitoki multi-thread segmented downloads) -->
+    <string name="settings_group_download">Downloads and acceleration</string>
+    <string name="download_multithread">Multi-thread segmented downloads</string>
+    <string name="download_multithread_summary">Segmented parallel download; falls back to single-stream when ranges are not supported</string>
+    <string name="download_threads">Download threads</string>
+    <plurals name="download_threads_value">
+        <item quantity="one">%1$d thread</item>
+        <item quantity="other">%1$d threads</item>
+    </plurals>
+    <string name="download_threads_note">Defaults to 4 threads (range 2–8). Foreground and background installs share the same engine and verify SHA-256 when provided.</string>
+
+    <!-- Background and opacity -->
+    <string name="background_group">Background and opacity</string>
+    <string name="background_style">Background style</string>
+    <string name="background_style_default">Default wallpaper</string>
+    <string name="background_style_solid">Solid color</string>
+    <string name="background_style_image">Custom image</string>
+    <string name="background_color_title">Background color</string>
+    <string name="background_color_custom">Custom color (#RRGGBB)</string>
+    <string name="background_color_apply">Apply</string>
+    <string name="background_color_invalid">Invalid color. Enter #RRGGBB or #AARRGGBB.</string>
+    <string name="background_pick_image">Choose background image</string>
+    <string name="background_no_image">No image selected</string>
+    <string name="background_clear_image">Clear background image</string>
+    <string name="background_clear_image_summary">Remove the selected image and restore the default wallpaper</string>
+    <string name="background_dim">Image dim</string>
+    <string name="background_dim_value">%1$d%%</string>
+    <string name="card_opacity">Card opacity</string>
+    <string name="card_opacity_value">%1$d%%</string>
+    <string name="background_note">Background and opacity apply instantly on both frontends. Images are accessed through the system file picker.</string>
+    <string name="source_official">Official websites</string>
+    <string name="source_official_summary">Fetch the latest APK from official websites. Includes 12 built-in adapters and custom sites.</string>
+    <string name="official_sites_group">Official sites</string>
+    <string name="official_sites_presets_note">Built-in adapters are ready to use. Search by app name, package name, or official URL to fetch the latest APK.</string>
+    <string name="official_sites_presets_builtin">Built-in adapters: %1$s</string>
+    <string name="official_site_default_name">Official app</string>
+    <string name="official_sites_custom_group">Custom official sites</string>
+    <string name="official_sites_add_group">Add official site</string>
+    <string name="official_site_name">Site name (optional)</string>
+    <string name="official_site_package">Package name hint (optional)</string>
+    <string name="official_site_url">Official site URL (e.g. https://example.com/download)</string>
+    <string name="official_site_add">Add site</string>
+    <string name="official_site_invalid_url">Invalid URL. Enter a full http/https address such as https://example.com</string>
+    <string name="official_site_remove_hint">Tap to remove</string>
+    <string name="official_sites_note">The generic parser looks for APK links in pages and scripts. If the package or version cannot be read before download, the card shows “Identify after download” and fills them in after the APK is downloaded.</string>
+    <string name="official_version_pending">Identify after download</string>
+    <string name="signature_official_url">Official site</string>
+    <string name="official_package_pending">Resolved after download</string>
+    <string name="official_pending_note_title">Identified after download</string>
+    <string name="official_pending_note">The real package name, version, and signature are read from the APK after download.</string>
+    <string name="signature_hash_after_download">Computed after download</string>
+    <string name="official_invalid_apk">The downloaded file is not a valid APK</string>
+    <string name="official_package_mismatch">APK package mismatch: expected %1$s, got %2$s</string>
+
+    <!-- First-launch onboarding -->
+    <string name="settings_onboarding">Setup guide</string>
+    <string name="settings_onboarding_summary">Reconfigure UI, launch screen, update sources and downloads</string>
+    <string name="onboarding_welcome_title">Welcome to %1$s</string>
+    <string name="onboarding_welcome_subtitle">Take a minute to set up the basics. You can change everything later in Settings.</string>
+    <string name="onboarding_feature_ui_title">Dual frontends and custom look</string>
+    <string name="onboarding_feature_ui_summary">Switch between Miuix and Liquid Glass anytime, with GPU acceleration and multiple themes.</string>
+    <string name="onboarding_feature_sources_title">Many sources and official links</string>
+    <string name="onboarding_feature_sources_summary">Aggregates app stores, F-Droid, GitHub, and official download links.</string>
+    <string name="onboarding_feature_install_title">Multi-threaded download and install</string>
+    <string name="onboarding_feature_install_summary">Segmented multi-thread downloads with automatic, system, and root install modes.</string>
+    <string name="onboarding_start">Get started</string>
+    <string name="onboarding_skip">Later</string>
+    <string name="onboarding_skip_default">Continue with default settings</string>
+    <string name="onboarding_close">Exit guide</string>
+    <string name="onboarding_previous">Back</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_finish">Finish</string>
+    <string name="onboarding_step_indicator">Step %1$d of %2$d</string>
+    <string name="onboarding_step_ui_title">Choose interface and startup</string>
+    <string name="onboarding_step_ui_summary">Interface style applies immediately; the default launch screen applies on the next cold start.</string>
+    <string name="onboarding_step_sources_title">Choose update sources</string>
+    <string name="onboarding_step_sources_summary">Turn on the sources you use; you can enable more later in Settings.</string>
+    <string name="onboarding_step_install_title">Install, network, and downloads</string>
+    <string name="onboarding_step_install_summary">Set up install mode, China network mirrors, and multi-threaded downloads.</string>
+    <string name="onboarding_step_done_title">You’re all set</string>
+    <string name="onboarding_step_done_summary">Initial setup is complete based on your choices. You can change them anytime in Settings.</string>
+    <string name="onboarding_source_official_summary">Fetch the latest APK directly from official websites (recommended)</string>
+    <string name="onboarding_source_github_summary">Check open-source app updates from GitHub Releases</string>
+    <string name="onboarding_source_fdroid_summary">Check open-source apps from F-Droid repositories</string>
+    <string name="onboarding_source_tencent_summary">Tencent MyApp, good for popular apps in China</string>
+    <string name="onboarding_source_xiaomi_summary">Xiaomi Store, version checks only</string>
+    <string name="onboarding_source_vivo_summary">vivo App Store with direct install package downloads</string>
+    <string name="onboarding_more_sources_note">Enable more sources or add custom official sites later in Settings → Sources.</string>
+    <string name="onboarding_download_note">Four threads is a good default; you can adjust between 2 and 8.</string>
+    <string name="onboarding_summary_title">Setup summary</string>
+    <string name="onboarding_summary_sources">Enabled sources</string>
+    <plurals name="onboarding_summary_sources_value">
+        <item quantity="one">%1$d source</item>
+        <item quantity="other">%1$d sources</item>
+    </plurals>
+    <string name="onboarding_download_enabled">%1$d-thread download</string>
+    <string name="onboarding_download_disabled">Single-thread download</string>
+    <string name="onboarding_network_on">Enabled</string>
+    <string name="onboarding_network_off">Off</string>
+    <string name="onboarding_complete_hint">You can reopen this guide later in Settings → Setup guide.</string>
+
+    <!-- Plurals: installed app scan count -->
+    <plurals name="scanned_apps">
+        <item quantity="one">Checked %1$d installed app</item>
+        <item quantity="other">Checked %1$d installed apps</item>
+    </plurals>
+
+    <!-- Mirror options and network diagnostics -->
+    <string name="mirror_github_direct">Direct GitHub</string>
+    <string name="mirror_custom">Custom…</string>
+    <string name="mirror_fdroid_official">Official</string>
+    <string name="mirror_fdroid_tuna">Tsinghua TUNA</string>
+    <string name="mirror_fdroid_nju">NJU mirror</string>
+    <string name="mirror_izzy_official">Official</string>
+    <string name="probe_fdroid_official">F-Droid official</string>
+    <string name="probe_tencent">Tencent MyApp</string>
+    <string name="probe_github_direct">GitHub direct</string>
+    <string name="probe_custom_accel">Custom accelerator</string>
+    <string name="diagnostics_rate_limited">Rate limited</string>
+
+    <!-- Built-in official site names -->
+    <string name="official_site_name_weixin">WeChat</string>
+    <string name="official_site_name_bilibili">Bilibili</string>
+    <string name="official_site_name_qq">QQ</string>
+    <string name="official_site_name_qq_music">QQ Music</string>
+    <string name="official_site_name_netease_music">NetEase Cloud Music</string>
+    <string name="official_site_name_tencent_video">Tencent Video</string>
+    <string name="official_site_name_iqiyi">iQiyi</string>
+    <string name="official_site_name_baidu_map">Baidu Maps</string>
+    <string name="official_site_name_alipay">Alipay</string>
+    <string name="official_site_name_douyu">Douyu</string>
+    <string name="official_site_name_wps">WPS Office</string>
+    <string name="official_site_name_xunlei">Xunlei</string>
+
+    <!-- About page: open-source reference descriptions -->
+    <string name="about_ref_miuix_desc">HyperOS-style Compose UI library — Frontend A (top.yukonga.miuix.kmp 0.9.5-rc06: ui / preference / squircle / nav; icons 0.9.5-rc02)</string>
+    <string name="about_ref_glasmio_desc">Liquid Glass UI components — Frontend B (io.github.neoruaa.glasmio:glasmio-ui 0.1.7)</string>
+    <string name="about_ref_backdrop_desc">Background sampling, blur, and lens refraction (io.github.kyant0:backdrop 2.0.2)</string>
+    <string name="about_ref_shapes_desc">Morphing shapes (androidx.graphics:graphics-shapes 1.1.0): continuous rounded corners and progress morphing</string>
+    <string name="about_ref_haze_desc">Hardware-accelerated background blur for the Miuix bottom bar (dev.chrisbanes.haze:haze / haze-blur 2.2.0)</string>
+    <string name="about_ref_baseline_desc">Installs the bundled Baseline Profile to speed up first frame and reduce list jank (androidx.profileinstaller:profileinstaller 1.4.1)</string>
+    <string name="about_ref_compose_desc">Declarative UI runtime and Material 3 (androidx.compose BOM 2026.09.00: ui / material3 / icons)</string>
+    <string name="about_ref_androidx_desc">activity-compose · core-ktx · lifecycle-runtime · navigation-compose · work-runtime · tv-foundation · graphics-core</string>
+    <string name="about_ref_coil_desc">Compose image loading (io.coil-kt.coil3:coil-compose / coil-network-okhttp 3.6.3)</string>
+    <string name="about_ref_koin_desc">Dependency injection (io.insert-koin:koin-android / koin-androidx-compose 4.2.2)</string>
+    <string name="about_ref_retrofit_desc">HTTP API client (com.squareup.retrofit2:retrofit / converter-gson 3.0.0)</string>
+    <string name="about_ref_okhttp_desc">HTTP stack and logging interceptor (com.squareup.okhttp3:logging-interceptor 5.5.1)</string>
+    <string name="about_ref_gson_desc">JSON serialization (com.google.code.gson:gson 2.15.0)</string>
+    <string name="about_ref_jsoup_desc">HTML parsing for APKMirror / APKPure and official-site pages (org.jsoup:jsoup 1.23.2)</string>
+    <string name="about_ref_versioncompare_desc">Version comparison (io.github.g00fy2:versioncompare 1.5.0)</string>
+    <string name="about_ref_libsu_desc">Root command execution (com.github.topjohnwu.libsu:core 6.0.0)</string>
+    <string name="about_ref_shizuku_desc">Silent install without root (dev.rikka.shizuku:api / provider 13.1.0)</string>
+    <string name="about_ref_kryptoprefs_desc">Encrypted preference storage (com.github.rumboalla.KryptoPrefs 0.4.3)</string>
+    <string name="about_ref_gplayapi_desc">Google Play API parser (com.auroraoss:gplayapi 3.6.4)</string>
+    <string name="about_ref_tests_desc">Unit and UI tests (junit 4.13.2 / espresso-core 3.7.0 / androidx.test.ext:junit 1.3.0)</string>
+    <string name="about_ref_yukitoki_desc">Multi-threaded segmented download engine (HTTP Range chunks, single-stream fallback, retry and verification; io.github.darkryh.yukitoki:download-manager 1.0.0-beta08)</string>
+    <string name="about_ref_ktor_desc">HTTP client used by Yukitoki (io.ktor:ktor-client-core / ktor-client-okhttp 3.6.1; reuses OkHttp 5.5.1 for mirrors and proxy)</string>
+    <string name="about_ref_gradle_desc">Build system and compiler (Kotlin 2.x · Compose Compiler Gradle Plugin · JDK 17 bytecode)</string>
+    <string name="about_ref_coroutines_desc">Coroutine scheduling and reactive streams (bundled with Kotlin / Compose)</string>
+    <string name="about_ref_android_sdk_desc">PackageManager, JobScheduler, notifications, and other platform APIs (minSdk 26 · targetSdk 37)</string>
+    <string name="about_ref_android_pm_name">Android package manager</string>
+    <string name="about_ref_android_pm_desc">Installed apps, icons, and version info (PackageManager / ApplicationInfo)</string>
+    <string name="about_ref_android_session_name">Android install sessions</string>
+    <string name="about_ref_android_session_desc">Silent installs via PackageInstaller.Session (auto / session / root modes)</string>
+    <string name="about_ref_workmanager_desc">Scheduled update checks and background work (androidx.work:work-runtime-ktx 2.12.0)</string>
+    <string name="about_ref_apkupdater_desc">The upstream project (rumboalla/apkupdater) and origin of the app and source model</string>
+    <string name="about_ref_appmarket_desc">Update-logic reference (HSSkyBoy/AppMarket): MyApp / F-Droid signature checks, Xiaomi candidate merging, and delta info</string>
+    <string name="about_ref_fdroid_desc">Official F-Droid index (index-v1.jar) and signature verification model</string>
+    <string name="about_ref_izzy_desc">F-Droid-compatible repository (IzzyOnDroid Repo)</string>
+
+    <!-- Download and install error messages -->
+    <string name="download_error_empty">Download returned no data</string>
+    <string name="download_error_cancelled">Download cancelled</string>
+    <string name="download_error_network">Network error: %1$s</string>
+    <string name="download_error_timeout">Download timed out: %1$s</string>
+    <string name="download_error_sha">SHA-256 mismatch (expected %1$s…, got %2$s…)</string>
+    <string name="download_error_size">Size mismatch: expected %1$d bytes, got %2$d bytes</string>
+    <string name="download_error_permission">No write permission: %1$s</string>
+    <string name="download_error_no_space">Not enough storage</string>
+    <string name="download_error_exists">Destination file already exists</string>
+    <string name="download_error_filesystem">File write failed: %1$s</string>
+    <string name="download_error_server_changed">Server content changed: %1$s</string>
+    <string name="download_error_closed">Downloader closed</string>
+    <string name="download_error_failed">Download failed: %1$s</string>
+    <string name="download_error_truncated">Download truncated: %1$d/%2$d bytes</string>
+    <string name="download_error_request_failed">Network request failed: %1$s (%2$s)</string>
+    <string name="download_error_unknown_reason">unknown reason</string>
+    <string name="install_error_cancelled_or_failed">Install cancelled or failed</string>
+    <string name="install_error_no_confirm_intent">System did not return an install confirmation prompt</string>
+    <string name="install_error_background_blocked">System blocked opening the installer in background. Open the app and try again, or enable root silent install in Settings.</string>
+    <string name="install_error_empty">Downloaded file is empty</string>
+    <string name="install_error_cancelled">Install cancelled</string>
+    <string name="install_error_timeout">Install timed out</string>
+    <string name="install_error_split_needs_root">Split XAPK/APKS packages require root for silent install. Enable it in Settings.</string>
+    <string name="install_error_failed">Install failed</string>
+    <string name="install_error_blocked">Install blocked</string>
+    <string name="install_error_aborted">Install aborted</string>
+    <string name="install_error_invalid">Invalid APK</string>
+    <string name="install_error_conflict">Conflicts with an installed app</string>
+    <string name="install_error_storage">Not enough storage</string>
+    <string name="install_error_incompatible">Incompatible with this device</string>
+    <string name="install_error_unknown">Unknown error (%1$d)</string>
+    <string name="install_error_no_root">Root permission was not granted</string>
+    <string name="install_error_no_silent_backend">No silent install channel is available</string>
+    <string name="install_error_no_apk">No APK to install</string>
+    <string name="install_error_apk_missing">APK file is missing or empty: %1$s</string>
+    <string name="install_error_stage_failed">Could not stage APK: %1$s</string>
+    <string name="install_error_pm_failed">pm %1$s failed: %2$s</string>
+    <string name="install_error_pm_failed_no_output">pm %1$s failed (no output)</string>
+    <string name="install_error_create_session">Could not create install session: %1$s</string>
+    <string name="install_error_write_split">Could not write split%1$d.apk: %2$s</string>
+
+    <!-- Source extensions -->
+    <string name="settings_extensions">Source extensions</string>
+    <string name="extensions_summary">%1$d of %2$d enabled · custom or remote sources</string>
+    <string name="extensions_installed">Installed extensions</string>
+    <string name="extensions_empty">No extensions yet. Pull a manifest URL or paste JSON below.</string>
+    <string name="extension_source_remote">remote</string>
+    <string name="extension_refresh">Refresh</string>
+    <string name="extension_refreshing">Refreshing…</string>
+    <string name="extension_remove">Remove</string>
+    <string name="extensions_add_title">Add extension</string>
+    <string name="extensions_url_group">Pull from URL</string>
+    <string name="extensions_url_label">Manifest URL</string>
+    <string name="extensions_pull">Pull and install</string>
+    <string name="extensions_pulling">Pulling…</string>
+    <string name="extensions_json_group">Write JSON</string>
+    <string name="extensions_json_label">Extension manifest (JSON)</string>
+    <string name="extensions_json_example">Fill example</string>
+    <string name="extensions_json_save">Validate and save</string>
+    <string name="extensions_json_help">Declarative manifest only: no code is executed. Endpoints are queried over HTTP(S) and fields are mapped with JSON paths.</string>
+    <string name="extensions_docs_title">Documentation</string>
+    <string name="extensions_docs_note">See the GitHub Wiki for the manifest schema, endpoint templates, field paths and examples.</string>
+    <string name="extensions_wiki_title">Open extension guide (GitHub Wiki)</string>
+    <string name="extensions_wiki_summary">Manifest format, placeholders and examples</string>
+    <string name="extensions_advanced_note">Extensions share the network settings of built-in sources. Only install or pull manifests you trust.</string>
+    <string name="extensions_saved">Extension “%1$s” saved</string>
+    <string name="extensions_removed">Extension removed</string>
+    <string name="extensions_pulled">Extension “%1$s” installed</string>
+    <string name="extensions_refreshed">Extension “%1$s” refreshed</string>
+    <string name="extensions_unknown_error">Unknown error</string>
+    <string name="extension_url_invalid">Enter a valid HTTP(S) manifest URL.</string>
+    <string name="extension_invalid_json">Invalid manifest: %1$s</string>
+    <string name="extension_pull_failed">Could not pull manifest: %1$s</string>
+    <string name="extension_refresh_failed">Could not refresh extension: %1$s</string>
 </resources>

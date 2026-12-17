@@ -8,9 +8,13 @@ import com.qm.updater.R
 import com.qm.updater.data.ui.ApkMirrorSource
 import com.qm.updater.data.ui.AppInstallProgress
 import com.qm.updater.data.ui.AppInstallStatus
+import com.qm.updater.data.official.isSyntheticOfficialPackage
 import com.qm.updater.data.ui.AppUpdate
 import com.qm.updater.data.ui.Link
+import com.qm.updater.data.ui.OfficialSource
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.repository.OfficialResolvedInfo
+import com.qm.updater.repository.OfficialResolvedStore
 import com.qm.updater.util.Downloader
 import com.qm.updater.util.InstallLog
 import com.qm.updater.util.RootInstaller
@@ -26,6 +30,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 
 /**
@@ -99,29 +104,96 @@ abstract class InstallViewModel(
         }
     }
 
+    /**
+     * 官网源 APK 下载后元数据解析与回填。
+     *
+     * - 非官网条目直接返回原包名，零额外开销；
+     * - 官网条目始终校验下载文件确实是有效 APK，且真实包名与来源预设（若有）一致；
+     * - 真实包名/版本/签名写入 [OfficialResolvedStore]，供签名弹窗、后续更新扫描使用；
+     * - 返回可用于 `PackageInstaller.SessionParams.setAppPackageName` 的真实包名。
+     */
+    private fun resolveOfficialApkIfNeeded(update: AppUpdate, file: File): String {
+        if (update.source != OfficialSource && !update.metadataPending) return update.packageName
+        val info = installer.inspectApk(file)
+            ?: throw IllegalStateException(stringer.get(R.string.official_invalid_apk))
+        val expected = update.packageName.takeUnless { it.isBlank() || isSyntheticOfficialPackage(it) }.orEmpty()
+        if (expected.isNotBlank() && expected != info.packageName) {
+            throw IllegalStateException(
+                stringer.get(R.string.official_package_mismatch, expected, info.packageName)
+            )
+        }
+        OfficialResolvedStore(prefs).put(
+            update.officialUrl,
+            OfficialResolvedInfo(
+                packageName = info.packageName,
+                versionName = info.versionName,
+                versionCode = info.versionCode,
+                signatureSha256 = info.signatureSha256,
+                appName = info.appName,
+                resolvedAt = System.currentTimeMillis(),
+                apkSize = file.length()
+            )
+        )
+        installingNames[update.id] = update.name.ifBlank { info.appName }.ifBlank { info.packageName }
+        Log.i(
+            TAG,
+            "官网 APK 元数据解析完成：${info.packageName} ${info.versionName} (${info.versionCode}) " +
+                "包名校验=${expected.ifBlank { "无预设" }} 签名=${info.signatureSha256.take(16)}…"
+        )
+        return info.packageName
+    }
+
     private suspend fun installLink(update: AppUpdate) {
         when (val link = update.link) {
             Link.Empty -> throw IllegalStateException(stringer.get(R.string.no_download_link))
 
             is Link.Url -> if (prefs.canSilentInstall()) {
+                // 前台安装：多线程分段加速 + 高优先级；校验/下载完成后交给 Root/Shizuku 静默通道
                 val file = downloader.download(
                     link.link,
                     onProgress = { w, t -> notifyDownloadProgress(update, w, t) },
-                    referer = link.referer
+                    referer = link.referer,
+                    // 来源提供摘要时校验文件完整性（应用宝 / F-Droid），不一致直接判安装失败
+                    expectedSha256 = update.sha256,
+                    foreground = true
                 )
-                val result = prefs.silentInstall(listOf(file))
+                val result = try {
+                    // 官网源：安装前解析 APK 的真实包名/版本/签名并校验包名提示，回填元数据缓存
+                    resolveOfficialApkIfNeeded(update, file)
+                    prefs.silentInstall(listOf(file))
+                } finally {
+                    runCatching { file.delete() }
+                }
                 installLog.emitStatus(
                     AppInstallStatus(result.success, update.id, true, result.message.takeIf { !result.success })
                 )
             } else {
                 requireInstallPermission()
-                downloader.downloadStream(link.link, link.referer).use { download ->
-                    installer.install(update.id, update.packageName, download.stream, download.length)
+                // 非静默通道同样先走加速引擎下到缓存文件（含进度通知与 SHA-256 校验），
+                // 再以文件流交给系统 PackageInstaller 会话；结束后自动清理临时文件。
+                downloader.withDownloadedFile(
+                    url = link.link,
+                    onProgress = { w, t -> notifyDownloadProgress(update, w, t) },
+                    referer = link.referer,
+                    expectedSha256 = update.sha256,
+                    foreground = true
+                ) { file ->
+                    val effectivePackage = resolveOfficialApkIfNeeded(update, file)
+                    file.inputStream().use { stream ->
+                        installer.install(update.id, effectivePackage, stream, file.length())
+                    }
                 }
             }
 
             is Link.Xapk -> if (prefs.canSilentInstall()) {
-                installer.installXapk(update.id, update.packageName, downloader.downloadStream(link.link, link.referer).stream)
+                downloader.withDownloadedFile(
+                    url = link.link,
+                    onProgress = { w, t -> notifyDownloadProgress(update, w, t) },
+                    referer = link.referer,
+                    foreground = true
+                ) { file ->
+                    installer.installXapk(update.id, update.packageName, file.inputStream(), file.length())
+                }
             } else {
                 throw IllegalStateException(stringer.get(R.string.xapk_requires_root))
             }
@@ -132,19 +204,40 @@ abstract class InstallViewModel(
                 if (prefs.canSilentInstall()) {
                     // Play 给的是一组分卷 APK。静默通道同样能装多包
                     // （RootInstaller 的会话式分卷安装），不必再退回系统安装器弹窗。
-                    val apks = files.map { downloader.download(it.url, onProgress = { w, t -> notifyDownloadProgress(update, w, t) }) }
-                    val result = prefs.silentInstall(apks)
+                    val apks = files.map {
+                        downloader.download(
+                            it.url,
+                            onProgress = { w, t -> notifyDownloadProgress(update, w, t) },
+                            foreground = true
+                        )
+                    }
+                    val result = try {
+                        prefs.silentInstall(apks)
+                    } finally {
+                        apks.forEach { runCatching { it.delete() } }
+                    }
                     installLog.emitStatus(
                         AppInstallStatus(result.success, update.id, true, result.message.takeIf { !result.success })
                     )
                 } else {
                     requireInstallPermission()
-                    val size = files.sumOf { it.size }
-                    val streams = files.map { downloader.downloadStream(it.url) }
+                    val apks = files.map {
+                        downloader.download(
+                            it.url,
+                            onProgress = { w, t -> notifyDownloadProgress(update, w, t) },
+                            foreground = true
+                        )
+                    }
                     try {
-                        installer.install(update.id, update.packageName, streams.map { it.stream }, size)
+                        val size = apks.sumOf { it.length() }.takeIf { it > 0L } ?: files.sumOf { it.size }
+                        val streams = apks.map { it.inputStream() }
+                        try {
+                            installer.install(update.id, update.packageName, streams, size)
+                        } finally {
+                            streams.forEach { runCatching { it.close() } }
+                        }
                     } finally {
-                        streams.forEach { runCatching { it.close() } }
+                        apks.forEach { runCatching { it.delete() } }
                     }
                 }
             }

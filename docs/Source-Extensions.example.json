@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "example-catalog",
+  "name": "Example Catalog",
+  "description": "Demo declarative APK catalog",
+  "version": "1.0.0",
+  "author": "Your Name",
+  "homepage": "https://example.com",
+  "referer": "https://example.com/",
+  "headers": {
+    "X-Client": "qm-updater"
+  },
+  "catalog": {
+    "url": "https://example.com/apps.json",
+    "items": "apps"
+  },
+  "lookup": {
+    "url": "https://example.com/app/{packageName}.json"
+  },
+  "search": {
+    "url": "https://example.com/search?q={query}",
+    "items": "apps"
+  },
+  "fields": {
+    "name": "name",
+    "packageName": "packageName",
+    "version": "version",
+    "versionCode": "versionCode",
+    "downloadUrl": "downloadUrl",
+    "sha256": "sha256",
+    "size": "size",
+    "whatsNew": "whatsNew",
+    "icon": "icon"
+  }
+}

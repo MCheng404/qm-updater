@@ -1,5 +1,7 @@
 package com.qm.updater.util
 
+import com.qm.updater.R
+import com.qm.updater.application.App
 import com.qm.updater.data.ui.AppInstallProgress
 import com.qm.updater.data.ui.AppInstallStatus
 import kotlinx.coroutines.channels.BufferOverflow
@@ -43,7 +45,7 @@ class InstallLog {
     /** 用户在外面取消了安装（例如从通知栏/系统界面返回）。 */
     fun cancelCurrentInstall() {
         val id = currentInstallId
-        if (id != 0) emitStatus(AppInstallStatus(false, id, snack = false, message = "安装已取消"))
+        if (id != 0) emitStatus(AppInstallStatus(false, id, snack = false, message = App.instance.getString(R.string.install_error_cancelled)))
     }
 
     fun emitStatus(newStatus: AppInstallStatus) {

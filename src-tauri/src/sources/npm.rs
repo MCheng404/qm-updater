@@ -1,9 +1,8 @@
 use crate::model::{Source, UpdateItem};
 use crate::tr;
-use crate::sources::{LogFn, UpdateSource};
+use crate::sources::{npm_dist_tags, LogFn, UpdateSource};
 use crate::util::{
-    cmd_exists, compare_version, extract_json_object, par_map, run_capture_status,
-    run_capture_with_timeout, run_stream,
+    cmd_exists, compare_version, extract_json_object, par_map, run_capture_status, run_stream,
 };
 
 pub struct NpmSource;
@@ -185,20 +184,24 @@ impl UpdateSource for NpmSource {
         // 输出同时收集下来，失败时用来判断根因
         // （npm 自身依赖树损坏时只会打印 Cannot find module）
         let mut captured: Vec<String> = Vec::new();
-        let mut ok = npm_install(&label, log, &mut captured);
+        let mut result = npm_install(&label, log, &mut captured);
 
         // 非 latest tag 装不上时，回退到正式版
-        if !ok && tag != "latest" {
-            log("warn", tr!("npm.fallback", tag));
+        if result.is_err() && tag != "latest" {
+            if let Err(e) = &result {
+                log("warn", tr!("npm.fallback", tag));
+                log("warn", e.clone());
+            }
             captured.clear();
-            ok = npm_install(&format!("{}@latest", item.name), log, &mut captured);
-            if ok {
+            result = npm_install(&format!("{}@latest", item.name), log, &mut captured);
+            if result.is_ok() {
                 log("ok", tr!("npm.fallbackDone", item.name));
                 return true;
             }
         }
 
-        if !ok {
+        if let Err(e) = &result {
+            log("err", e.clone());
             // 更新 npm 自身是特殊情况：正在运行的 npm 一边执行 install、
             // 一边替换自己所在的 node_modules 树，reify 阶段很容易失败。
             // 改用 `npx npm@x` 拉起的"外部 npm"来装即可绕开（实测有效）。
@@ -225,6 +228,10 @@ impl UpdateSource for NpmSource {
                     log("ok", tr!("npm.doneViaTemp", label));
                     return true;
                 }
+                match &code {
+                    Ok(c) => log("err", tr!("update.exitCode", "npx npm", c)),
+                    Err(e) => log("err", tr!("update.errorDetail", "npx npm", e)),
+                }
             }
 
             // 出现模块缺失 → 基本可以断定是 npm 自身依赖树残缺
@@ -249,43 +256,14 @@ impl UpdateSource for NpmSource {
 }
 
 /// 执行一次 npm 全局安装。输出既写入日志，也收集到 `captured` 供失败诊断。
-fn npm_install(label: &str, log: LogFn, captured: &mut Vec<String>) -> bool {
-    let code = run_stream("npm", &["install", "-g", label], |line| {
+/// 返回 `Ok(())` 成功，否则带上退出码 / 失败原因，供上层写入明确日志。
+fn npm_install(label: &str, log: LogFn, captured: &mut Vec<String>) -> Result<(), String> {
+    match run_stream("npm", &["install", "-g", label], |line| {
         captured.push(line.to_string());
         log("cmd", line.to_string());
-    });
-    matches!(code, Ok(0))
-}
-
-/// 一次调用拿到包的全部 dist-tag（形如 `{"latest":"1.2.3","beta":"1.3.0-beta.1"}`）。
-///
-/// 相比"每个 tag 一次 npm view"，N 个包的 npm 进程数从 2N 降到 N。
-/// 超时用 12 秒（默认 30），网络慢时也不至于拖住整个检查。
-/// 取不到时返回空表，调用方按"没有额外 tag"处理。
-fn npm_dist_tags(pkg: &str) -> Vec<(String, String)> {
-    let out = match run_capture_with_timeout("npm", &["view", pkg, "dist-tags", "--json"], 12) {
-        Ok(o) => o,
-        Err(_) => return Vec::new(),
-    };
-    let json = match extract_json_object(&out) {
-        Some(s) => s,
-        None => return Vec::new(),
-    };
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(json) else {
-        return Vec::new();
-    };
-    let Some(obj) = value.as_object() else {
-        return Vec::new();
-    };
-
-    let mut tags: Vec<(String, String)> = Vec::new();
-    for (k, v) in obj {
-        // 只收形如版本号的字符串，避免把 npm 的报错文本当成版本
-        if let Some(s) = v.as_str() {
-            if s.chars().next().map(|c| c.is_ascii_digit()) == Some(true) {
-                tags.push((k.clone(), s.to_string()));
-            }
-        }
+    }) {
+        Ok(0) => Ok(()),
+        Ok(c) => Err(tr!("update.exitCode", format!("npm install -g {}", label), c)),
+        Err(e) => Err(tr!("update.errorDetail", format!("npm install -g {}", label), e)),
     }
-    tags
 }

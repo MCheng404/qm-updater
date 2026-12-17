@@ -7,7 +7,6 @@ import com.qm.updater.data.ui.removeId
 import com.qm.updater.data.ui.setIsInstalling
 import com.qm.updater.data.ui.setProgress
 import com.qm.updater.repository.SearchRepository
-import com.qm.updater.util.Badger
 import com.qm.updater.util.Downloader
 import com.qm.updater.util.InstallLog
 import com.qm.updater.util.SessionInstaller
@@ -15,17 +14,15 @@ import com.qm.updater.util.SnackBar
 import com.qm.updater.util.Stringer
 import com.qm.updater.util.UpdatesNotification
 import com.qm.updater.prefs.Prefs
-import com.qm.updater.util.launchWithMutex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.launch
 
 
 class SearchViewModel(
 	private val searchRepository: SearchRepository,
-	private val badger: Badger,
 	downloader: Downloader,
 	installer: SessionInstaller,
 	prefs: Prefs,
@@ -35,33 +32,60 @@ class SearchViewModel(
 	notification: UpdatesNotification
 ) : InstallViewModel(downloader, installer, prefs, snackBar, stringer, installLog, notification) {
 
-	private val mutex = Mutex()
 	private val state = MutableStateFlow<SearchUiState>(SearchUiState.Empty)
-	private var job: Job? = null
+	private var searchJob: Job? = null
+	private var activeQuery: String = ""
+	private var requestToken: Long = 0L
 
 	fun state(): StateFlow<SearchUiState> = state
 
-	/** 搜索词变化时取消上一次请求，避免旧结果覆盖新结果。 */
-	fun search(text: String) {
-		job?.cancel()
-		if (text.isBlank()) {
-			state.value = SearchUiState.Empty
-			badger.changeSearchBadge("")
+	/**
+	 * 立即清空搜索结果并取消进行中的请求（输入防抖期间也要清掉旧查询结果，
+	 * 避免界面短暂显示与当前关键词不匹配的在线条目）。
+	 */
+	fun clear() {
+		cancelActiveSearch()
+		activeQuery = ""
+		requestToken++
+		state.value = SearchUiState.Empty
+	}
+
+	/**
+	 * 提交搜索（现代化重写）。
+	 *
+	 *  - 新请求立即取消旧请求（`Job.cancel()` + 递增 token 双重保护），
+	 *    旧查询的迟到结果不可能覆盖新结果；
+	 *  - 相同查询已完成或正在进行时不重复发请求（防抖定时器与软键盘搜索键同时触发时只发一次）；
+	 *  - [force] 为 true 时（用户按键盘「搜索」键）即使结果已存在也强制刷新。
+	 */
+	fun search(text: String, force: Boolean = false) {
+		val query = text.trim()
+		if (query.isEmpty()) {
+			clear()
 			return
 		}
-		job = viewModelScope.launchWithMutex(mutex, Dispatchers.IO) {
-			state.value = SearchUiState.Loading
-			badger.changeSearchBadge("")
-			searchRepository.search(text).collect {
-				it.onSuccess { apps ->
+		if (!force && query == activeQuery && state.value != SearchUiState.Error) return
+
+		cancelActiveSearch()
+		activeQuery = query
+		val token = ++requestToken
+		state.value = SearchUiState.Loading
+
+		searchJob = viewModelScope.launch(Dispatchers.IO) {
+			searchRepository.search(query).collect { result ->
+				if (token != requestToken) return@collect
+				result.onSuccess { apps ->
 					state.value = SearchUiState.Success(apps)
-					badger.changeSearchBadge(apps.size.toString())
 				}.onFailure {
-					badger.changeSearchBadge("!")
 					state.value = SearchUiState.Error
 				}
 			}
 		}
+	}
+
+	private fun cancelActiveSearch() {
+		searchJob?.cancel()
+		searchJob = null
 	}
 
 	override fun onInstallingChanged(id: Int, installing: Boolean) {

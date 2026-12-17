@@ -64,3 +64,22 @@ export interface ToastPayload {
   durationMs: number;
   ts: string;
 }
+
+/** 图标缓存条目（rebuild_icon_cache 返回值） */
+export interface IconEntry {
+  name: string;
+  icon: string;
+}
+
+/** 系统信息（get_system_info 返回值） */
+export interface SystemInfo {
+  arch: string;
+  platform: string;
+}
+
+/** 已忽略条目（设置页展示用） */
+export interface IgnoredEntry {
+  id: string;
+  kind: 'version' | 'permanent';
+  version?: string;
+}

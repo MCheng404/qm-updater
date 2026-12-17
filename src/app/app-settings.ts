@@ -1,12 +1,20 @@
 /**
- * 应用设置：启动自动检查 + 忽略列表（忽略此版本 / 永久忽略）
+ * 应用设置：启动自动检查 + 忽略列表（忽略此版本 / 永久忽略）+ 自启动延迟。
  * 存储在 localStorage，主窗口与设置窗口通过 Tauri 事件同步。
  *
- * 纯函数部分与旧版一致；Pinia store 在 stores.ts。
+ * 持久化格式带 `version` 字段（当前为 v2），读取时统一走 sanitizeSettings：
+ * 缺字段/旧版本/脏数据都能兜底成合法结构，保证向后兼容。
  */
+
+import { clampInt, isRecord, readJson, writeJson } from './storage';
+import type { IgnoredEntry } from './types';
 
 export const SETTINGS_KEY = 'qm-updater.settings';
 export const SETTINGS_CHANGED_EVENT = 'app-settings-changed';
+export const SETTINGS_VERSION = 2;
+
+export const AUTOSTART_DELAY_MIN = 0;
+export const AUTOSTART_DELAY_MAX = 120;
 
 export interface AppSettings {
   /** 启动时自动检查更新 */
@@ -19,35 +27,60 @@ export interface AppSettings {
   autostartDelay: number;
 }
 
-export const DEFAULT_SETTINGS: AppSettings = {
+export const DEFAULT_SETTINGS: Readonly<AppSettings> = Object.freeze({
   autoCheck: false,
   ignoreVersions: {},
   blacklist: [],
   autostartDelay: 10,
-};
+});
 
-export function loadSettings(): AppSettings {
-  try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
-    const parsed = JSON.parse(raw) as Partial<AppSettings>;
-    return {
-      autoCheck: parsed.autoCheck ?? false,
-      ignoreVersions: parsed.ignoreVersions ?? {},
-      blacklist: parsed.blacklist ?? [],
-      autostartDelay: parsed.autostartDelay ?? 10,
-    };
-  } catch {
-    return { ...DEFAULT_SETTINGS };
+/** 把任意来源的未知数据（旧版 / 损坏 / 缺字段）规整为合法 AppSettings */
+export function sanitizeSettings(input: unknown): AppSettings {
+  const o = isRecord(input) ? input : {};
+
+  const autoCheck = typeof o.autoCheck === 'boolean' ? o.autoCheck : DEFAULT_SETTINGS.autoCheck;
+
+  const ignoreVersions: Record<string, string> = {};
+  if (isRecord(o.ignoreVersions)) {
+    for (const [id, ver] of Object.entries(o.ignoreVersions)) {
+      if (id && typeof ver === 'string') ignoreVersions[id] = ver;
+    }
   }
+
+  const blacklist: string[] = [];
+  if (Array.isArray(o.blacklist)) {
+    const seen = new Set<string>();
+    for (const id of o.blacklist) {
+      if (typeof id === 'string' && id && !seen.has(id)) {
+        seen.add(id);
+        blacklist.push(id);
+      }
+    }
+  }
+
+  const autostartDelay = clampInt(
+    o.autostartDelay,
+    AUTOSTART_DELAY_MIN,
+    AUTOSTART_DELAY_MAX,
+    DEFAULT_SETTINGS.autostartDelay,
+  );
+
+  return { autoCheck, ignoreVersions, blacklist, autostartDelay };
+}
+
+/** 兼容旧版（无 version 字段）与 v2 数据 */
+export function loadSettings(): AppSettings {
+  return sanitizeSettings(readJson(SETTINGS_KEY));
 }
 
 export function saveSettings(s: AppSettings): void {
-  try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
-  } catch {
-    /* 存储不可用时忽略 */
-  }
+  writeJson(SETTINGS_KEY, {
+    version: SETTINGS_VERSION,
+    autoCheck: s.autoCheck,
+    ignoreVersions: s.ignoreVersions,
+    blacklist: s.blacklist,
+    autostartDelay: s.autostartDelay,
+  });
 }
 
 /** 判断一个更新项是否应被过滤（忽略此版本 或 永久忽略） */
@@ -58,8 +91,7 @@ export function isItemIgnored(
 ): boolean {
   if (s.blacklist.includes(itemId)) return true;
   const ignoredVer = s.ignoreVersions[itemId];
-  if (ignoredVer && ignoredVer === latestVersion) return true;
-  return false;
+  return Boolean(ignoredVer) && ignoredVer === latestVersion;
 }
 
 /** 忽略此版本：仅当最新版本号与当前一致时隐藏，版本变化后自动恢复 */
@@ -91,9 +123,9 @@ export function removeFromIgnore(itemId: string, s: AppSettings): AppSettings {
   return next;
 }
 
-/** 获取所有被忽略的条目（用于设置面板展示），返回 itemId -> 类型映射 */
-export function listIgnored(s: AppSettings): Array<{ id: string; kind: 'version' | 'permanent'; version?: string }> {
-  const out: Array<{ id: string; kind: 'version' | 'permanent'; version?: string }> = [];
+/** 获取所有被忽略的条目（用于设置面板展示） */
+export function listIgnored(s: AppSettings): IgnoredEntry[] {
+  const out: IgnoredEntry[] = [];
   for (const [id, ver] of Object.entries(s.ignoreVersions)) {
     out.push({ id, kind: 'version', version: ver });
   }

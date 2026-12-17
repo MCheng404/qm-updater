@@ -42,18 +42,19 @@ pub fn load_prefs(_app: &AppHandle) -> NotifyPrefs {
     let Ok(text) = fs::read_to_string(&path) else {
         return default_prefs();
     };
-    serde_json::from_str(&text).unwrap_or_else(|_| default_prefs())
+    serde_json::from_str::<NotifyPrefs>(&text)
+        .map(NotifyPrefs::sanitized)
+        .unwrap_or_else(|_| default_prefs())
 }
 
+/// 保存前先规整；原子写入（临时文件 + rename）避免写到一半崩溃留下损坏 JSON。
 pub fn save_prefs(_app: &AppHandle, prefs: NotifyPrefs) -> Result<(), String> {
     let Some(path) = prefs_path() else {
         return Err(tr!("notify.noLocalAppData"));
     };
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let text = serde_json::to_string_pretty(&prefs).map_err(|e| e.to_string())?;
-    fs::write(&path, text).map_err(|e| e.to_string())
+    let clean = prefs.sanitized();
+    let text = serde_json::to_string_pretty(&clean).map_err(|e| e.to_string())?;
+    crate::util::write_atomic(&path, text.as_bytes())
 }
 
 /// Windows 原生通知：通过 PowerShell 调用 System.Windows.Forms.NotifyIcon 的气泡提示。

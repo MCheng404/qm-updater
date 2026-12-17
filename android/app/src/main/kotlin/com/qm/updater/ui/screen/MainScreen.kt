@@ -3,13 +3,22 @@ package com.qm.updater.ui.screen
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.core.util.Consumer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -19,9 +28,20 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.qm.updater.R
 import com.qm.updater.data.ui.Screen
 import com.qm.updater.data.ui.SettingsRoute
-import com.qm.updater.ui.theme.AppTheme
+import com.qm.updater.ui.frontend.FrontendTheme
+import com.qm.updater.ui.frontend.GlassSnackbarHost
+import com.qm.updater.ui.frontend.UiBackground
+import com.qm.updater.ui.frontend.GlassSnackbarState
+import com.qm.updater.ui.frontend.MiuixSnackbar
+import com.qm.updater.ui.frontend.UiBottomBar
+import com.qm.updater.ui.frontend.UiDockSearchButton
+import com.qm.updater.ui.frontend.UiFrontend
+import com.qm.updater.ui.frontend.UiScaffold
+import com.qm.updater.ui.frontend.UiTab
+import com.qm.updater.ui.frontend.effective
 import com.qm.updater.util.Badger
 import com.qm.updater.util.SnackBar
 import com.qm.updater.util.Themer
@@ -32,14 +52,7 @@ import com.qm.updater.viewmodel.SettingsViewModel
 import com.qm.updater.viewmodel.UpdatesViewModel
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
-import top.yukonga.miuix.kmp.basic.Badge
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SnackbarHost
-import top.yukonga.miuix.kmp.basic.SnackbarHostState
-import top.yukonga.miuix.kmp.basic.Text
-
+import top.yukonga.miuix.kmp.basic.SnackbarHostState as MiuixSnackbarHostState
 
 @Composable
 fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
@@ -50,19 +63,37 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 
 	val navController = rememberNavController()
 
-	// 主题（Int：0 跟随系统 / 1 深色 / 2 浅色）
+	// 主题（Int：0 跟随系统 / 1 深色 / 2 浅色 / 3 动态取色 / 4 纯黑）
 	val theme = koinInject<Themer>().flow().collectAsStateWithLifecycle().value
+	// 双前端架构：0 = Miuix，1 = Liquid Glass。切前端与切主题一样，整棵树即时重组，无需重启。
+	val settings = settingsViewModel.state().collectAsStateWithLifecycle().value
+	val frontend = UiFrontend.fromId(settings.uiFrontend).effective()
+	// 首次安装启动时自动进入引导设置；完成后写入偏好，设置页可随时重新打开。
+	var onboardingActive by rememberSaveable { mutableStateOf(!settings.onboardingCompleted) }
+	// 步骤状态提升到 FrontendTheme 外层，切换前端导致整棵主题子树重建时不会丢失进度。
+	var onboardingStep by rememberSaveable { mutableIntStateOf(0) }
+
+	// 页面内搜索触发信号：底栏搜索按钮 / 启动偏好「应用页搜索」/ 旧版 lastTab=search 迁移
+	val startWithSearch = remember { mainViewModel.shouldStartWithSearch() }
+	var appsSearchToken by rememberSaveable { mutableLongStateOf(if (startWithSearch) 1L else 0L) }
+	var updatesSearchToken by rememberSaveable { mutableLongStateOf(0L) }
 
 	// 首帧触发一次刷新
 	LaunchedEffect(Unit) {
 		mainViewModel.refresh(appsViewModel, updatesViewModel)
 	}
 
-	// 提示消息
-	val snackBarHostState = remember { SnackbarHostState() }
+	// 提示消息：两套前端各自一个宿主，按当前生效前端分流
+	val miuixSnackbarState = remember { MiuixSnackbarHostState() }
+	val glassSnackbarState = remember { GlassSnackbarState() }
 	val snackBar = koinInject<SnackBar>()
-	LaunchedEffect(snackBar) {
-		snackBar.flow().collect { snackBarHostState.showSnackbar(it) }
+	LaunchedEffect(snackBar, frontend) {
+		snackBar.flow().collect {
+			when (frontend) {
+				UiFrontend.MIUIX -> miuixSnackbarState.showSnackbar(it)
+				UiFrontend.LIQUID_GLASS -> glassSnackbarState.show(it)
+			}
+		}
 	}
 
 	// 通知点击进入（冷启动 + 热启动）
@@ -72,27 +103,82 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 	}
 	IntentListener(mainViewModel, updatesViewModel, navController)
 
-	AppTheme(theme) {
-		Scaffold(
-			snackbarHost = { SnackbarHost(snackBarHostState) },
-			bottomBar = { BottomBar(mainViewModel, navController) }
-		) { padding ->
-			NavHost(
-				navController = navController,
-				// consumeWindowInsets 是这里的关键：
-				// Miuix 的 Scaffold 在没有 topBar 时会把「状态栏内边距」加到 padding 上；
-				// 而 Miuix 的 SmallTopAppBar **无条件**再加一次顶部系统栏内边距
-				// （defaultWindowInsetsPadding 只管水平方向），于是顶部被顶两次状态栏高度。
-				// 1440×3200 / 600dpi 下实测：顶栏容器从 y=338 开始，而状态栏只有 169，
-				// 多出的 169px 就是重复计算。消费掉 padding 后，顶栏内部的 windowInsetsPadding
-				// 会解析为 0，顶部只保留一次内边距。
-				modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-				mainViewModel = mainViewModel,
-				appsViewModel = appsViewModel,
-				updatesViewModel = updatesViewModel,
-				searchViewModel = searchViewModel,
-				settingsViewModel = settingsViewModel
-			)
+	FrontendTheme(
+		theme = theme,
+		frontend = UiFrontend.fromId(settings.uiFrontend),
+		gpuAcceleration = settings.gpuAcceleration,
+		background = UiBackground(
+			style = settings.backgroundStyle,
+			solidColor = Color(settings.backgroundSolidColor),
+			imageUri = settings.backgroundImageUri,
+			dim = settings.backgroundDim / 100f
+		),
+		cardOpacity = settings.cardOpacity / 100f
+	) {
+		Box(Modifier.fillMaxSize()) {
+			UiScaffold(
+				snackbarHost = {
+					when (frontend) {
+						UiFrontend.MIUIX -> MiuixSnackbar(miuixSnackbarState)
+						UiFrontend.LIQUID_GLASS -> GlassSnackbarHost(glassSnackbarState)
+					}
+				},
+				bottomBar = {
+					BottomBar(
+						mainViewModel = mainViewModel,
+						navController = navController,
+						showSearchButton = settings.dockSearchButton,
+						onSearchRequest = { targetRoute ->
+							if (targetRoute == Screen.Updates.route) {
+								updatesSearchToken += 1
+							} else {
+								appsSearchToken += 1
+							}
+						}
+					)
+				}
+			) { padding ->
+				NavHost(
+					navController = navController,
+					// consumeWindowInsets 是这里的关键：
+					// Miuix 的 Scaffold 在没有 topBar 时会把「状态栏内边距」加到 padding 上；
+					// 而顶栏 **无条件**再加一次顶部系统栏内边距，
+					// 于是顶部被顶两次状态栏高度。消费掉 padding 后，
+					// 顶栏内部的 windowInsetsPadding 会解析为 0，顶部只保留一次内边距。
+					// （Liquid Glass 前端 UiScaffold 传入的 padding 为 0，不受影响。）
+					modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+					mainViewModel = mainViewModel,
+					appsViewModel = appsViewModel,
+					updatesViewModel = updatesViewModel,
+					searchViewModel = searchViewModel,
+					settingsViewModel = settingsViewModel,
+					appsSearchToken = appsSearchToken,
+					updatesSearchToken = updatesSearchToken,
+					onOpenOnboarding = {
+						onboardingStep = 0
+						onboardingActive = true
+					}
+				)
+			}
+
+			if (onboardingActive) {
+				OnboardingScreen(
+					viewModel = settingsViewModel,
+					theme = theme,
+					canDismiss = settings.onboardingCompleted,
+					step = onboardingStep,
+					onStepChange = { onboardingStep = it },
+					onFinish = {
+						settingsViewModel.completeOnboarding()
+						onboardingStep = 0
+						onboardingActive = false
+					},
+					onDismiss = {
+						onboardingStep = 0
+						onboardingActive = false
+					}
+				)
+			}
 		}
 	}
 }
@@ -114,23 +200,49 @@ fun IntentListener(
 }
 
 @Composable
-fun BottomBar(mainViewModel: MainViewModel, navController: NavController) {
+fun BottomBar(
+	mainViewModel: MainViewModel,
+	navController: NavController,
+	showSearchButton: Boolean = false,
+	onSearchRequest: (targetRoute: String) -> Unit = {}
+) {
 	val badges = koinInject<Badger>().flow().collectAsStateWithLifecycle().value
 	val backStackEntry = navController.currentBackStackEntryAsState().value
+	val selectedRoute = backStackEntry?.destination?.route
 
-	NavigationBar {
-		mainViewModel.screens.forEach { screen ->
-			val selected = backStackEntry?.destination?.route == screen.route
-			val badge = badges[screen.route].orEmpty()
-			NavigationBarItem(
-				selected = selected,
-				onClick = { mainViewModel.navigateTo(navController, screen.route) },
-				icon = screen.icon,
-				label = stringResource(screen.resourceId),
-				badge = if (badge.isEmpty()) null else { { Badge { Text(badge) } } }
-			)
-		}
+	val tabs = mainViewModel.screens.map { screen ->
+		UiTab(
+			route = screen.route,
+			label = stringResource(screen.resourceId),
+			icon = screen.icon,
+			badge = badges[screen.route].orEmpty().ifEmpty { null }
+		)
 	}
+	val searchButton = if (showSearchButton) {
+		UiDockSearchButton(
+			label = stringResource(R.string.tab_search),
+			onClick = {
+				// iOS 逻辑：当前在「更新」页就搜索更新；其他页面都进入「应用」页搜索
+				val targetRoute = if (selectedRoute == Screen.Updates.route) {
+					Screen.Updates.route
+				} else {
+					Screen.Apps.route
+				}
+				if (selectedRoute != targetRoute) {
+					mainViewModel.navigateTo(navController, targetRoute)
+				}
+				onSearchRequest(targetRoute)
+			}
+		)
+	} else {
+		null
+	}
+	UiBottomBar(
+		tabs = tabs,
+		selectedRoute = selectedRoute,
+		onSelect = { tab -> mainViewModel.navigateTo(navController, tab.route) },
+		searchButton = searchButton
+	)
 }
 
 @Composable
@@ -141,17 +253,23 @@ fun NavHost(
 	appsViewModel: AppsViewModel,
 	updatesViewModel: UpdatesViewModel,
 	searchViewModel: SearchViewModel,
-	settingsViewModel: SettingsViewModel
+	settingsViewModel: SettingsViewModel,
+	appsSearchToken: Long = 0L,
+	updatesSearchToken: Long = 0L,
+	onOpenOnboarding: () -> Unit = {}
 ) = NavHost(
 	navController = navController,
-	startDestination = mainViewModel.getLastRoute(),
+	startDestination = mainViewModel.getStartRoute(),
 	modifier = modifier
 ) {
-	composable(Screen.Apps.route) { AppsScreen(appsViewModel) }
-	composable(Screen.Search.route) { SearchScreen(searchViewModel) }
-	composable(Screen.Updates.route) { UpdatesScreen(updatesViewModel) }
+	composable(Screen.Apps.route) { AppsScreen(appsViewModel, searchViewModel, appsSearchToken) }
+	composable(Screen.Updates.route) { UpdatesScreen(updatesViewModel, updatesSearchToken) }
 	composable(Screen.Settings.route) {
-		SettingsScreen(settingsViewModel, onNavigate = { navController.navigate(it) })
+		SettingsScreen(
+			viewModel = settingsViewModel,
+			onNavigate = { navController.navigate(it) },
+			onOpenOnboarding = onOpenOnboarding
+		)
 	}
 
 	// ---- 设置二级页 ----
@@ -159,6 +277,9 @@ fun NavHost(
 	// 路由常量集中在 SettingsRoute，避免字符串散落在两处写错。
 	composable(SettingsRoute.SOURCES) {
 		SourcesSettingsPage(settingsViewModel) { navController.popBackStack() }
+	}
+	composable(SettingsRoute.EXTENSIONS) {
+		ExtensionSettingsPage(settingsViewModel) { navController.popBackStack() }
 	}
 	composable(SettingsRoute.FILTER) {
 		FilterSettingsPage(settingsViewModel) { navController.popBackStack() }

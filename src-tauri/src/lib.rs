@@ -1,3 +1,4 @@
+mod autostart;
 mod font;
 mod i18n;
 mod icon;
@@ -6,23 +7,17 @@ mod model;
 mod notify;
 mod sources;
 mod util;
+mod window;
 
 use std::collections::HashMap;
 
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-#[cfg(windows)]
-use util::CREATE_NO_WINDOW;
 // 注：`tr!` 由 i18n.rs 的 #[macro_export] 导出，在 crate 根可直接使用，
 // 这里**不能**再 `use crate::tr;`（会与根命名空间里的宏重复定义）。
 
 use icon::fetch_icons_blocking;
 use model::{EnvStatus, IconEntry, ItemResult, LogLine, NotifyPrefs, Progress, Source, UpdateItem};
-use sources::{
-    npm::NpmSource, openclaw::OpenclawSource, pip::PipSource, winget::WingetSource, LogFn,
-    UpdateSource,
-};
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, WebviewWindow};
+use sources::{all_sources, source_for, LogFn, UpdateSource};
+use tauri::{AppHandle, Emitter, Manager};
 
 /// 统一的日志出口：**落盘 + 推送前端**。
 ///
@@ -78,25 +73,14 @@ async fn set_language(lang: String) {
 #[tauri::command]
 async fn check_updates(app: AppHandle) -> Result<Vec<UpdateItem>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        // 四个源并行探测：各自拉起独立子进程，串行会互相等待
-        let handles = vec![
-            {
+        // 各源并行探测：各自拉起独立子进程，串行会互相等待
+        let handles: Vec<_> = all_sources()
+            .into_iter()
+            .map(|source| {
                 let a = app.clone();
-                std::thread::spawn(move || check_one(a, NpmSource))
-            },
-            {
-                let a = app.clone();
-                std::thread::spawn(move || check_one(a, WingetSource))
-            },
-            {
-                let a = app.clone();
-                std::thread::spawn(move || check_one(a, PipSource))
-            },
-            {
-                let a = app.clone();
-                std::thread::spawn(move || check_one(a, OpenclawSource))
-            },
-        ];
+                std::thread::spawn(move || check_one(a, source))
+            })
+            .collect();
 
         let mut all = Vec::new();
         for h in handles {
@@ -120,7 +104,7 @@ struct SourceResult {
 }
 
 /// 在独立线程里探测单个源
-fn check_one<S: UpdateSource + Send + 'static>(app: AppHandle, source: S) -> Vec<UpdateItem> {
+fn check_one(app: AppHandle, source: Box<dyn UpdateSource + Send>) -> Vec<UpdateItem> {
     if !source.available() {
         emit_log(&app, "warn", tr!("log.skipMissing", source.source().label()));
         return Vec::new();
@@ -170,12 +154,7 @@ async fn start_update(app: AppHandle, items: Vec<UpdateItem>) -> Result<Vec<Item
                 },
             );
 
-            let ok = match item.source {
-                Source::Npm => NpmSource.update(item, log),
-                Source::Winget => WingetSource.update(item, log),
-                Source::Pip => PipSource.update(item, log),
-                Source::Openclaw => OpenclawSource.update(item, log),
-            };
+            let ok = source_for(item.source).update(item, log);
 
             results.push(ItemResult {
                 id: item.id.clone(),
@@ -207,24 +186,14 @@ async fn start_update(app: AppHandle, items: Vec<UpdateItem>) -> Result<Vec<Item
 /// 这里只负责把主窗口叫到前台，并向它发导航事件。
 #[tauri::command]
 async fn open_settings(app: AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        #[cfg(desktop)]
-        { let _ = window.unminimize(); }
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
+    window::focus_main(&app);
     let _ = app.emit("navigate", "settings");
 }
 
 /// 打开"关于"页（同上，主窗口内切换视图）。
 #[tauri::command]
 async fn open_about(app: AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        #[cfg(desktop)]
-        { let _ = window.unminimize(); }
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
+    window::focus_main(&app);
     let _ = app.emit("navigate", "about");
 }
 
@@ -366,9 +335,11 @@ async fn layout_notify(app: AppHandle, height: f64) -> Result<(), String> {
 /// 持久化通知偏好
 #[tauri::command]
 async fn save_notify_prefs(app: AppHandle, prefs: NotifyPrefs) -> Result<(), String> {
-    notify::save_prefs(&app, prefs.clone()).map_err(|e| e.to_string())?;
+    let clean = prefs.sanitized();
+    // 规整后的值用于落盘，并原样回推给前端，保证界面与持久化一致
+    notify::save_prefs(&app, clean.clone()).map_err(|e| e.to_string())?;
     // 实时通知 notify 窗口更新 CSS 变量与堆叠方向
-    let _ = app.emit("notify-prefs-changed", prefs);
+    let _ = app.emit("notify-prefs-changed", clean);
     Ok(())
 }
 
@@ -378,91 +349,27 @@ async fn load_notify_prefs(app: AppHandle) -> Result<NotifyPrefs, String> {
     Ok(notify::load_prefs(&app))
 }
 
-/// 开机自启动：注册表路径 HKCU\Software\Microsoft\Windows\CurrentVersion\Run
-const AUTOSTART_REG_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-const AUTOSTART_REG_VALUE: &str = "QMUpdater";
-
 /// 查询是否已启用开机自启动
 ///
 /// 放 spawn_blocking：reg 查询是同步子进程调用，直接跑在 async 命令里
 /// 会阻塞事件循环线程（虽然通常 <50ms，但 reg 一旦卡住会冻结全部 IPC）。
 #[tauri::command]
 async fn get_autostart() -> Result<bool, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        // ⚠️ 必须带 CREATE_NO_WINDOW：设置窗口在应用启动时就会调这个命令（读取开关状态），
-        // 裸调 reg 会让黑窗一闪 —— 这是"开机自启动时闪过一个 cmd 窗口"的来源。
-        let mut cmd = std::process::Command::new("reg");
-        cmd.args(["query", AUTOSTART_REG_KEY, "/v", AUTOSTART_REG_VALUE])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
-        #[cfg(windows)]
-        cmd.creation_flags(CREATE_NO_WINDOW);
-        let output = cmd.status().map_err(|e| e.to_string())?;
-        Ok(output.success())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(autostart::query_enabled)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// 设置开机自启动（启用/禁用）
 ///
-/// 优化：注册表值添加 `--autostart` 参数，应用启动时可识别开机自启动模式，
+/// 注册表值带 `--autostart` 参数，应用启动时可识别开机自启动模式，
 /// 实现"有更新才显示窗口，无更新后台静默运行"。
-/// 与 get_autostart 同理，同步子进程调用放 spawn_blocking，避免阻塞事件循环。
+/// 同步子进程调用放 spawn_blocking，避免阻塞事件循环。
 #[tauri::command]
 async fn set_autostart(enable: bool) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        if enable {
-            let exe = std::env::current_exe().map_err(|e| tr!("lib.exePathFailed", e))?;
-            let exe_path = exe.to_string_lossy().to_string();
-            // 用引号包裹路径，避免路径含空格时解析错误；
-            // 追加 --autostart 参数，标识开机自启动模式
-            // main.rs 已设置 windows_subsystem="windows"，不会弹出控制台窗口
-            let quoted = format!("\"{}\" --autostart", exe_path);
-            // 同上：不加 CREATE_NO_WINDOW 的话，点开关的一瞬间会闪一个黑窗
-            let mut cmd = std::process::Command::new("reg");
-            cmd.args([
-                "add",
-                AUTOSTART_REG_KEY,
-                "/v",
-                AUTOSTART_REG_VALUE,
-                "/t",
-                "REG_SZ",
-                "/d",
-                &quoted,
-                "/f",
-            ])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
-            #[cfg(windows)]
-            cmd.creation_flags(CREATE_NO_WINDOW);
-            let status = cmd.status().map_err(|e| e.to_string())?;
-            if !status.success() {
-                return Err(tr!("lib.regWriteFailed"));
-            }
-        } else {
-            let mut cmd = std::process::Command::new("reg");
-            cmd.args(["delete", AUTOSTART_REG_KEY, "/v", AUTOSTART_REG_VALUE, "/f"])
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null());
-            #[cfg(windows)]
-            cmd.creation_flags(CREATE_NO_WINDOW);
-            // 删除失败（键不存在）与成功一样视为"已禁用"，
-            // 但区分处理：非"键不存在"错误要如实上报，避免开关显示与真实状态不符
-            match cmd.status() {
-                Ok(status) if status.success() => {}
-                Ok(_) => {
-                    return Err(tr!("lib.regWriteFailed"));
-                }
-                Err(e) => {
-                    return Err(e.to_string());
-                }
-            }
-        }
-        Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || autostart::set_enabled(enable))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// 查询当前启动模式：是否为开机自启动（--autostart 参数）
@@ -470,7 +377,7 @@ async fn set_autostart(enable: bool) -> Result<(), String> {
 /// 前端根据此值决定：自启动模式下静默检查更新，有更新才显示窗口。
 #[tauri::command]
 async fn get_startup_mode() -> bool {
-    std::env::args().any(|arg| arg == "--autostart" || arg == "-a")
+    autostart::launched_by_autostart()
 }
 
 /// 获取系统信息：CPU 架构 + 操作系统平台
@@ -491,69 +398,7 @@ struct SystemInfo {
     platform: String,
 }
 
-/// 窗口关闭时改为隐藏而非销毁（settings/notify/about 共用）
-///
-/// 优化：提取为辅助函数，避免三个窗口重复相同的 on_window_event 代码。
-fn hide_on_close(window: &WebviewWindow) {
-    let handle = window.clone();
-    window.on_window_event(move |event| {
-        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-            api.prevent_close();
-            let _ = handle.hide();
-        }
-    });
-}
-
-/// 把窗口收进当前显示器的工作区，避免高 DPI 下窗口超出屏幕。
-///
-/// `tauri.conf.json` 里的 width/height 是**逻辑像素**。在 150% 缩放的
-/// 1920×1080 屏上，工作区只有约 1280×693 逻辑像素，而配置写的是 1120×760——
-/// 高度就超了，`center()` 之后标题栏会被顶到屏幕外，用户拖都拖不动。
-fn fit_to_work_area(window: &WebviewWindow) {
-    // 隐藏窗口拿不到 current_monitor()，退回主显示器 —— 自启动模式下主窗口是隐藏的，
-    // 但它之后会显示在同一块屏幕上，适配必须照做，否则小屏上窗口会超出工作区。
-    let monitor = window
-        .current_monitor()
-        .ok()
-        .flatten()
-        .or_else(|| window.primary_monitor().ok().flatten());
-    let Some(monitor) = monitor else {
-        return;
-    };
-    let scale = monitor.scale_factor();
-    let work = monitor.work_area();
-
-    // 工作区与当前尺寸都换算到逻辑像素再比较
-    let max_w = work.size.width as f64 / scale;
-    let max_h = work.size.height as f64 / scale;
-
-    let Ok(size) = window.outer_size() else {
-        return;
-    };
-    let cur_w = size.width as f64 / scale;
-    let cur_h = size.height as f64 / scale;
-
-    // 留 28px 边距，既避免贴边，也避开任务栏自动隐藏的触发区
-    let pad = 28.0;
-    let w = cur_w.min(max_w - pad);
-    let h = cur_h.min(max_h - pad);
-
-    if w < cur_w - 0.5 || h < cur_h - 0.5 {
-        // ⚠️ set_size / center 在部分后端会把窗口一并显示出来。settings / about
-        // 在配置里是 visible:false 的，如果这里是"隐藏窗口被顺手显示"，用户看到的
-        // 就是"启动时关于窗口自己冒出来"。所以先记下原可见状态，做完再还原。
-        let was_visible = window.is_visible().unwrap_or(true);
-
-        // 若算出来低于窗口最小尺寸，Tauri 会自动夹回最小值（尽力而为）
-        let _ = window.set_size(LogicalSize::new(w, h));
-        #[cfg(desktop)]
-        let _ = window.center();
-
-        if !was_visible {
-            let _ = window.hide();
-        }
-    }
-}
+// 窗口辅助（隐藏关闭 / 工作区适配 / 聚焦主窗口）见 window.rs
 
 // mobile（Android/iOS）入口要求 run 无参，桌面入口保留 autostart 参数
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -577,7 +422,7 @@ pub fn run_with_options(autostart: bool) {
         .setup(move |app| {
             // 通知窗口关闭时改为隐藏而非销毁，下次打开直接 show
             if let Some(window) = app.get_webview_window("notify") {
-                hide_on_close(&window);
+                window::hide_on_close(&window);
             }
 
             // 后台预热系统字体列表（注册表扫描约 1s）：等用户打开设置面板时
@@ -607,7 +452,7 @@ pub fn run_with_options(autostart: bool) {
 
             // 高分屏适配：把窗口收进当前显示器工作区，避免超出屏幕
             if let Some(window) = app.get_webview_window("main") {
-                fit_to_work_area(&window);
+                window::fit_to_work_area(&window);
             }
 
             // 开机自启动模式：所有窗口先全部藏起来，后台静默检查更新，

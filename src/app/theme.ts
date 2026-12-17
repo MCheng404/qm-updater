@@ -7,6 +7,8 @@
  * - JS 只负责「用户可调」的部分：强调色、文字色、圆角、文字渲染、深浅模式。
  */
 
+import { clampInt, isRecord, readJson, writeJson } from './storage';
+
 export type ThemeMode = 'light' | 'dark' | 'system';
 
 export interface ThemeState {
@@ -21,6 +23,8 @@ export interface ThemeState {
 }
 
 export const THEME_KEY = 'qm-updater.theme';
+export const RADIUS_MIN = 6;
+export const RADIUS_MAX = 28;
 
 /* ============ 深色 / 浅色默认文字 ============ */
 const DARK_TEXT = '#f2f5f9';
@@ -59,6 +63,32 @@ export const DEFAULT_THEME: ThemeState = {
   reduceMotion: false,
   mode: 'system',
 };
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+function sanitizeColor(v: unknown, fallback: string): string {
+  return typeof v === 'string' && HEX_COLOR_RE.test(v) ? v.toLowerCase() : fallback;
+}
+
+function sanitizeMode(v: unknown): ThemeMode {
+  return v === 'light' || v === 'dark' || v === 'system' ? v : DEFAULT_THEME.mode;
+}
+
+/** 把持久化数据/远端广播数据规整为合法 ThemeState（兼容旧版缺字段） */
+export function sanitizeTheme(input: unknown): ThemeState {
+  const o = isRecord(input) ? input : {};
+  const presetId =
+    typeof o.presetId === 'string' && o.presetId.trim() ? o.presetId : DEFAULT_THEME.presetId;
+  return {
+    presetId,
+    accent: sanitizeColor(o.accent, DEFAULT_THEME.accent),
+    text: sanitizeColor(o.text, DEFAULT_THEME.text),
+    dim: sanitizeColor(o.dim, DEFAULT_THEME.dim),
+    radius: clampInt(o.radius, RADIUS_MIN, RADIUS_MAX, DEFAULT_THEME.radius),
+    reduceMotion: typeof o.reduceMotion === 'boolean' ? o.reduceMotion : DEFAULT_THEME.reduceMotion,
+    mode: sanitizeMode(o.mode),
+  };
+}
 
 /* ============ 系统主题检测 ============ */
 
@@ -135,25 +165,14 @@ export function applyTheme(theme: ThemeState): void {
 /* ============ 持久化 ============ */
 
 export function saveTheme(theme: ThemeState): void {
-  try {
-    localStorage.setItem(THEME_KEY, JSON.stringify(theme));
-  } catch {
-    /* 存储不可用时忽略 */
-  }
+  writeJson(THEME_KEY, theme);
 }
 
 export function loadTheme(): ThemeState {
-  try {
-    const raw = localStorage.getItem(THEME_KEY);
-    if (!raw) return applyMode({ ...DEFAULT_THEME }, DEFAULT_THEME.mode);
-    const parsed = JSON.parse(raw) as Partial<ThemeState>;
-    const merged = { ...DEFAULT_THEME, ...parsed };
-    // 按当前模式校正"默认文字色"：DEFAULT_THEME 的 text/dim 是深色模式的浅色值，
-    // 若 mode=system 且系统是浅色，直接套用会出现深色文字压在深色底上。
-    return applyMode(merged, merged.mode);
-  } catch {
-    return applyMode({ ...DEFAULT_THEME }, DEFAULT_THEME.mode);
-  }
+  const merged = sanitizeTheme(readJson(THEME_KEY));
+  // 按当前模式校正"默认文字色"：DEFAULT_THEME 的 text/dim 是深色模式的浅色值，
+  // 若 mode=system 且系统是浅色，直接套用会出现深色文字压在深色底上。
+  return applyMode(merged, merged.mode);
 }
 
 /**

@@ -5,6 +5,8 @@ import android.os.Build
 import androidx.core.net.toUri
 import android.util.Log
 import com.qm.updater.BuildConfig
+import com.qm.updater.R
+import com.qm.updater.application.App
 import com.qm.updater.data.github.GitHubApps
 import com.qm.updater.data.github.GitHubRelease
 import com.qm.updater.data.github.GitHubReleaseAsset
@@ -150,7 +152,7 @@ class GitHubRepository(
                 // findApkAsset 返回的已经是下载地址字符串，不是 asset 对象
                 val apkUrl = findApkAsset(latest.assets)
                 emit(listOf(AppUpdate(
-                    name = "一键更新",
+                    name = App.instance.getString(R.string.app_name),
                     packageName = BuildConfig.APPLICATION_ID,
                     version = remoteVersion.toString(),
                     oldVersion = current,

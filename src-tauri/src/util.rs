@@ -179,9 +179,7 @@ pub fn run_stream_with_timeout<F: FnMut(&str)>(
 
         match rx.recv_timeout(poll_interval) {
             Ok(raw) => {
-                let line = decode(&raw);
-                let line = line.trim_end_matches(['\r', '\n']);
-                on_line(line);
+                on_line(&decode_line(&raw));
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 // 250ms 内无新输出，检查子进程是否已退出
@@ -189,9 +187,7 @@ pub fn run_stream_with_timeout<F: FnMut(&str)>(
                     Ok(Some(status)) => {
                         // 子进程已退出，排空通道中剩余的输出
                         for raw in rx.try_iter() {
-                            let line = decode(&raw);
-                            let line = line.trim_end_matches(['\r', '\n']);
-                            on_line(line);
+                            on_line(&decode_line(&raw));
                         }
                         return Ok(status.code().unwrap_or(-1));
                     }
@@ -202,12 +198,55 @@ pub fn run_stream_with_timeout<F: FnMut(&str)>(
                 }
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => {
-                // 所有读取线程已退出，等待子进程结束
-                let status = child
-                    .wait()
-                    .map_err(|e| tr!("util.waitExitFailed", program, e))?;
-                return Ok(status.code().unwrap_or(-1));
+                // 所有输出读取线程已退出（子进程关闭了管道或已退出）。
+                // 这里仍用 try_wait + 总超时兜底：若孙进程继承了管道句柄导致
+                // child.wait() 迟迟不返回，直接 wait() 会把调用线程永久卡死。
+                loop {
+                    match child.try_wait() {
+                        Ok(Some(status)) => return Ok(status.code().unwrap_or(-1)),
+                        Ok(None) => {
+                            if std::time::Instant::now() > deadline {
+                                let _ = child.kill();
+                                let _ = child.wait();
+                                return Err(tr!("util.timeout", program, timeout_secs));
+                            }
+                            std::thread::sleep(Duration::from_millis(20));
+                        }
+                        Err(e) => return Err(tr!("util.waitExitFailed", program, e)),
+                    }
+                }
             }
+        }
+    }
+}
+
+/// 把一行原始字节解码成去掉行尾换行的字符串（UTF-8 优先，回退 GBK）
+fn decode_line(raw: &[u8]) -> String {
+    let line = decode(raw);
+    line.trim_end_matches(['\r', '\n']).to_string()
+}
+
+/// 原子写文件：先写同目录临时文件，再 rename 覆盖目标；rename 失败（如杀软占用）
+/// 时回退为直接写，保证不会因为临时文件问题丢配置。
+pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| "invalid target path".to_string())?;
+    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "file".to_string());
+    let tmp = parent.join(format!(".{}.{}.tmp", name, std::process::id()));
+
+    std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    match std::fs::rename(&tmp, path) {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            let result = std::fs::write(path, bytes).map_err(|e| e.to_string());
+            let _ = std::fs::remove_file(&tmp);
+            result
         }
     }
 }
@@ -594,5 +633,66 @@ mod tests {
         ] {
             assert_eq!(node_satisfies_openclaw(v), ok, "版本 {} 判定错误", v);
         }
+    }
+
+    #[test]
+    fn compares_loose_versions() {
+        assert_eq!(compare_version("1.2.3", "1.2.3"), 0);
+        assert_eq!(compare_version("v1.10.0", "1.9.9"), 1);
+        assert_eq!(compare_version("2026.9.3", "2026.9.4"), -1);
+        assert_eq!(compare_version("1.0.0-beta.1", "1.0.0"), -1);
+        assert_eq!(compare_version("1.0", "1.0.0"), 0);
+        assert_eq!(compare_version("  release-2.0.1", "2.0.0"), 1);
+    }
+
+    #[test]
+    fn extracts_json_from_noisy_output() {
+        assert_eq!(extract_json_object("warn\n{\"a\":1}\n"), Some("{\"a\":1}"));
+        assert_eq!(extract_json_array("prefix [1,2] suffix"), Some("[1,2]"));
+        assert_eq!(extract_json_object("no json"), None);
+        assert_eq!(extract_json_array("[]"), Some("[]"));
+    }
+
+    #[test]
+    fn decode_handles_utf8_and_gbk() {
+        assert_eq!(decode("更新完成".as_bytes()), "更新完成");
+        // "中文" 的 GBK 编码
+        let gbk = [0xD6, 0xD0, 0xCE, 0xC4];
+        assert_eq!(decode(&gbk), "中文");
+        assert_eq!(decode_line(b"hello\r\n"), "hello");
+    }
+
+    #[test]
+    fn par_map_keeps_order_and_count() {
+        let out = par_map(vec![1, 2, 3, 4, 5], 2, |x| x * 2);
+        assert_eq!(out, vec![2, 4, 6, 8, 10]);
+        let empty: Vec<i32> = par_map(Vec::<i32>::new(), 4, |x| *x);
+        assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn write_atomic_replaces_existing_file() {
+        let dir = std::env::temp_dir().join(format!("qm-updater-test-{}", std::process::id()));
+        let path = dir.join("prefs.json");
+        write_atomic(&path, b"first").expect("首次写入应成功");
+        write_atomic(&path, b"second").expect("覆盖写入应成功");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "second");
+        // 临时文件不应残留
+        let leftovers: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "临时文件应已清理");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn timeout_kills_long_running_process() {
+        // ping 127.0.0.1 在 Windows 上会持续输出，旧实现超时后仍残留进程
+        let started = std::time::Instant::now();
+        let res = run_capture_with_timeout("ping", &["-n", "10", "127.0.0.1"], 1);
+        assert!(res.is_err(), "超过 1 秒应返回超时错误");
+        assert!(started.elapsed() < Duration::from_secs(5), "超时应及时生效");
     }
 }

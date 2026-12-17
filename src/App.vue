@@ -1,33 +1,30 @@
 <script setup lang="ts">
 /**
  * 单窗口外壳：标题栏 + 左侧导航 + 右侧内容。
- * 更新 / 设置 / 关于 三个视图在同一个无边框窗口内切换（KeepAlive 保留列表状态）。
+ * 更新 / 设置 / 关于 三个视图在同一个无边框窗口内切换（KeepAlive 保留列表状态），
+ * 视图路由见 app/router.ts，跨窗口同步见 app/shared.ts。
  */
 import { onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { listen } from '@tauri-apps/api/event';
 import { getVersion } from '@tauri-apps/api/app';
 import TitleBar from './components/TitleBar.vue';
 import MainView from './views/MainView.vue';
 import SettingsView from './views/SettingsView.vue';
 import AboutView from './views/AboutView.vue';
+import OnboardingView from './views/OnboardingView.vue';
 import { ICON } from './app/icons';
 import { useCrossWindowSync } from './app/shared';
-
-type ViewKey = 'updates' | 'settings' | 'about';
+import { useAppRouter, type ViewKey } from './app/router';
+import { useOnboardingStore } from './app/stores';
+import { ipc } from './app/api';
 
 const { t, locale } = useI18n();
 
 useCrossWindowSync();
-
-function readHash(): ViewKey {
-  const h = location.hash.replace(/^#\/?/, '');
-  if (h === 'settings') return 'settings';
-  if (h === 'about') return 'about';
-  return 'updates';
-}
-
-const view = ref<ViewKey>(readHash());
+const onboarding = useOnboardingStore();
+const { view, navigate } = useAppRouter();
+/** 启动模式与引导状态判定完成前不渲染主内容，避免首次引导前闪一下主界面 */
+const booted = ref(false);
 const version = ref('');
 
 const NAV: Array<{ key: ViewKey; labelKey: string; icon: string }> = [
@@ -36,30 +33,24 @@ const NAV: Array<{ key: ViewKey; labelKey: string; icon: string }> = [
   { key: 'about', labelKey: 'nav.about', icon: ICON.info },
 ];
 
-function navigate(v: ViewKey): void {
-  view.value = v;
-  // 用 replaceState 而非直接赋值：不产生历史记录，也不触发额外的滚动行为
-  if (location.hash !== `#${v}`) {
-    history.replaceState(null, '', `#${v}`);
-  }
-}
-
 onMounted(() => {
-  window.addEventListener('hashchange', () => {
-    view.value = readHash();
-  });
-
-  // Rust 侧 open_settings / open_about 命令改为向本窗口发导航事件
-  void listen<string>('navigate', (e) => {
-    const v = e.payload;
-    if (v === 'updates' || v === 'settings' || v === 'about') navigate(v);
-  }).catch(() => undefined);
-
   void getVersion()
     .then((v) => {
       version.value = v;
     })
     .catch(() => undefined);
+
+  // 首次安装启动引导：开机自启动的静默启动不弹出引导，避免后台检查时打扰用户
+  void (async () => {
+    let autostart = false;
+    try {
+      autostart = await ipc.getStartupMode();
+    } catch {
+      autostart = false;
+    }
+    if (!autostart) onboarding.maybeStartFirstRun();
+    booted.value = true;
+  })();
 });
 
 /* 文档标题固定为应用名（视图切换不改标题） */
@@ -74,34 +65,49 @@ applyTitle();
   <div class="app-shell">
     <TitleBar title-key="app.title" :show-min-max="true" />
 
-    <div class="app-body">
-      <aside class="sidebar">
-        <nav class="nav">
-          <button
-            v-for="item in NAV"
-            :key="item.key"
-            class="nav-item"
-            :class="{ active: view === item.key }"
-            type="button"
-            :aria-current="view === item.key ? 'page' : undefined"
-            @click="navigate(item.key)"
-          >
-            <span class="nav-icon" v-html="item.icon"></span>
-            <span class="nav-label">{{ $t(item.labelKey) }}</span>
-          </button>
-        </nav>
-        <div class="sidebar-foot">
-          <span class="mono">v{{ version || '—' }}</span>
-        </div>
-      </aside>
+    <template v-if="booted">
+      <!-- 从设置页重新进入引导时保留底层视图并禁用交互；首次启动时引导独占内容区 -->
+      <div
+        v-if="!onboarding.active || !onboarding.firstRun"
+        class="app-body"
+        :class="{ 'is-covered': onboarding.active }"
+        :inert="onboarding.active"
+        :aria-hidden="onboarding.active ? 'true' : undefined"
+      >
+        <aside class="sidebar">
+          <nav class="nav">
+            <button
+              v-for="item in NAV"
+              :key="item.key"
+              class="nav-item"
+              :class="{ active: view === item.key }"
+              type="button"
+              :aria-current="view === item.key ? 'page' : undefined"
+              @click="navigate(item.key)"
+            >
+              <span class="nav-icon" v-html="item.icon"></span>
+              <span class="nav-label">{{ $t(item.labelKey) }}</span>
+            </button>
+          </nav>
+          <div class="sidebar-foot">
+            <span class="mono">v{{ version || '—' }}</span>
+          </div>
+        </aside>
 
-      <div class="content-pane">
-        <KeepAlive>
-          <MainView v-if="view === 'updates'" />
-          <SettingsView v-else-if="view === 'settings'" />
-          <AboutView v-else />
-        </KeepAlive>
+        <div class="content-pane">
+          <KeepAlive>
+            <MainView v-if="view === 'updates'" />
+            <SettingsView v-else-if="view === 'settings'" />
+            <AboutView v-else />
+          </KeepAlive>
+        </div>
       </div>
-    </div>
+
+      <OnboardingView
+        v-if="onboarding.active"
+        class="onboarding-host"
+        :class="{ 'is-overlay': !onboarding.firstRun }"
+      />
+    </template>
   </div>
 </template>

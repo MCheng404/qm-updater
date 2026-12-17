@@ -22,18 +22,19 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
-import com.qm.updater.ui.component.SettingsGroup
 import com.qm.updater.ui.component.SettingsSubPage
+import com.qm.updater.ui.frontend.UiArrowRow
+import com.qm.updater.ui.frontend.UiButton
+import com.qm.updater.ui.frontend.UiDialog
+import com.qm.updater.ui.frontend.UiGroup
+import com.qm.updater.ui.frontend.UiSectionTitle
+import com.qm.updater.ui.frontend.UiSwitchRow
+import com.qm.updater.ui.frontend.UiTextField
+import com.qm.updater.ui.frontend.UiText
+import com.qm.updater.ui.frontend.UiTextButton
+import com.qm.updater.ui.frontend.UiTextStyle
+import com.qm.updater.ui.frontend.frontendColors
 import com.qm.updater.viewmodel.SettingsViewModel
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * MCP 服务。
@@ -56,15 +57,15 @@ fun McpSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	SettingsSubPage(title = stringResource(R.string.mcp_service), onBack = onBack) { pad ->
 		LazyColumn(modifier = Modifier, contentPadding = pad) {
 			item {
-				SmallTitle(stringResource(R.string.settings_group_mcp))
-				SettingsGroup {
-					SwitchPreference(
+				UiSectionTitle(stringResource(R.string.settings_group_mcp))
+				UiGroup {
+					UiSwitchRow(
 						title = stringResource(R.string.mcp_enable),
 						summary = stringResource(R.string.mcp_enable_summary),
 						checked = s.mcpEnabled,
 						onCheckedChange = vm::setMcpEnabled
 					)
-					TextField(
+					UiTextField(
 						value = portText,
 						onValueChange = { input ->
 							val cleaned = input.filter { it.isDigit() }.take(5)
@@ -77,21 +78,20 @@ fun McpSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 								vm.notifyMcpPortInvalid()
 							}
 						},
+						modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
 						label = stringResource(R.string.mcp_port),
-						useLabelAsPlaceholder = true,
-						singleLine = true,
 						enabled = s.mcpEnabled,
-						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-						modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+						singleLine = true,
+						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
 					)
-					SwitchPreference(
+					UiSwitchRow(
 						title = stringResource(R.string.mcp_allow_lan),
 						summary = stringResource(R.string.mcp_allow_lan_summary),
 						checked = s.mcpAllowLan,
 						enabled = s.mcpEnabled,
 						onCheckedChange = vm::setMcpAllowLan
 					)
-					ArrowPreference(
+					UiArrowRow(
 						title = stringResource(R.string.mcp_token),
 						summary = if (s.mcpToken.isBlank()) {
 							stringResource(R.string.mcp_token_unset)
@@ -106,22 +106,24 @@ fun McpSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 			// 实时状态单独成组：它不是配置项而是运行反馈，和上面的开关混在一张卡里
 			// 会让人误以为状态也可以点。
 			item {
-				SmallTitle(stringResource(R.string.settings_group_mcp_status))
-				SettingsGroup {
+				UiSectionTitle(stringResource(R.string.settings_group_mcp_status))
+				UiGroup {
+					val colors = frontendColors()
 					// 实时状态：运行中（含监听地址）/ 已停止 / 出错（原文直出，绝不静默）
 					val (statusText, statusColor) = when {
 						mcp.error != null -> (stringResource(R.string.mcp_status_error) + "：" + mcp.error) to
-							MiuixTheme.colorScheme.error
+							colors.error
+
 						mcp.running -> (stringResource(R.string.mcp_status_running) +
-							" · ${mcp.boundAddress}:${mcp.port}") to MiuixTheme.colorScheme.primary
-						else -> stringResource(R.string.mcp_status_stopped) to
-							MiuixTheme.colorScheme.onSurfaceVariantSummary
+							" · ${mcp.boundAddress}:${mcp.port}") to colors.primary
+
+						else -> stringResource(R.string.mcp_status_stopped) to colors.secondaryText
 					}
-					Text(
+					UiText(
 						text = statusText,
-						style = MiuixTheme.textStyles.footnote1,
+						style = UiTextStyle.Caption,
 						color = statusColor,
-						modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 12.dp)
+						modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)
 					)
 
 					// PC 侧连接命令：点一下复制
@@ -129,20 +131,20 @@ fun McpSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 					Row(
 						modifier = Modifier
 							.fillMaxWidth()
-							.padding(horizontal = 28.dp, vertical = 12.dp)
+							.padding(horizontal = 12.dp, vertical = 10.dp)
 							.clickable { vm.copyToClipboard(adbCmd) },
 						verticalAlignment = Alignment.CenterVertically
 					) {
-						Text(
+						UiText(
 							text = stringResource(R.string.mcp_adb_hint),
-							style = MiuixTheme.textStyles.footnote1,
-							color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+							style = UiTextStyle.Caption,
+							color = colors.secondaryText
 						)
 						Spacer(Modifier.width(6.dp))
-						Text(
+						UiText(
 							text = adbCmd,
-							style = MiuixTheme.textStyles.footnote2,
-							color = MiuixTheme.colorScheme.primary
+							style = UiTextStyle.Tiny,
+							color = colors.primary
 						)
 					}
 				}
@@ -164,9 +166,9 @@ fun McpSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
  * 令牌打码：只保留首尾各 2 位。
  *
  * 中间**不按原长度铺满圆点** —— 原实现是 `•`.repeat(len-4)，64 位令牌会变成
- * 60 个连续的「•」。这些字符没有断行机会，在 Miuix 的 summary 里会整段折行，
- * 实测把一张卡片撑成4 行、右侧箭头被挤到垂直居中（视觉上像是箭头属于中间某一行）。
- * 改成固定 8 个点，宽度可控，信息量足够（用户只需确认「令牌已设置」+ 首尾字符）。
+ * 60 个连续的「•」。这些字符没有断行机会，在 summary 里会整段折行，
+ * 实测把一张卡片撑成 4 行。改成固定 8 个点，宽度可控，信息量足够
+ * （用户只需确认「令牌已设置」+ 首尾字符）。
  */
 private fun maskToken(token: String): String = when {
 	token.isEmpty() -> ""
@@ -180,27 +182,33 @@ private fun McpTokenDialog(
 	onDismiss: () -> Unit,
 	onCopy: () -> Unit,
 	onRegenerate: () -> Unit
-) = OverlayDialog(
-	show = true,
-	title = stringResource(R.string.mcp_token_dialog_title),
-	summary = stringResource(R.string.mcp_token_dialog_summary),
-	onDismissRequest = onDismiss
 ) {
-	Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-		Text(
-			text = token.ifBlank { stringResource(R.string.mcp_token_unset) },
-			style = MiuixTheme.textStyles.body2,
-			color = MiuixTheme.colorScheme.onSurface
-		)
-		Row(
-			modifier = Modifier.fillMaxWidth(),
-			horizontalArrangement = Arrangement.spacedBy(10.dp)
-		) {
-			TextButton(text = stringResource(R.string.mcp_token_copy), onClick = onCopy)
-			TextButton(text = stringResource(R.string.mcp_token_regenerate), onClick = onRegenerate)
-		}
-		Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-			Text(stringResource(R.string.close))
+	val colors = frontendColors()
+	UiDialog(
+		title = stringResource(R.string.mcp_token_dialog_title),
+		summary = stringResource(R.string.mcp_token_dialog_summary),
+		onDismissRequest = onDismiss
+	) {
+		Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+			UiText(
+				text = token.ifBlank { stringResource(R.string.mcp_token_unset) },
+				style = UiTextStyle.Sub,
+				color = colors.onSurface
+			)
+			Row(
+				modifier = Modifier.fillMaxWidth(),
+				horizontalArrangement = Arrangement.spacedBy(10.dp)
+			) {
+				UiTextButton(text = stringResource(R.string.mcp_token_copy), onClick = onCopy)
+				UiTextButton(text = stringResource(R.string.mcp_token_regenerate), onClick = onRegenerate)
+			}
+			UiButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+				UiText(
+					text = stringResource(R.string.close),
+					style = UiTextStyle.Label,
+					color = colors.onPrimary
+				)
+			}
 		}
 	}
 }

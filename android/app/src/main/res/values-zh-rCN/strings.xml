@@ -4,7 +4,8 @@
     <string name="tab_search">搜索</string>
     <string name="tab_updates">更新</string>
     <string name="tab_settings">设置</string>
-    <string name="something_went_wrong">"出了点问题\n\uD83E\uDD26"</string>
+    <string name="something_went_wrong">出了点问题，请重试。</string>
+    <string name="install_all">全部安装</string>
     <string name="ignore_version">忽略该版本</string>
     <string name="ignore_cd">忽略应用</string>
     <string name="unignore_cd">取消忽略应用</string>
@@ -21,7 +22,8 @@
     <string name="install_failure">%1$s 安装失败</string>
 
     <!-- 设置 -->
-    <string name="root_install_not_supported">不支持用Root安装这个app</string>
+    <string name="settings_experimental_installer">使用新版安装器</string>
+    <string name="root_install_not_supported">当前设备不支持通过 Root 安装</string>
     <string name="play_text_animations">播放文字动画</string>
     <string name="settings_sources">来源</string>
     <string name="settings_ui">用户界面</string>
@@ -36,7 +38,7 @@
     <string name="ignore_alpha">忽略Alpha版本</string>
     <string name="ignore_beta">忽略Beta版本</string>
     <string name="ignore_preRelease">忽略预发布版本</string>
-    <string name="use_safe_stores">使用安全商店(Aptoide)</string>
+    <string name="use_safe_stores">使用安全商店 (Aptoide)</string>
     <string name="root_install">Root安装</string>
     <string name="about">关于</string>
     <string name="frequency">频率</string>
@@ -46,13 +48,13 @@
     <string name="theme_light">浅色</string>
 
     <!-- 通知 -->
-    <string name="about_github">获取源代码、报告错误、请求新功能以及添加翻译。</string>
-    <string name="about_donate">如果你喜欢这个应用程序，请考虑捐赠。</string>
+    <string name="about_github">查看源码、反馈问题或参与翻译。</string>
+    <string name="about_donate">如果喜欢这个应用，欢迎支持开发。</string>
     <string name="copy_to_clipboard">复制到剪贴板</string>
     <string name="copy_app_list">复制应用列表</string>
     <string name="copy_app_logs">复制应用日志</string>
     <string name="notification_channel_name">更新</string>
-    <string name="notification_channel_description">用于更新通知的通道。</string>
+    <string name="notification_channel_description">更新检查与安装进度通知</string>
     <string name="notification_progress_pct">%1$s · %2$d%%</string>
     <string name="notification_progress_unknown">%1$s · 进行中…</string>
     <string name="notification_install_failed">安装失败</string>
@@ -69,29 +71,37 @@
     <string name="no_updates">暂无可用更新</string>
     <string name="no_apps">没有可显示的应用</string>
     <string name="no_search_results">没有找到结果</string>
-    <string name="search_hint">搜索应用</string>
-    <string name="search_hint_long">至少输入 2 个字符，将在所有已启用的来源中搜索</string>
+    <string name="search_hint">搜索已安装应用、包名或在线来源</string>
+    <string name="search_hint_long">输入至少 2 个字符搜索已启用的在线来源，也可输入官网地址（如 weixin.qq.com）</string>
     <string name="clear_search">清空</string>
+    <string name="search_cancel">取消</string>
+    <string name="search_close">关闭搜索</string>
+    <string name="search_section_installed">已安装应用</string>
+    <string name="search_section_online">在线搜索结果</string>
+    <string name="search_online_loading">正在搜索已启用来源…</string>
+    <string name="search_online_failed">部分来源搜索失败，请稍后重试。</string>
+    <string name="search_updates_hint">按应用名、包名、来源或版本搜索更新</string>
+    <string name="search_no_matching_updates">没有匹配的更新</string>
     <string name="copied">已复制到剪贴板</string>
     <string name="close">关闭</string>
     <string name="settings_filter">过滤</string>
-    <string name="source_apkmirror_summary">需要跳转浏览器下载</string>
-    <string name="source_play_summary">实验性功能，需要登录</string>
-    <string name="use_safe_stores_summary">仅使用受信任的 Aptoide 商店</string>
+    <string name="source_apkmirror_summary">通过浏览器完成下载</string>
+    <string name="source_play_summary">实验性功能，需要登录 Google 账号</string>
+    <string name="use_safe_stores_summary">仅显示受信任的 Aptoide 商店</string>
     <string name="settings_install_mode">安装方式</string>
-    <string name="settings_install_mode_summary">下载完成后以何种方式安装</string>
-    <string name="install_mode_auto">自动（有 Root 则静默）</string>
+    <string name="settings_install_mode_summary">选择下载完成后的安装方式</string>
+    <string name="install_mode_auto">自动（有 Root 时静默）</string>
     <string name="install_mode_session">系统安装器（每次需确认）</string>
     <string name="install_mode_root">Root 静默安装（su）</string>
-    <string name="install_mode_note">未获取 Root 时，系统安装器每次都会弹出确认框；获得 Root 后可完全静默安装。XAPK 分卷包必须使用 Root 安装。</string>
+    <string name="install_mode_note">无 Root 时每次由系统安装器确认；有 Root 或 Shizuku 时可静默安装。XAPK/APKS 分卷包需 Root。</string>
     <string name="root_status">Root 状态</string>
     <string name="root_granted">已获取 Root 权限</string>
     <string name="root_denied">Root 授权被拒绝</string>
     <string name="root_checking">正在申请 Root…</string>
-    <string name="root_unknown">尚未检测，点击申请授权</string>
+    <string name="root_unknown">未检测，点按申请授权</string>
     <string name="settings_china_sources">国内网络优化</string>
     <string name="use_china_mirror">启用国内镜像</string>
-    <string name="use_china_mirror_summary">把官方地址改写为国内可直连的镜像/加速线路</string>
+    <string name="use_china_mirror_summary">通过国内可达的镜像访问官方地址</string>
     <string name="github_proxy">GitHub 加速线路</string>
     <string name="github_custom_proxy">自定义加速前缀</string>
     <string name="github_proxy_downloads">加速 GitHub 附件下载</string>
@@ -101,89 +111,85 @@
     <string name="izzy_custom_url">自定义 IzzyOnDroid 仓库地址</string>
     <string name="mirror_direct">直连</string>
     <string name="network_diagnostics">网络诊断</string>
-    <string name="network_diagnostics_summary">逐条实测线路，挑一条能用的</string>
-    <string name="diagnostics_hint">点击开始逐条实测</string>
-    <string name="diagnostics_running">正在实测…</string>
-    <string name="diagnostics_rerun">重新实测</string>
-    <string name="diagnostics_apply_github">使用最快 GitHub 线路</string>
-    <string name="diagnostics_apply_fdroid">使用最快 F-Droid 镜像</string>
-    <string name="diagnostics_no_working_line">没有实测到可用线路</string>
+    <string name="network_diagnostics_summary">测速所有线路并选出最快可用的一条</string>
+    <string name="diagnostics_hint">点按开始测速所有线路</string>
+    <string name="diagnostics_running">正在测速…</string>
+    <string name="diagnostics_rerun">重新测速</string>
+    <string name="diagnostics_apply_github">使用最快的 GitHub 线路</string>
+    <string name="diagnostics_apply_fdroid">使用最快的 F-Droid 镜像</string>
+    <string name="diagnostics_no_working_line">没有测到可用线路</string>
     <string name="no_download_link">该来源没有提供下载地址</string>
     <string name="xapk_requires_root">XAPK/APKS 分卷包需要 Root 权限才能静默安装</string>
-    <string name="need_install_permission">请先授予本应用「安装未知应用」权限，然后重试</string>
+    <string name="need_install_permission">请先授予「安装未知应用」权限，然后重试</string>
 
-    // 空状态过滤提示
     <string name="filter_hint_prefix">注意：已排除</string>
     <string name="filter_hint_store">应用商店安装的应用</string>
     <string name="filter_hint_system">系统应用</string>
     <string name="filter_hint_disabled">已停用的应用</string>
     <string name="filter_hint_ignored">被忽略的应用</string>
+    <string name="list_separator">、</string>
 
-    // 扫描应用数
-    <string name="scanned_apps">已检查 %1$d 个已安装应用</string>
+    <plurals name="scanned_apps">
+        <item quantity="other">已检查 %1$d 个已安装应用</item>
+    </plurals>
 
-    // 归并后的来源标签
-    <string name="source_with_count">共 %1$d 个来源</string>
+    <plurals name="source_with_count">
+        <item quantity="other">共 %1$d 个来源</item>
+    </plurals>
 
-    // 更新范围与分段列表
     <string name="settings_update_scope">更新范围</string>
     <string name="update_system_apps">允许更新系统应用</string>
-    <string name="update_system_apps_summary">系统应用（含预装后被更新的，如 Chrome / WebView）将参与更新检查。侧载更新系统应用可能失败或导致异常，请谨慎开启。</string>
+    <string name="update_system_apps_summary">系统应用也参与更新检查；侧载更新可能失败。</string>
     <string name="update_store_apps">包含应用商店安装的应用</string>
-    <string name="update_store_apps_summary">关闭后，由应用商店安装的应用将不参与更新检查</string>
-    <string name="update_scope_note">这两项决定「为哪些应用检查更新」；「应用」页顶部的三个图标只影响该页列表的显示。</string>
+    <string name="update_store_apps_summary">关闭后跳过由应用商店安装的应用</string>
+    <string name="update_scope_note">这里决定为哪些应用检查更新；「应用」页顶部的筛选只影响列表显示。</string>
     <string name="section_user_apps">用户应用</string>
     <string name="section_system_apps">系统应用</string>
-    <string name="system_section_disabled">系统应用未参与检查，可在此开启「设置 → 更新范围 → 允许更新系统应用」</string>
+    <string name="system_section_disabled">系统应用未参与检查，可在「设置 → 更新」中开启「允许更新系统应用」。</string>
     <string name="system_section_empty">系统应用暂无可用更新</string>
 
-    // MCP 服务（PC 端 AI Agent 远程控制更新器）
     <string name="mcp_service">MCP 服务</string>
     <string name="mcp_enable">启用 MCP 服务</string>
-    <string name="mcp_enable_summary">允许电脑上的 AI Agent 通过本地网络控制本更新器：扫描、查看更新列表、安装、读取日志。</string>
+    <string name="mcp_enable_summary">允许电脑端 AI 助手通过局域网或 ADB 扫描、检查更新、安装和读取日志。</string>
     <string name="mcp_port">端口</string>
-    <string name="mcp_port_summary">范围 1024–65535，修改后服务会自动重启。</string>
+    <string name="mcp_port_summary">1024–65535；修改后服务会自动重启。</string>
     <string name="mcp_port_invalid">端口必须在 1024–65535 之间</string>
     <string name="mcp_allow_lan">允许局域网访问</string>
-    <string name="mcp_allow_lan_summary">绑定到 0.0.0.0，局域网内任意设备都能访问本服务，务必依赖令牌保护。</string>
+    <string name="mcp_allow_lan_summary">允许局域网内其他设备访问；请妥善保管访问令牌。</string>
     <string name="mcp_token">访问令牌</string>
     <string name="mcp_token_unset">尚未生成</string>
     <string name="mcp_token_dialog_title">访问令牌</string>
-    <string name="mcp_token_dialog_summary">任何持有此令牌的人都能控制本更新器，请勿泄露。</string>
+    <string name="mcp_token_dialog_summary">持有此令牌即可控制本应用，请勿泄露。</string>
     <string name="mcp_token_copy">复制</string>
     <string name="mcp_token_regenerate">重新生成</string>
     <string name="mcp_status_running">运行中</string>
     <string name="mcp_status_stopped">已停止</string>
     <string name="mcp_status_error">出错</string>
-    <string name="mcp_adb_hint">在电脑上执行以连接本机：</string>
+    <string name="mcp_adb_hint">在电脑上运行以下命令连接：</string>
 
-    // 应用列表权限提示
-    <string name="app_list_permission_title">只读取到很少的应用</string>
-    <string name="app_list_permission_summary">当前只读到 %1$d 个应用。如果你的设备上装了更多应用，说明系统尚未放行「获取已安装的应用信息」权限。请在系统设置中允许后回来下拉刷新。</string>
+    <string name="app_list_permission_title">只读取到少量应用</string>
+    <string name="app_list_permission_summary">当前仅读取到 %1$d 个应用。请在系统设置中允许本应用读取已安装应用，然后返回下拉刷新。</string>
     <string name="app_list_permission_action">打开系统设置</string>
+    <string name="app_system_settings">应用系统设置</string>
 
-    // 网络诊断分组
     <string name="diagnostics_group_github">GitHub 线路</string>
     <string name="diagnostics_group_fdroid">F-Droid 镜像</string>
     <string name="diagnostics_group_source">第三方来源</string>
     <string name="diagnostics_usable_count">%2$d 条中 %1$d 条可用</string>
     <string name="diagnostics_fastest">最快：%1$s · %2$d ms</string>
     <string name="diagnostics_none_usable">本组无可用线路</string>
-    <string name="diagnostics_more_hidden">另有 %1$d 条未显示（按延迟排序，只列最快的）</string>
+    <string name="diagnostics_more_hidden">另有 %1$d 条未显示</string>
 
-    // 腾讯应用宝来源
     <string name="source_tencent">腾讯应用宝</string>
-    <string name="source_tencent_summary">逐包查询（该接口不支持批量），每次扫描最多检查 80 个应用、并发上限 4，避免给公益接口造成压力。</string>
+    <string name="source_tencent_summary">适合常用国内应用，单次扫描最多检查 80 个应用。</string>
 
-    // 诊断优化线路按钮
     <string name="diagnostics_optimize">优化线路</string>
 
-    // 代理设置
     <string name="settings_proxy">代理</string>
     <string name="proxy_enabled">使用自定义代理</string>
-    <string name="proxy_enabled_summary">更新检查、下载、图标加载全部走该代理。在 HTTP 层统一生效，所有更新源都会遵循。</string>
+    <string name="proxy_enabled_summary">更新检查、下载与图标加载统一走此代理</string>
     <string name="proxy_type">代理类型</string>
-    <string name="proxy_type_summary">按你的代理服务端选择</string>
+    <string name="proxy_type_summary">按代理服务端类型选择</string>
     <string name="proxy_type_http">HTTP</string>
     <string name="proxy_type_socks">SOCKS</string>
     <string name="proxy_host">代理主机，例如 127.0.0.1</string>
@@ -197,10 +203,16 @@
     <string name="about_project">项目主页</string>
     <string name="about_license">开源许可</string>
     <string name="about_based_on">基于 apkupdater 3.x 重构，遵循 GPL-3.0 许可。</string>
+    <string name="about_brand" translatable="false">QM Updater</string>
+    <string name="about_tagline">开源 Android 应用更新器</string>
+    <string name="about_description">聚合应用商店与官网下载链接，支持双前端、签名校验和多线程下载。</string>
+    <string name="about_section_app_info">应用信息</string>
+    <string name="about_section_links">项目与链接</string>
+    <string name="about_section_refs">开源引用</string>
+    <string name="about_refs_summary">以下为应用使用的全部第三方组件、系统接口与参考项目，共 %1$d 项，点按可打开对应页面。</string>
 
-    // Shizuku
     <string name="shizuku_enable">使用 Shizuku 静默安装</string>
-    <string name="shizuku_enable_summary">没有 Root 时改用 Shizuku（shell 身份）执行 pm install，同样不需要弹系统安装确认框。</string>
+    <string name="shizuku_enable_summary">无 Root 时通过 Shizuku（shell 身份）静默安装。</string>
     <string name="shizuku_status">Shizuku</string>
     <string name="shizuku_running">运行中 · v%1$s</string>
     <string name="shizuku_not_running">未运行 — 点此打开 Shizuku</string>
@@ -222,15 +234,15 @@
     <string name="confirm_ignore">忽略前二次确认</string>
     <string name="confirm_ignore_summary">忽略应用时弹出确认框，避免误触。</string>
     <string name="fake_play_installer">伪装 Google Play 安装来源</string>
-    <string name="fake_play_installer_summary">静默安装时把安装来源记录为 Google Play（pm install -i com.android.vending），仅 Root/Shizuku 生效，解决部分应用「请在 Google Play 安装/更新」的来源校验</string>
+    <string name="fake_play_installer_summary">静默安装时标记为 Google Play 来源，修复部分应用的来源校验（需 Root 或 Shizuku）。</string>
 
     // 小米应用商店来源
     <string name="source_xiaomi">小米应用商店</string>
-    <string name="source_xiaomi_summary">仅提供版本检查。下载地址需要小米设备身份（xmsf）才能取得，因此该来源的条目可以看到但无法安装。默认关闭。</string>
+    <string name="source_xiaomi_summary">仅支持版本检查，暂不支持下载。</string>
 
     // vivo 应用商店来源
     <string name="source_vivo">vivo 应用商店</string>
-    <string name="source_vivo_summary">无需签名、无需设备身份 —— 也是唯一能拿到可直接下载 https 地址的国产商店。商店未收录的应用不会出现。</string>
+    <string name="source_vivo_summary">可直接获取 APK 安装包；仅覆盖商店已收录的应用。</string>
     <!-- ===== 设置界面重组：主页面分组入口 + 二级页面 ===== -->
     <string name="back">返回</string>
     <string name="settings_install">安装</string>
@@ -266,4 +278,291 @@
     <string name="install_done">安装完成</string>
     <string name="install_failure_named">%1$s 安装失败</string>
     <string name="install_failed">安装失败</string>
+
+    <!-- 双前端架构（Miuix / Liquid Glass） -->
+    <string name="ui_frontend_group">界面风格</string>
+    <string name="ui_frontend_miuix_title">Miuix</string>
+    <string name="ui_frontend_miuix_summary">经典 HyperOS 风格，轻量流畅，所有机型可用</string>
+    <string name="ui_frontend_glass_title" translatable="false">Liquid Glass</string>
+    <string name="ui_frontend_glass_summary">液态玻璃材质与动态折射，需 Android 12 及以上</string>
+    <string name="ui_frontend_unsupported">当前系统低于 Android 12，暂不支持 Liquid Glass，已自动使用 Miuix。</string>
+    <string name="ui_frontend_current">当前</string>
+    <string name="ui_group_style">主题</string>
+
+    <!-- 关于页：开源引用 -->
+    <string name="about_refs_ui">界面与设计</string>
+    <string name="about_refs_core">构建与运行时</string>
+    <string name="about_refs_system">系统接口</string>
+    <string name="about_refs_upstream">上游与参考项目</string>
+
+    <!-- GPU 加速（Haze 模糊底栏 + RenderEffect 壁纸柔化） -->
+    <string name="gpu_acceleration">GPU 加速</string>
+    <string name="gpu_acceleration_summary">硬件加速模糊底栏与壁纸柔化效果（Android 12+）</string>
+    <string name="gpu_acceleration_unsupported">当前系统低于 Android 12，不支持 GPU 渲染特效，已使用普通绘制。</string>
+
+    <!-- 包名与签名详情 -->
+    <string name="app_signature_line">签名 %1$s…</string>
+    <string name="signature_dialog_summary">包名与签名</string>
+    <string name="signature_package">包名</string>
+    <string name="signature_installed_version">已安装版本</string>
+    <string name="signature_installed_sha256">已安装签名 SHA-256</string>
+    <string name="signature_installed_sha1">已安装签名 SHA-1</string>
+    <string name="signature_candidate">更新候选</string>
+    <string name="signature_file_sha256">安装包文件 SHA-256</string>
+    <string name="signature_hash_unavailable">来源未提供摘要</string>
+    <string name="signature_not_installed">设备尚未安装该应用</string>
+    <string name="signature_loading">读取中…</string>
+    <string name="signature_dialog_note">点按字段即可复制；已安装签名实时读取自系统，用于确认更新包是否由同一开发者签发。</string>
+    <string name="about_signature">本应用签名 SHA-256</string>
+    <string name="about_signature_unavailable">无法读取签名</string>
+
+    <!-- 启动默认界面 -->
+    <string name="start_screen_group">启动与导航</string>
+    <string name="start_screen">启动时默认界面</string>
+    <string name="start_screen_summary">下次启动时优先打开所选界面</string>
+    <string name="start_screen_last">上次停留的界面</string>
+    <string name="start_screen_apps">应用</string>
+    <string name="start_screen_search">应用页搜索</string>
+    <string name="start_screen_updates">更新</string>
+    <string name="start_screen_settings">设置</string>
+    <string name="dock_search_button">底栏独立搜索按钮</string>
+    <string name="dock_search_button_summary">在底栏右侧显示独立搜索按钮（iOS 风格），点击在当前页面展开搜索</string>
+
+    <!-- 下载加速（Yukitoki 多线程分段下载） -->
+    <string name="settings_group_download">下载与加速</string>
+    <string name="download_multithread">多线程分段下载</string>
+    <string name="download_multithread_summary">多线程分段加速，服务器不支持分段时自动回退单线程</string>
+    <string name="download_threads">下载线程数</string>
+    <plurals name="download_threads_value">
+        <item quantity="other">%1$d 线程</item>
+    </plurals>
+    <string name="download_threads_note">默认 4 线程（可调 2–8）；前台与后台安装共用同一加速引擎，来源提供摘要时校验 SHA-256。</string>
+
+    <!-- 界面背景与透明度 -->
+    <string name="background_group">界面背景与透明度</string>
+    <string name="background_style">背景样式</string>
+    <string name="background_style_default">默认壁纸</string>
+    <string name="background_style_solid">纯色</string>
+    <string name="background_style_image">自定义图片</string>
+    <string name="background_color_title">背景颜色</string>
+    <string name="background_color_custom">自定义颜色（#RRGGBB）</string>
+    <string name="background_color_apply">应用</string>
+    <string name="background_color_invalid">颜色格式无效，请输入 #RRGGBB 或 #AARRGGBB。</string>
+    <string name="background_pick_image">选择背景图片</string>
+    <string name="background_no_image">未选择图片</string>
+    <string name="background_clear_image">清除背景图片</string>
+    <string name="background_clear_image_summary">移除已选图片并恢复默认壁纸</string>
+    <string name="background_dim">图片遮罩</string>
+    <string name="background_dim_value">%1$d%%</string>
+    <string name="card_opacity">卡片不透明度</string>
+    <string name="card_opacity_value">%1$d%%</string>
+    <string name="background_note">背景与透明度即时生效，两套前端通用；图片通过系统文件选择器授权读取。</string>
+    <string name="source_official">官网直链</string>
+    <string name="source_official_summary">从软件官网获取最新安装包，内置 12 个常用应用适配，也支持自定义官网。</string>
+    <string name="official_sites_group">官网直链站点</string>
+    <string name="official_sites_presets_note">以下内置站点已适配，在搜索中输入应用名、包名或官网地址即可获取最新安装包。</string>
+    <string name="official_sites_presets_builtin">内置适配：%1$s</string>
+    <string name="official_site_default_name">官网应用</string>
+    <string name="official_sites_custom_group">已添加的自定义官网</string>
+    <string name="official_sites_add_group">添加自定义官网</string>
+    <string name="official_site_name">站点名称（可选）</string>
+    <string name="official_site_package">包名提示（可选）</string>
+    <string name="official_site_url">官网地址（如 https://example.com/download）</string>
+    <string name="official_site_add">添加站点</string>
+    <string name="official_site_invalid_url">地址无效，请输入完整的 http/https 地址，例如 https://example.com</string>
+    <string name="official_site_remove_hint">点击移除</string>
+    <string name="official_sites_note">通用解析器会从页面与脚本中提取 APK 直链。下载前无法确认包名或版本时会显示「待下载识别」，下载后自动补全并校验。</string>
+    <string name="official_version_pending">待下载识别</string>
+    <string name="signature_official_url">官网地址</string>
+    <string name="official_package_pending">下载后解析</string>
+    <string name="official_pending_note_title">下载后识别</string>
+    <string name="official_pending_note">下载 APK 后会自动读取真实包名、版本与签名。</string>
+    <string name="signature_hash_after_download">下载后计算</string>
+    <string name="official_invalid_apk">下载的文件不是有效的 APK</string>
+    <string name="official_package_mismatch">官网 APK 包名不匹配：期望 %1$s，实际 %2$s</string>
+
+    <!-- 首次启动引导设置 -->
+    <string name="settings_onboarding">引导设置</string>
+    <string name="settings_onboarding_summary">重新配置界面、启动页、更新来源与下载</string>
+    <string name="onboarding_welcome_title">欢迎使用 %1$s</string>
+    <string name="onboarding_welcome_subtitle">用一分钟完成基础配置，之后可随时在设置中修改。</string>
+    <string name="onboarding_feature_ui_title">双前端与自定义外观</string>
+    <string name="onboarding_feature_ui_summary">Miuix 与 Liquid Glass 随时切换，支持 GPU 加速与多种主题。</string>
+    <string name="onboarding_feature_sources_title">多来源与官网直链</string>
+    <string name="onboarding_feature_sources_summary">聚合应用商店、F-Droid、GitHub 与官网下载链接。</string>
+    <string name="onboarding_feature_install_title">多线程下载与安装</string>
+    <string name="onboarding_feature_install_summary">多线程分段加速，支持自动、系统安装器与 Root 安装。</string>
+    <string name="onboarding_start">开始配置</string>
+    <string name="onboarding_skip">稍后配置</string>
+    <string name="onboarding_skip_default">暂不配置，直接使用默认值</string>
+    <string name="onboarding_close">退出引导</string>
+    <string name="onboarding_previous">上一步</string>
+    <string name="onboarding_next">下一步</string>
+    <string name="onboarding_finish">完成</string>
+    <string name="onboarding_step_indicator">第 %1$d / %2$d 步</string>
+    <string name="onboarding_step_ui_title">选择界面与启动方式</string>
+    <string name="onboarding_step_ui_summary">界面风格立即生效；默认启动界面在下次冷启动时生效。</string>
+    <string name="onboarding_step_sources_title">选择更新来源</string>
+    <string name="onboarding_step_sources_summary">开启常用来源即可，未列出的来源之后可在设置中启用。</string>
+    <string name="onboarding_step_install_title">安装、网络与下载</string>
+    <string name="onboarding_step_install_summary">设置安装方式、国内网络优化与多线程下载。</string>
+    <string name="onboarding_step_done_title">配置完成</string>
+    <string name="onboarding_step_done_summary">已按你的选择完成初始设置，可随时在设置中修改。</string>
+    <string name="onboarding_source_official_summary">从软件官网直接获取最新安装包（推荐）</string>
+    <string name="onboarding_source_github_summary">从 GitHub Releases 检查开源应用更新</string>
+    <string name="onboarding_source_fdroid_summary">从 F-Droid 仓库检查开源应用</string>
+    <string name="onboarding_source_tencent_summary">腾讯应用宝，适合常用国内应用</string>
+    <string name="onboarding_source_xiaomi_summary">小米应用商店，仅提供版本检查</string>
+    <string name="onboarding_source_vivo_summary">vivo 应用商店，可直接下载安装包</string>
+    <string name="onboarding_more_sources_note">稍后可在「设置 → 来源」中开启更多来源或添加自定义官网。</string>
+    <string name="onboarding_download_note">4 线程通常即可明显提速，可在 2–8 之间调整。</string>
+    <string name="onboarding_summary_title">配置摘要</string>
+    <string name="onboarding_summary_sources">已启用来源</string>
+    <plurals name="onboarding_summary_sources_value">
+        <item quantity="other">%1$d 个来源</item>
+    </plurals>
+    <string name="onboarding_download_enabled">%1$d 线程加速</string>
+    <string name="onboarding_download_disabled">单线程下载</string>
+    <string name="onboarding_network_on">已开启</string>
+    <string name="onboarding_network_off">关闭</string>
+    <string name="onboarding_complete_hint">可在「设置 → 引导设置」中重新打开本向导。</string>
+
+    <!-- 镜像选项与网络诊断 -->
+    <string name="mirror_github_direct">直连 GitHub</string>
+    <string name="mirror_custom">自定义…</string>
+    <string name="mirror_fdroid_official">官方</string>
+    <string name="mirror_fdroid_tuna">清华 TUNA</string>
+    <string name="mirror_fdroid_nju">南京大学 NJU</string>
+    <string name="mirror_izzy_official">官方</string>
+    <string name="probe_fdroid_official">F-Droid 官方</string>
+    <string name="probe_tencent">腾讯应用宝</string>
+    <string name="probe_github_direct">GitHub 直连</string>
+    <string name="probe_custom_accel">自定义加速</string>
+    <string name="diagnostics_rate_limited">被限流</string>
+
+    <!-- 内置官网名称 -->
+    <string name="official_site_name_weixin">微信</string>
+    <string name="official_site_name_bilibili">哔哩哔哩</string>
+    <string name="official_site_name_qq">QQ</string>
+    <string name="official_site_name_qq_music">QQ音乐</string>
+    <string name="official_site_name_netease_music">网易云音乐</string>
+    <string name="official_site_name_tencent_video">腾讯视频</string>
+    <string name="official_site_name_iqiyi">爱奇艺</string>
+    <string name="official_site_name_baidu_map">百度地图</string>
+    <string name="official_site_name_alipay">支付宝</string>
+    <string name="official_site_name_douyu">斗鱼</string>
+    <string name="official_site_name_wps">WPS Office</string>
+    <string name="official_site_name_xunlei">迅雷</string>
+
+    <!-- 关于页：开源引用说明 -->
+    <string name="about_ref_miuix_desc">HyperOS 风格 Compose UI 库 · 前端 A（top.yukonga.miuix.kmp 0.9.5-rc06：ui / preference / squircle / nav；icons 0.9.5-rc02）</string>
+    <string name="about_ref_glasmio_desc">液态玻璃 UI 组件库 · 前端 B（io.github.neoruaa.glasmio:glasmio-ui 0.1.7）</string>
+    <string name="about_ref_backdrop_desc">背景采样、模糊与透镜折射（io.github.kyant0:backdrop 2.0.2）</string>
+    <string name="about_ref_shapes_desc">可变形图形（androidx.graphics:graphics-shapes 1.1.0）：连续圆角与进度形变</string>
+    <string name="about_ref_haze_desc">GPU 硬件加速背景模糊（dev.chrisbanes.haze:haze / haze-blur 2.2.0）：Miuix 底栏</string>
+    <string name="about_ref_baseline_desc">安装随包附带的 Baseline Profile，加速首帧并减少列表掉帧（androidx.profileinstaller:profileinstaller 1.4.1）</string>
+    <string name="about_ref_compose_desc">声明式 UI 运行时与 Material 3（androidx.compose BOM 2026.09.00：ui / material3 / 图标）</string>
+    <string name="about_ref_androidx_desc">activity-compose · core-ktx · lifecycle-runtime · navigation-compose · work-runtime · tv-foundation · graphics-core</string>
+    <string name="about_ref_coil_desc">Compose 图片加载（io.coil-kt.coil3:coil-compose / coil-network-okhttp 3.6.3）</string>
+    <string name="about_ref_koin_desc">依赖注入（io.insert-koin:koin-android / koin-androidx-compose 4.2.2）</string>
+    <string name="about_ref_retrofit_desc">HTTP 接口客户端（com.squareup.retrofit2:retrofit / converter-gson 3.0.0）</string>
+    <string name="about_ref_okhttp_desc">HTTP 网络层与日志拦截器（com.squareup.okhttp3:logging-interceptor 5.5.1）</string>
+    <string name="about_ref_gson_desc">JSON 序列化（com.google.code.gson:gson 2.15.0）</string>
+    <string name="about_ref_jsoup_desc">HTML 解析，用于 APKMirror / APKPure 与官网页面（org.jsoup:jsoup 1.23.2）</string>
+    <string name="about_ref_versioncompare_desc">版本号比较（io.github.g00fy2:versioncompare 1.5.0）</string>
+    <string name="about_ref_libsu_desc">Root 命令执行（com.github.topjohnwu.libsu:core 6.0.0）</string>
+    <string name="about_ref_shizuku_desc">无 Root 静默安装通道（dev.rikka.shizuku:api / provider 13.1.0）</string>
+    <string name="about_ref_kryptoprefs_desc">加密偏好存储（com.github.rumboalla.KryptoPrefs 0.4.3）</string>
+    <string name="about_ref_gplayapi_desc">Google Play 接口解析（com.auroraoss:gplayapi 3.6.4）</string>
+    <string name="about_ref_tests_desc">单元测试与界面测试（junit 4.13.2 / espresso-core 3.7.0 / androidx.test.ext:junit 1.3.0）</string>
+    <string name="about_ref_yukitoki_desc">多线程分段下载引擎（HTTP Range 分块、自动回退单流、重试与校验；io.github.darkryh.yukitoki:download-manager 1.0.0-beta08）</string>
+    <string name="about_ref_ktor_desc">Yukitoki 的 HTTP 客户端（io.ktor:ktor-client-core / ktor-client-okhttp 3.6.1，复用项目 OkHttp 5.5.1 以继承镜像与代理配置）</string>
+    <string name="about_ref_gradle_desc">构建系统与编译器（Kotlin 2.x · Compose Compiler Gradle Plugin · JDK 17 字节码）</string>
+    <string name="about_ref_coroutines_desc">协程调度与响应式数据流（随 Kotlin / Compose 引入）</string>
+    <string name="about_ref_android_sdk_desc">PackageManager、JobScheduler、通知等系统能力（minSdk 26 · targetSdk 37）</string>
+    <string name="about_ref_android_pm_name">Android 包管理器</string>
+    <string name="about_ref_android_pm_desc">已安装应用列表、图标与版本信息（PackageManager / ApplicationInfo）</string>
+    <string name="about_ref_android_session_name">Android 安装会话</string>
+    <string name="about_ref_android_session_desc">通过 PackageInstaller.Session 静默安装（自动 / 会话 / Root 模式）</string>
+    <string name="about_ref_workmanager_desc">定时检查更新与后台任务（androidx.work:work-runtime-ktx 2.12.0）</string>
+    <string name="about_ref_apkupdater_desc">本项目上游（rumboalla/apkupdater）——应用与来源模型的原型</string>
+    <string name="about_ref_appmarket_desc">更新逻辑参考（HSSkyBoy/AppMarket）：应用宝 / F-Droid 签名校验、小米候选合并与增量信息</string>
+    <string name="about_ref_fdroid_desc">F-Droid 官方索引（index-v1.jar）与签名校验模型</string>
+    <string name="about_ref_izzy_desc">F-Droid 兼容仓库（IzzyOnDroid Repo）</string>
+
+    <!-- 下载与安装错误提示 -->
+    <string name="download_error_empty">下载内容为空</string>
+    <string name="download_error_cancelled">下载已取消</string>
+    <string name="download_error_network">网络错误：%1$s</string>
+    <string name="download_error_timeout">下载超时：%1$s</string>
+    <string name="download_error_sha">SHA-256 校验失败（期望 %1$s…，实际 %2$s…）</string>
+    <string name="download_error_size">下载大小不一致：期望 %1$d 字节，实际 %2$d 字节</string>
+    <string name="download_error_permission">无写入权限：%1$s</string>
+    <string name="download_error_no_space">存储空间不足</string>
+    <string name="download_error_exists">目标文件已存在</string>
+    <string name="download_error_filesystem">文件写入失败：%1$s</string>
+    <string name="download_error_server_changed">服务器内容已变化：%1$s</string>
+    <string name="download_error_closed">下载器已关闭</string>
+    <string name="download_error_failed">下载失败：%1$s</string>
+    <string name="download_error_truncated">下载被截断：%1$d/%2$d 字节</string>
+    <string name="download_error_request_failed">网络请求失败：%1$s（%2$s）</string>
+    <string name="download_error_unknown_reason">未知原因</string>
+    <string name="install_error_cancelled_or_failed">安装被取消或安装失败</string>
+    <string name="install_error_no_confirm_intent">系统未返回安装确认界面</string>
+    <string name="install_error_background_blocked">系统阻止了后台拉起安装界面，请打开 App 后重试，或在设置中开启 Root 静默安装。</string>
+    <string name="install_error_empty">下载内容为空</string>
+    <string name="install_error_cancelled">安装已取消</string>
+    <string name="install_error_timeout">安装超时</string>
+    <string name="install_error_split_needs_root">XAPK/APKS 分卷包需要 Root 权限才能静默安装，请在设置中开启。</string>
+    <string name="install_error_failed">安装失败</string>
+    <string name="install_error_blocked">安装被阻止</string>
+    <string name="install_error_aborted">安装被中止</string>
+    <string name="install_error_invalid">APK 无效</string>
+    <string name="install_error_conflict">与已安装应用冲突</string>
+    <string name="install_error_storage">存储空间不足</string>
+    <string name="install_error_incompatible">与设备不兼容</string>
+    <string name="install_error_unknown">未知错误（%1$d）</string>
+    <string name="install_error_no_root">未获得 Root 权限</string>
+    <string name="install_error_no_silent_backend">没有可用的静默安装通道</string>
+    <string name="install_error_no_apk">没有可安装的 APK</string>
+    <string name="install_error_apk_missing">APK 文件不存在或为空：%1$s</string>
+    <string name="install_error_stage_failed">暂存 APK 失败：%1$s</string>
+    <string name="install_error_pm_failed">pm %1$s 失败：%2$s</string>
+    <string name="install_error_pm_failed_no_output">pm %1$s 失败（无输出）</string>
+    <string name="install_error_create_session">无法创建安装会话：%1$s</string>
+    <string name="install_error_write_split">写入分卷 split%1$d.apk 失败：%2$s</string>
+
+    <!-- 扩展设置 -->
+    <string name="settings_extensions">扩展设置</string>
+    <string name="extensions_summary">已启用 %1$d / %2$d · 自写或远程拉取的源</string>
+    <string name="extensions_installed">已安装扩展</string>
+    <string name="extensions_empty">暂无扩展。可在下方填写清单地址或粘贴 JSON。</string>
+    <string name="extension_source_remote">远程</string>
+    <string name="extension_refresh">刷新</string>
+    <string name="extension_refreshing">刷新中…</string>
+    <string name="extension_remove">删除</string>
+    <string name="extensions_add_title">添加扩展</string>
+    <string name="extensions_url_group">从 URL 拉取</string>
+    <string name="extensions_url_label">清单地址</string>
+    <string name="extensions_pull">拉取并安装</string>
+    <string name="extensions_pulling">拉取中…</string>
+    <string name="extensions_json_group">手写 JSON</string>
+    <string name="extensions_json_label">扩展清单（JSON）</string>
+    <string name="extensions_json_example">填入示例</string>
+    <string name="extensions_json_save">校验并保存</string>
+    <string name="extensions_json_help">纯声明式清单，不执行任何代码；按配置请求 HTTP(S) 接口并用 JSON 路径映射字段。</string>
+    <string name="extensions_docs_title">编写文档</string>
+    <string name="extensions_docs_note">清单结构、接口模板、字段路径与示例见 GitHub Wiki。</string>
+    <string name="extensions_wiki_title">打开扩展编写指南（GitHub Wiki）</string>
+    <string name="extensions_wiki_summary">清单格式、占位符与示例</string>
+    <string name="extensions_advanced_note">扩展与内置来源共用网络设置。请只安装或拉取你信任的清单。</string>
+    <string name="extensions_saved">已保存扩展「%1$s」</string>
+    <string name="extensions_removed">已删除扩展</string>
+    <string name="extensions_pulled">已安装扩展「%1$s」</string>
+    <string name="extensions_refreshed">已刷新扩展「%1$s」</string>
+    <string name="extensions_unknown_error">未知错误</string>
+    <string name="extension_url_invalid">请输入有效的 HTTP(S) 清单地址。</string>
+    <string name="extension_invalid_json">清单无效：%1$s</string>
+    <string name="extension_pull_failed">拉取清单失败：%1$s</string>
+    <string name="extension_refresh_failed">刷新扩展失败：%1$s</string>
 </resources>

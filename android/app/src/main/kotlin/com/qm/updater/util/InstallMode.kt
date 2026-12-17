@@ -1,5 +1,7 @@
 package com.qm.updater.util
 
+import com.qm.updater.R
+import com.qm.updater.application.App
 import com.qm.updater.prefs.Prefs
 import java.io.File
 
@@ -67,7 +69,7 @@ suspend fun Prefs.silentInstall(
     return when (silentBackend()) {
         SilentBackend.ROOT ->
             if (!RootShell.isAvailable()) {
-                RootInstaller.Result(false, "未获得 Root 权限")
+                RootInstaller.Result(false, App.instance.getString(R.string.install_error_no_root))
             } else {
                 RootInstaller.install(apks, allowDowngrade, grantPermissions, installer)
             }
@@ -75,6 +77,6 @@ suspend fun Prefs.silentInstall(
         SilentBackend.SHIZUKU ->
             RootInstaller.installViaShizuku(apks, allowDowngrade, grantPermissions, installer)
 
-        SilentBackend.NONE -> RootInstaller.Result(false, "没有可用的静默安装通道")
+        SilentBackend.NONE -> RootInstaller.Result(false, App.instance.getString(R.string.install_error_no_silent_backend))
     }
 }

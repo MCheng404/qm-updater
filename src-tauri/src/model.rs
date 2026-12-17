@@ -76,6 +76,34 @@ fn default_stack() -> String {
     "list".into()
 }
 
+impl NotifyPrefs {
+    /// 规整来自旧版本 / 手改损坏的配置文件：
+    /// mode 仅 native|app，position 必须在白名单，数值夹到合法范围，未知 stack 回退 list。
+    pub fn sanitized(mut self) -> Self {
+        const POSITIONS: &[&str] = &[
+            "top-left",
+            "top-center",
+            "top-right",
+            "bottom-left",
+            "bottom-center",
+            "bottom-right",
+        ];
+        if self.mode != "app" {
+            self.mode = "native".to_string();
+        }
+        if !POSITIONS.contains(&self.position.as_str()) {
+            self.position = "bottom-right".to_string();
+        }
+        self.duration_ms = self.duration_ms.clamp(1500, 12000);
+        self.opacity = self.opacity.clamp(40, 100);
+        self.max_stack = self.max_stack.clamp(1, 8);
+        if self.stack != "stacked" {
+            self.stack = "list".to_string();
+        }
+        self
+    }
+}
+
 /// 环境探测结果
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -128,4 +156,59 @@ pub struct ItemResult {
     pub id: String,
     pub name: String,
     pub ok: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> NotifyPrefs {
+        NotifyPrefs {
+            mode: "app".into(),
+            position: "top-center".into(),
+            duration_ms: 4500,
+            opacity: 90,
+            max_stack: 4,
+            stack: "stacked".into(),
+        }
+    }
+
+    #[test]
+    fn sanitize_keeps_valid_prefs_untouched() {
+        let p = sample().sanitized();
+        assert_eq!(p.mode, "app");
+        assert_eq!(p.position, "top-center");
+        assert_eq!(p.duration_ms, 4500);
+        assert_eq!(p.opacity, 90);
+        assert_eq!(p.max_stack, 4);
+        assert_eq!(p.stack, "stacked");
+    }
+
+    #[test]
+    fn sanitize_falls_back_on_invalid_values() {
+        let bad = NotifyPrefs {
+            mode: "weird".into(),
+            position: "middle".into(),
+            duration_ms: 10,
+            opacity: 250,
+            max_stack: 0,
+            stack: "carousel".into(),
+        }
+        .sanitized();
+        assert_eq!(bad.mode, "native");
+        assert_eq!(bad.position, "bottom-right");
+        assert_eq!(bad.duration_ms, 1500);
+        assert_eq!(bad.opacity, 100);
+        assert_eq!(bad.max_stack, 1);
+        assert_eq!(bad.stack, "list");
+    }
+
+    #[test]
+    fn notify_prefs_deserializes_legacy_without_stack() {
+        // 旧版本没有 stack 字段：serde 默认值必须兜底成 list
+        let legacy = r#"{"mode":"app","position":"top-left","durationMs":6000,"opacity":70,"maxStack":2}"#;
+        let p: NotifyPrefs = serde_json::from_str(legacy).expect("旧配置应能反序列化");
+        assert_eq!(p.stack, "list");
+        assert_eq!(p.position, "top-left");
+    }
 }

@@ -55,6 +55,21 @@ class Prefs(
 	 */
 	val useVivo = boolean("useVivo", defValue = false, backed = true)
 
+	/**
+	 * 官网官方源。直接从软件官网页面解析最新 APK 直链（如 weixin.qq.com / app.bilibili.com），
+	 * 支持下载后回填包名/版本/签名，默认开启。
+	 */
+	val useOfficial = boolean("useOfficial", defValue = true, backed = true)
+
+	/** 用户/开发者声明式扩展源（JSON 数组，由 SourceExtensionStore 维护）。 */
+	val sourceExtensions = string("sourceExtensions", defValue = "", backed = true)
+
+	/** 自定义官网列表：每行 `名称|包名|地址`（包名可留空，下载 APK 后自动解析）。 */
+	val officialCustomSites = string("officialCustomSites", defValue = "", backed = true)
+
+	/** 官网 APK 下载后解析出的元数据缓存（用于更新扫描比对）。 */
+	val officialResolvedMetadata = string("officialResolvedMetadata", defValue = "", backed = true)
+
 	/** 是否允许在无 root 时改用 Shizuku 做静默安装。 */
 	val useShizuku = boolean("useShizuku", defValue = true, backed = true)
 
@@ -82,7 +97,64 @@ class Prefs(
 	val installMode = int("installMode", defValue = 0, backed = true)
 
 	val theme = int("theme", defValue = 0, backed = true)
+
+	/**
+	 * 界面前端（双前端架构）：0 = Miuix（HyperOS 风格），1 = Liquid Glass（液态玻璃）。
+	 * 见 [com.qm.updater.ui.frontend.UiFrontend]。低版本设备（< Android 12）即使选了 1 也会自动回落 Miuix。
+	 */
+	val uiFrontend = int("uiFrontend", defValue = 0, backed = true)
+
+/**
+ * GPU 加速开关（设置→外观）：开启后使用 RenderEffect / Haze 等硬件加速渲染效果
+ * （Miuix 前端底部导航栏 GPU 模糊、Liquid Glass 壁纸 RenderEffect 柔化）。
+ * 仅 Android 12+ 生效；关闭后全部回落到普通绘制，老设备或发热明显时可关。
+ */
+val gpuAcceleration = boolean("gpuAcceleration", defValue = true, backed = true)
+
 	val lastTab = string("lastTab", defValue = Screen.Updates.route, backed = true)
+
+	/** 首次启动引导设置是否已完成；新安装默认 false，完成后写入 true。 */
+	val onboardingCompleted = boolean("onboardingCompleted", defValue = false, backed = true)
+
+	/**
+	 * 启动应用时默认进入的主界面：0 = 上次停留的界面，1 = 应用，2 = 应用页搜索，3 = 更新，4 = 设置。
+	 * 见 [com.qm.updater.data.ui.StartScreen]；仅在冷启动创建 NavHost 时决定 startDestination。
+	 */
+	val startScreen = int("startScreen", defValue = 0, backed = true)
+
+	/**
+	 * 底栏右侧独立搜索按钮（iOS 风格）。默认关闭；开启后在底栏右侧显示独立圆形搜索按钮，
+	 * 点击后在当前页面（应用 / 更新）展开搜索。
+	 */
+	val dockSearchButton = boolean("dockSearchButton", defValue = false, backed = true)
+
+	// ---------- 下载加速 ----------
+	//
+	// 后端下载引擎：Yukitoki Download Manager（HTTP Range 多线程分段；服务器不支持时自动回退单流）。
+	// 默认开启并分配 4 线程；前台安装（高优先级）与后台 MCP/静默安装（低优先级）共用同一引擎。
+
+	/** 是否启用多线程分段下载加速（默认开启）。关闭后回退单线程流式下载。 */
+	val downloadMultiThread = boolean("downloadMultiThread", defValue = true, backed = true)
+
+	/** 单文件最大分段线程数（2..8，默认 4）。 */
+	val downloadThreads = int("downloadThreads", defValue = 4, backed = true)
+
+	// ---------- 自定义背景与透明度 ----------
+
+	/** 背景样式：0 = 前端默认（Miuix 纯色主题底 / Liquid Glass 极光壁纸），1 = 纯色，2 = 自定义图片。 */
+	val backgroundStyle = int("backgroundStyle", defValue = 0, backed = true)
+
+	/** 纯色背景 ARGB（默认深空蓝黑 #0F172A）。 */
+	val backgroundSolidColor = int("backgroundSolidColor", defValue = 0xFF0F172A.toInt(), backed = true)
+
+	/** 自定义背景图片的持久化 content:// URI（空串表示未选择）。 */
+	val backgroundImageUri = string("backgroundImageUri", defValue = "", backed = true)
+
+	/** 图片背景的暗色遮罩浓度（0..100，默认 30），保证前景文字可读。 */
+	val backgroundDim = int("backgroundDim", defValue = 30, backed = true)
+
+	/** 卡片 / 设置面板不透明度（30..100，默认 100）。值越低背景越透出来。 */
+	val cardOpacity = int("cardOpacity", defValue = 100, backed = true)
 	val playAuthData = json("playAuthData", AuthData("", ""), true)
 	val lastPlayCheck = long("lastPlayCheck", 0L, true)
 

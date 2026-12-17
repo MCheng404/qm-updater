@@ -1,9 +1,12 @@
 package com.qm.updater.data.ui
 
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 import com.qm.updater.data.aptoide.ApksData
 import com.qm.updater.util.toSha1Aptoide
 
+/** 已安装应用；@Immutable 让 LazyColumn 中的 InstalledCard 可跳过无变化项的重组。 */
+@Immutable
 data class AppInstalled(
 	val name: String,
 	val packageName: String,

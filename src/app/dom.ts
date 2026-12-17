@@ -32,3 +32,13 @@ export function popCheckbox(input: HTMLInputElement): void {
   const label = input.closest<HTMLElement>('.cb');
   if (label) pulse(label, 'box-pop');
 }
+
+/** 把 range/number 输入事件转成数值 setter 调用 */
+export function onNumberInput(setter: (v: number) => void, e: Event): void {
+  setter(Number((e.target as HTMLInputElement).value));
+}
+
+/** 把 checkbox 输入事件转成布尔 setter 调用 */
+export function onChecked(setter: (v: boolean) => void, e: Event): void {
+  setter((e.target as HTMLInputElement).checked);
+}

@@ -1,8 +1,11 @@
 package com.qm.updater.data.ui
 
+import androidx.compose.runtime.Immutable
+
 
 sealed class AppsUiState {
 
+	@Immutable
 	data class Loading(
 		val excludeSystem: Boolean,
 		val excludeAppStore: Boolean,
@@ -11,6 +14,7 @@ sealed class AppsUiState {
 
 	data object Error : AppsUiState()
 
+	@Immutable
 	data class Success(
 		val apps: List<AppInstalled>,
 		val excludeSystem: Boolean,

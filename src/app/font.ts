@@ -1,15 +1,14 @@
 /**
  * 字体设置：内置字体 / 系统字体 / 自定义字体文件，外加字号缩放。
  *
- * - 设置存 localStorage（同源，各窗口共享）
+ * - 设置存 localStorage（同源，各窗口共享），读取经 sanitizeFont 校验（兼容旧数据）
  * - 字体**文件**本身由 Rust 侧持久化，并通过自定义协议
  *   `http://font.localhost/ui` 提供给 WebView，不走 IPC 传字节
- *
- * 与旧版的区别：设置窗口里的响应式状态在 SettingsView 本地持有，
- * 这里保持纯模块函数 + Tauri 事件广播（font-changed）。
+ * - 纯模块函数 + Tauri 事件广播（font-changed）；响应式封装见 composables/useFontSettings.ts
  */
 
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { clampInt, isRecord, readJson, writeJson } from './storage';
 
 export const FONT_KEY = 'qm-updater.font';
 export const FONT_CHANGED_EVENT = 'font-changed';
@@ -28,17 +27,32 @@ export interface FontSettings {
   scale: number;
 }
 
-export const DEFAULT_FONT: FontSettings = {
+export const DEFAULT_FONT: Readonly<FontSettings> = Object.freeze({
   source: 'builtin',
   family: '',
   customName: '',
   customPath: '',
   scale: 1,
-};
+});
 
 /** 字号缩放范围（设置面板滑块与校验共用） */
 export const FONT_SCALE_MIN = 0.85;
 export const FONT_SCALE_MAX = 1.4;
+export const FONT_SCALE_MIN_PCT = Math.round(FONT_SCALE_MIN * 100);
+export const FONT_SCALE_MAX_PCT = Math.round(FONT_SCALE_MAX * 100);
+
+/** 字体来源选项（设置页与引导页共用） */
+export const FONT_SOURCES: ReadonlyArray<{ src: FontSource; labelKey: string }> = [
+  { src: 'builtin', labelKey: 'settings.fontBuiltin' },
+  { src: 'system', labelKey: 'settings.fontSystem' },
+  { src: 'file', labelKey: 'settings.fontFile' },
+];
+
+export const FONT_SOURCE_LABEL_KEY: Record<FontSource, string> = {
+  builtin: 'settings.fontBuiltin',
+  system: 'settings.fontSystem',
+  file: 'settings.fontFile',
+};
 
 /** 内置字体栈（与 styles.css 的 :root 默认值保持一致） */
 const BUILTIN_CN = "'LXGW Neo XiHei Plus', 'Microsoft YaHei UI', 'PingFang SC', sans-serif";
@@ -48,31 +62,36 @@ const BUILTIN_EN = "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif";
 const USER_FAMILY = 'QMUserFont';
 const USER_FACE_ID = 'qm-user-font-face';
 
+function sanitizeSource(v: unknown): FontSource {
+  return v === 'system' || v === 'file' || v === 'builtin' ? v : DEFAULT_FONT.source;
+}
+
+function sanitizeStr(v: unknown, fallback = ''): string {
+  return typeof v === 'string' ? v : fallback;
+}
+
+/** 把持久化数据规整为合法 FontSettings（兼容旧版缺字段/脏数据） */
+export function sanitizeFont(input: unknown): FontSettings {
+  const o = isRecord(input) ? input : {};
+  const rawScale = typeof o.scale === 'number' ? o.scale : Number(o.scale);
+  const scaleValid =
+    Number.isFinite(rawScale) && rawScale >= FONT_SCALE_MIN && rawScale <= FONT_SCALE_MAX;
+  const scale = scaleValid ? rawScale : DEFAULT_FONT.scale;
+  return {
+    source: sanitizeSource(o.source),
+    family: sanitizeStr(o.family),
+    customName: sanitizeStr(o.customName),
+    customPath: sanitizeStr(o.customPath),
+    scale: clampInt(scale * 100, FONT_SCALE_MIN_PCT, FONT_SCALE_MAX_PCT, 100) / 100,
+  };
+}
+
 export function loadFont(): FontSettings {
-  try {
-    const raw = localStorage.getItem(FONT_KEY);
-    if (!raw) return { ...DEFAULT_FONT };
-    const parsed = JSON.parse(raw) as Partial<FontSettings>;
-    const scale = Number(parsed.scale);
-    return {
-      source: (parsed.source as FontSource) ?? 'builtin',
-      family: parsed.family ?? '',
-      customName: parsed.customName ?? '',
-      customPath: parsed.customPath ?? '',
-      scale:
-        Number.isFinite(scale) && scale >= FONT_SCALE_MIN && scale <= FONT_SCALE_MAX ? scale : 1,
-    };
-  } catch {
-    return { ...DEFAULT_FONT };
-  }
+  return sanitizeFont(readJson(FONT_KEY));
 }
 
 export function saveFont(f: FontSettings): void {
-  try {
-    localStorage.setItem(FONT_KEY, JSON.stringify(f));
-  } catch {
-    /* 存储不可用时忽略 */
-  }
+  writeJson(FONT_KEY, f);
 }
 
 /** 系统字体名可能含空格/中文，统一加引号 */
@@ -126,9 +145,11 @@ export function previewFont(f: FontSettings): void {
  */
 export function watchFont(onChange: (f: FontSettings) => void): () => void {
   let unlisten: UnlistenFn | null = null;
-  void listen<FontSettings>(FONT_CHANGED_EVENT, (e) => onChange(e.payload)).then((fn) => {
-    unlisten = fn;
-  });
+  void listen<FontSettings>(FONT_CHANGED_EVENT, (e) => onChange(sanitizeFont(e.payload))).then(
+    (fn) => {
+      unlisten = fn;
+    },
+  );
   return () => unlisten?.();
 }
 
