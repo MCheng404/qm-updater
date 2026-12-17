@@ -72,8 +72,12 @@ class FdroidRepository(
         val updates = data.apps
             .asSequence()
             .filter { appNames.contains(it.packageName) }
-            .filter { filterSignature(apps.getApp(it.packageName)!!, it) }
-            .map { FdroidUpdate(data.packages[it.packageName]!![0], it) }
+            .mapNotNull { app ->
+                val installed = apps.getApp(app.packageName) ?: return@mapNotNull null
+                val apk = data.packages[app.packageName]?.firstOrNull() ?: return@mapNotNull null
+                if (!filterSignature(installed, app)) return@mapNotNull null
+                FdroidUpdate(apk, app)
+            }
             .filter { it.apk.versionCode > apps.getVersionCode(it.app.packageName) }
             .parseUpdates(apps)
         emit(updates)
@@ -86,7 +90,10 @@ class FdroidRepository(
         val data = index()
         val updates = data.apps
             .asSequence()
-            .map { FdroidUpdate(data.packages[it.packageName]!![0], it) }
+            .mapNotNull { app ->
+                val apk = data.packages[app.packageName]?.firstOrNull() ?: return@mapNotNull null
+                FdroidUpdate(apk, app)
+            }
             .filter {
                 it.app.name.contains(text, true) ||
                     it.app.packageName.contains(text, true) ||

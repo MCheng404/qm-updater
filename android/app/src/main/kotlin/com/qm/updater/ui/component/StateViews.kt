@@ -67,15 +67,22 @@ fun AppList(
 
 /** 骨架屏：用几张空卡片占位，避免整屏白。 */
 @Composable
-fun LoadingList(modifier: Modifier = Modifier) = AppList(modifier) {
-	items(8, key = { "skeleton-$it" }, contentType = { "skeleton" }) {
-		Box(
-			Modifier
-				.fillMaxWidth()
-				.height(76.dp)
-				.clip(RoundedCornerShape(22.dp))
-				.background(frontendColors().cardContainer)
-		)
+fun LoadingList(modifier: Modifier = Modifier, contentPadding: PaddingValues? = null) {
+	val content: LazyListScope.() -> Unit = {
+		items(8, key = { "skeleton-$it" }, contentType = { "skeleton" }) {
+			Box(
+				Modifier
+					.fillMaxWidth()
+					.height(76.dp)
+					.clip(RoundedCornerShape(22.dp))
+					.background(frontendColors().cardContainer)
+			)
+		}
+	}
+	if (contentPadding != null) {
+		AppList(modifier, contentPadding = contentPadding, content = content)
+	} else {
+		AppList(modifier, content = content)
 	}
 }
 

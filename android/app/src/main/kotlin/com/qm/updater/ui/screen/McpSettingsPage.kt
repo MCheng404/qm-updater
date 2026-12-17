@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
 import com.qm.updater.ui.component.SettingsSubPage
+import com.qm.updater.ui.frontend.LocalSettingsListState
 import com.qm.updater.ui.frontend.UiArrowRow
 import com.qm.updater.ui.frontend.UiButton
 import com.qm.updater.ui.frontend.UiDialog
@@ -55,7 +56,7 @@ fun McpSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	var showToken by remember { mutableStateOf(false) }
 
 	SettingsSubPage(title = stringResource(R.string.mcp_service), onBack = onBack) { pad ->
-		LazyColumn(modifier = Modifier, contentPadding = pad) {
+		LazyColumn(modifier = Modifier, state = LocalSettingsListState.current, contentPadding = pad) {
 			item {
 				UiSectionTitle(stringResource(R.string.settings_group_mcp))
 				UiGroup {

@@ -1,23 +1,23 @@
 package com.qm.updater.ui.component
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.qm.updater.ui.frontend.LocalBottomOverlayInset
-import com.qm.updater.ui.frontend.UiTopBar
+import com.qm.updater.ui.frontend.LocalSettingsListState
+import com.qm.updater.ui.frontend.ReportPageListState
+import com.qm.updater.ui.frontend.UiPage
 
 /**
  * 设置二级页面骨架（双前端共用）。
  *
- * 只做两件事：画一条带返回按钮的 [UiTopBar]（Miuix 下是 SmallTopAppBar，
- * Liquid Glass 下是玻璃返回圆钮 + 大标题），再把剩余区域交给页面内容。
- * 返回行为与顶栏样式都收敛在这一处，9 个二级页不必各写一遍。
+ * 使用 [UiPage]：Miuix 下是页面内 Haze 悬浮模糊顶栏，Liquid Glass 下是
+ * GlasmioPinnedPage 透明悬浮顶栏（滚动时渐进模糊、滚动条），返回行为与顶栏样式
+ * 都收敛在这一处，9 个二级页不必各写一遍。
  *
- * 底部内边距取 [LocalBottomOverlayInset]：Miuix 前端开启 GPU 模糊底栏时，滚动内容可以延伸到底栏之下，
- * 但最后一项必须留出底栏高度，否则会被悬浮底栏永久遮挡；其余情况为 0.dp，保持原布局。
+ * [LocalSettingsListState] 对外暴露当前二级页的 LazyListState：各页的 LazyColumn
+ * 传入该 state 后即可被页面骨架 / 底栏收集滚动进度（用于滚动条与底栏收起）。
  */
 @Composable
 fun SettingsSubPage(
@@ -26,8 +26,21 @@ fun SettingsSubPage(
 	modifier: Modifier = Modifier,
 	content: @Composable (PaddingValues) -> Unit
 ) {
-	Column(modifier = modifier.fillMaxSize()) {
-		UiTopBar(title = title, onBack = onBack)
-		content(PaddingValues(bottom = LocalBottomOverlayInset.current))
+	val listState = rememberLazyListState()
+	UiPage(
+		title = title,
+		onBack = onBack,
+		listState = listState,
+		modifier = modifier
+	) { pad ->
+		ReportPageListState(listState)
+		CompositionLocalProvider(LocalSettingsListState provides listState) {
+			content(
+				PaddingValues(
+					top = pad.calculateTopPadding(),
+					bottom = pad.calculateBottomPadding()
+				)
+			)
+		}
 	}
 }

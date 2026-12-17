@@ -2,11 +2,14 @@ package com.qm.updater.util
 
 import com.qm.updater.R
 import com.qm.updater.application.App
+import com.qm.updater.data.ui.ActiveInstallState
 import com.qm.updater.data.ui.AppInstallProgress
 import com.qm.updater.data.ui.AppInstallStatus
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * 安装事件总线。
@@ -38,6 +41,11 @@ class InstallLog {
     var currentInstallId: Int = 0
         private set
 
+    private val activeInstall = MutableStateFlow<ActiveInstallState?>(null)
+
+    /** 底栏上方全局进度条使用的当前安装状态；无安装时为 null。 */
+    fun activeInstall() = activeInstall.asStateFlow()
+
     fun status() = status.asSharedFlow()
 
     fun progress() = progress.asSharedFlow()
@@ -48,8 +56,20 @@ class InstallLog {
         if (id != 0) emitStatus(AppInstallStatus(false, id, snack = false, message = App.instance.getString(R.string.install_error_cancelled)))
     }
 
+    /** 开始一次安装（下载前调用），驱动底栏上方的全局进度条出现。 */
+    fun markStarted(id: Int, appName: String) {
+        currentInstallId = id
+        activeInstall.value = ActiveInstallState(
+            id = id,
+            appName = appName.ifBlank { App.instance.getString(R.string.install_banner_unknown_app) },
+            progress = 0L,
+            total = 0L
+        )
+    }
+
     fun emitStatus(newStatus: AppInstallStatus) {
         if (newStatus.id != 0) currentInstallId = newStatus.id
+        if (activeInstall.value?.id == newStatus.id) activeInstall.value = null
         status.tryEmit(newStatus)
     }
 
@@ -58,5 +78,20 @@ class InstallLog {
         currentInstallId = id
     }
 
-    fun emitProgress(newProgress: AppInstallProgress) = progress.tryEmit(newProgress)
+    fun emitProgress(newProgress: AppInstallProgress) {
+        progress.tryEmit(newProgress)
+        val current = activeInstall.value
+        if (current != null && current.id == newProgress.id) {
+            val total = newProgress.total?.takeIf { it > 0L } ?: current.total
+            activeInstall.value = current.copy(
+                progress = newProgress.progress ?: current.progress,
+                total = total
+            )
+        }
+    }
+
+    /** 安装协程被取消时清理全局进度条，避免残留。 */
+    fun clearActive(id: Int) {
+        if (activeInstall.value?.id == id) activeInstall.value = null
+    }
 }

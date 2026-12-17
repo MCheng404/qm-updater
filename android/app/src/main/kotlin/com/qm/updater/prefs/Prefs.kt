@@ -123,10 +123,23 @@ val gpuAcceleration = boolean("gpuAcceleration", defValue = true, backed = true)
 	val startScreen = int("startScreen", defValue = 0, backed = true)
 
 	/**
-	 * 底栏右侧独立搜索按钮（iOS 风格）。默认关闭；开启后在底栏右侧显示独立圆形搜索按钮，
-	 * 点击后在当前页面（应用 / 更新）展开搜索。
+	 * Miuix 前端使用浮动胶囊底栏（官方 FloatingNavigationBar）。默认开启。
+	 * Liquid Glass 前端始终使用悬浮底栏，不受此项影响。
+	 */
+	val floatingBottomBar = boolean("floatingBottomBar", defValue = true, backed = true)
+
+	/**
+	 * 底栏右侧独立搜索按钮（iOS 风格）。默认关闭；仅悬浮底栏类型可用：
+	 * 开启后在底栏右侧显示独立圆形搜索按钮，点击后在当前页面（应用 / 更新）展开搜索。
 	 */
 	val dockSearchButton = boolean("dockSearchButton", defValue = false, backed = true)
+
+	/**
+	 * 更新页多来源应用的来源列表是否始终展开。
+	 * 默认关闭：折叠为「共 N 个来源」展开按钮，点击后展开完整来源列表；
+	 * 开启后所有多来源更新卡片的来源列表直接展开。
+	 */
+	val updateSourcesAlwaysExpanded = boolean("updateSourcesAlwaysExpanded", defValue = false, backed = true)
 
 	// ---------- 下载加速 ----------
 	//
@@ -221,10 +234,10 @@ val gpuAcceleration = boolean("gpuAcceleration", defValue = true, backed = true)
 	/** 自定义 IzzyOnDroid 仓库地址。 */
 	val izzyCustomUrl = string("izzyCustomUrl", defValue = "", backed = true)
 
-	/** GitHub 加速前缀：见 Mirrors.githubProxies。默认 1 = gh-proxy.com（已实测可用）。 */
+	/** GitHub 加速前缀：见 Mirrors.githubProxies。默认 1 = gh-proxy.org（实测支持 API，已置顶）。 */
 	val githubProxyId = int("githubProxyId", defValue = 1, backed = true)
 
-	/** 自定义 GitHub 加速前缀，例如 https://gh-proxy.com/ 。 */
+	/** 自定义 GitHub 加速前缀，例如 https://gh-proxy.org/ 。 */
 	val githubCustomProxy = string("githubCustomProxy", defValue = "", backed = true)
 
 	/** 是否用加速前缀代理 GitHub Release 附件下载（API 元数据走镜像站点）。 */

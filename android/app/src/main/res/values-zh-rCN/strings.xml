@@ -105,6 +105,10 @@
     <string name="github_proxy">GitHub 加速线路</string>
     <string name="github_custom_proxy">自定义加速前缀</string>
     <string name="github_proxy_downloads">加速 GitHub 附件下载</string>
+    <string name="github_nodes_refresh">刷新加速节点</string>
+    <string name="github_nodes_refresh_summary">从多个镜像源拉取最新节点并校验（不测速）</string>
+    <string name="github_nodes_refreshed">已更新 %1$d 条加速节点</string>
+    <string name="github_nodes_refresh_failed">刷新失败：%1$s</string>
     <string name="fdroid_mirror">F-Droid 仓库</string>
     <string name="fdroid_custom_url">自定义 F-Droid 仓库地址</string>
     <string name="izzy_mirror">IzzyOnDroid 仓库</string>
@@ -136,6 +140,16 @@
     <plurals name="source_with_count">
         <item quantity="other">共 %1$d 个来源</item>
     </plurals>
+    <string name="source_list_expand">展开来源列表</string>
+    <string name="source_list_collapse">收起来源列表</string>
+    <string name="update_list_group">更新列表</string>
+    <string name="update_sources_always_expanded">始终展开来源列表</string>
+    <string name="update_sources_always_expanded_summary">更新卡片中直接展开该应用的全部来源，无需点击展开按钮</string>
+
+    <!-- 底栏上方全局安装进度 -->
+    <string name="install_banner_updating">正在更新 %1$s</string>
+    <string name="install_banner_unknown_app">应用</string>
+    <string name="install_banner_percent">%1$d%%</string>
 
     <string name="settings_update_scope">更新范围</string>
     <string name="update_system_apps">允许更新系统应用</string>
@@ -325,8 +339,11 @@
     <string name="start_screen_search">应用页搜索</string>
     <string name="start_screen_updates">更新</string>
     <string name="start_screen_settings">设置</string>
+    <string name="floating_bottom_bar">悬浮底栏</string>
+    <string name="floating_bottom_bar_summary">Miuix 前端使用官方悬浮胶囊底栏；Liquid Glass 始终使用悬浮底栏</string>
     <string name="dock_search_button">底栏独立搜索按钮</string>
     <string name="dock_search_button_summary">在底栏右侧显示独立搜索按钮（iOS 风格），点击在当前页面展开搜索</string>
+    <string name="dock_search_button_requires_floating">仅悬浮底栏类型可用，请先开启「悬浮底栏」</string>
 
     <!-- 下载加速（Yukitoki 多线程分段下载） -->
     <string name="settings_group_download">下载与加速</string>

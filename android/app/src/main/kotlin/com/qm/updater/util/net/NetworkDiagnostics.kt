@@ -64,7 +64,7 @@ class NetworkDiagnostics(private val plainClient: OkHttpClient) {
         /** 并发上限。从 8 提到 16：探针都是轻量请求，数量却从 4 条涨到 88 条。 */
         private const val MAX_CONCURRENCY = 16
 
-        private const val GITHUB_API = "https://api.github.com/repos/rumboalla/apkupdater/releases/latest"
+        private const val GITHUB_API = "https://api.github.com/repos/MCheng404/qm-updater/releases/latest"
 
         private val SOURCES = listOf(
             Probe("F-Droid", "https://f-droid.org/repo/index-v1.jar", Kind.FDROID, R.string.probe_fdroid_official),
@@ -126,8 +126,8 @@ class NetworkDiagnostics(private val plainClient: OkHttpClient) {
                 .execute()
                 .use { response ->
                     val millis = SystemClock.elapsedRealtime() - started
-                    val rateLimited = response.code == 403 &&
-                        response.header("x-ratelimit-remaining") == "0"
+                    val rateLimited = response.code == 429 || (response.code == 403 &&
+                        response.header("x-ratelimit-remaining") == "0")
                     when {
                         rateLimited -> Result(
                             probe.label, false, millis,

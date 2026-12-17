@@ -1,10 +1,7 @@
 package com.qm.updater.ui.frontend
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -12,36 +9,30 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -50,7 +41,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,43 +51,18 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.toIntSize
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.highlight.HighlightStyle
-import com.kyant.backdrop.shadow.Shadow
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.withTransform
-import com.kyant.shapes.Capsule
+import com.qm.updater.R
 import com.qm.updater.data.ui.Screen
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
@@ -103,14 +71,28 @@ import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
-import io.github.neoruaa.glasmio.core.IosTypography
 import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.glass.GlasmioBackdropProvider
+import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
+import io.github.neoruaa.glasmio.glass.glassBackdropSource
+import io.github.neoruaa.glasmio.glass.render.Backdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
+import io.github.neoruaa.glasmio.glass.trackBackdropPosition
+import io.github.neoruaa.glasmio.icons.SfSymbol
+import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationBarWithTrailingItem
+import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationScrollState
+import io.github.neoruaa.glasmio.scaffold.glasmioNavigationScrollHint
+import io.github.neoruaa.glasmio.ui.CompactBottomControlSize
+import io.github.neoruaa.glasmio.ui.GlasmioBarButtonItemBadge
+import io.github.neoruaa.glasmio.ui.GlasmioNavigationBar
+import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Badge
+import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
+import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.SnackbarHost as MiuixSnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState as MiuixSnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -122,7 +104,8 @@ data class UiTab(
 	val route: String,
 	val label: String,
 	val icon: ImageVector,
-	val badge: String? = null
+	val badge: String? = null,
+	val symbol: SfSymbol? = null
 )
 
 /** 底栏右侧独立搜索按钮（iOS 风格，默认关闭，可在设置 → 外观中开启）。 */
@@ -132,8 +115,8 @@ data class UiDockSearchButton(
 	val onClick: () -> Unit
 )
 
-/** Liquid Glass 悬浮底栏尺寸：胶囊本体 64dp，左右 20dp，上下各 10dp 留白。 */
-val GlassDockHeight: Dp = 64.dp
+/** Liquid Glass 悬浮底栏尺寸（官方 Glasmio 导航栏本体 58dp，留白维持视觉节奏）。 */
+val GlassDockHeight: Dp = 58.dp
 val GlassDockHorizontalMargin: Dp = 20.dp
 val GlassDockVerticalMargin: Dp = 10.dp
 
@@ -150,59 +133,26 @@ val GlassDockReservedHeight: Dp =
  */
 val LocalBottomOverlayInset: ProvidableCompositionLocal<Dp> = compositionLocalOf { 0.dp }
 
-/** PaddingValues 没有 copy：按原方向保留 start/top/end，仅把 bottom 清零（内容延伸到底栏之下）。 */
-private fun PaddingValues.withoutBottom(layoutDirection: LayoutDirection): PaddingValues = PaddingValues(
-	start = calculateStartPadding(layoutDirection),
-	top = calculateTopPadding(),
-	end = calculateEndPadding(layoutDirection),
-	bottom = 0.dp
-)
-
 /**
- * 单次录制的整页内容图层：内容只画进 [layer] 一次，再直接合成到屏幕，同时供底栏玻璃采样。
- *
- * 相比 backdrop 库自带的 `layerBackdrop`（先正常 drawContent 一次、再 recordLayer 重复画一次），
- * 每帧少一次全屏内容绘制，滚动时更省 GPU。
+ * Liquid Glass 前端底栏使用的窗口级内容采样源：整页内容（壁纸 + 滚动列表）录制进同一个
+ * Glasmio `LayerBackdrop`，底栏与独立搜索按钮再通过官方材质采样它做折射、模糊和接触融合。
  */
-private class RecordedContentBackdrop(
-	private val layer: GraphicsLayer
-) : Backdrop {
-	var coordinates: LayoutCoordinates? = null
-
-	override val isCoordinatesDependent: Boolean = true
-
-	override fun DrawScope.drawBackdrop(
-		density: Density,
-		coordinates: LayoutCoordinates?,
-		layerBlock: (GraphicsLayerScope.() -> Unit)?
-	) {
-		val source = this@RecordedContentBackdrop.coordinates ?: return
-		val target = coordinates ?: return
-		val offset = try {
-			source.localPositionOf(target)
-		} catch (_: Exception) {
-			target.positionInWindow() - source.positionInWindow()
-		}
-		withTransform({ translate(-offset.x, -offset.y) }) {
-			drawLayer(layer)
-		}
-	}
-}
-
-/** 液态玻璃前端底栏采样用的背景层（自定义单次录制 Backdrop，见 [RecordedContentBackdrop]）。 */
 private val LocalDockBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 /**
  * 跨前端根脚手架。
  *
  *  - Miuix：直接使用 Miuix Scaffold（底部导航 + Snackbar + 弹窗浮层宿主）；
- *  - Liquid Glass：内容层整体录进单次录制 Backdrop，底部悬浮玻璃胶囊（[GlassDock]）
- *    用 `drawBackdrop(blur + lens + vibrancy)` 实时采样内容层做折射，再垫一层液态玻璃壁纸。
+ *  - Liquid Glass：内容层录制进 Glasmio `LayerBackdrop`，底部悬浮玻璃导航胶囊使用官方
+ *    `GlasmioNavigationBar` / `GlasmioNavigationBarWithTrailingItem` 实时采样整页内容并处理
+ *    选择透镜、按压形变、角标与搜索按钮接触融合；再垫一层液态玻璃壁纸。
  */
 @Composable
 fun UiScaffold(
 	snackbarHost: @Composable () -> Unit = {},
 	bottomBar: @Composable () -> Unit = {},
+	/** Miuix 前端是否使用官方悬浮胶囊底栏（Liquid Glass 忽略此参数，始终悬浮）。 */
+	floatingBottomBar: Boolean = false,
 	content: @Composable (PaddingValues) -> Unit
 ) {
 	when (LocalUiFrontend.current) {
@@ -215,7 +165,39 @@ fun UiScaffold(
 			val surface = MiuixTheme.colorScheme.surface
 			// 自定义背景时 Scaffold 必须透明，否则会盖住 FrontendTheme 铺在下方的背景层
 			val scaffoldColor = if (customBackground) Color.Transparent else surface
-			if (!gpuAccelerationActive(LocalGpuAcceleration.current)) {
+			if (floatingBottomBar) {
+				// Miuix 悬浮胶囊底栏（官方 FloatingNavigationBar）：
+				// 胶囊自带 squircle 背景与阴影，直接叠在内容上方；内容延伸到底栏之下，
+				// 由 LocalBottomOverlayInset 通知列表额外留白。
+				// 胶囊本体 52dp + 系统底部留白 max(24dp, navInset)，再加 12dp 滚动余量。
+				val density = LocalDensity.current
+				val navInset = with(density) {
+					WindowInsets.navigationBars.getBottom(this).toDp()
+				}
+				val overlayInset = 52.dp + maxOf(24.dp, navInset) + 12.dp
+				CompositionLocalProvider(LocalBottomOverlayInset provides overlayInset) {
+					MiuixScaffold(
+						modifier = Modifier.fillMaxSize(),
+						snackbarHost = snackbarHost,
+						bottomBar = {
+							Box(Modifier.fillMaxWidth()) { bottomBar() }
+						},
+						containerColor = scaffoldColor,
+						content = { padding ->
+							Box(Modifier.fillMaxSize()) {
+								content(
+									PaddingValues(
+										start = padding.calculateStartPadding(LocalLayoutDirection.current),
+										top = padding.calculateTopPadding(),
+										end = padding.calculateEndPadding(LocalLayoutDirection.current),
+										bottom = 0.dp
+									)
+								)
+							}
+						}
+					)
+				}
+			} else if (!gpuAccelerationActive(LocalGpuAcceleration.current)) {
 				MiuixScaffold(
 					modifier = Modifier.fillMaxSize(),
 					snackbarHost = snackbarHost,
@@ -235,7 +217,7 @@ fun UiScaffold(
 				// Miuix NavigationBar 实测高度 = ItemHeight(56dp) + max(24dp, 导航栏 inset)；再留 12dp 滚动余量
 				val density = LocalDensity.current
 				val navInset = with(density) {
-					WindowInsets.navigationBars.getBottom(this).toDp()
+					androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(this).toDp()
 				}
 				val overlayInset = 56.dp + maxOf(24.dp, navInset) + 12.dp
 
@@ -250,7 +232,7 @@ fun UiScaffold(
 									.hazeBlur(
 										input = HazeInput.Sources(hazeState),
 										style = blurStyle,
-										// Balanced 档：GPU 模糊按 0.75 采样质量渲染，在观感与功耗间取平衡
+										// Balanced 档：GPU 模糊按 0.6 采样质量渲染，在观感与功耗间取平衡
 										performanceMode = HazePerformanceMode.Fixed(0.6f),
 										expandLayerBounds = false
 									)
@@ -266,7 +248,14 @@ fun UiScaffold(
 									.fillMaxSize()
 									.hazeSource(hazeState)
 							) {
-								content(padding.withoutBottom(LocalLayoutDirection.current))
+								content(
+									PaddingValues(
+										start = padding.calculateStartPadding(LocalLayoutDirection.current),
+										top = padding.calculateTopPadding(),
+										end = padding.calculateEndPadding(LocalLayoutDirection.current),
+										bottom = 0.dp
+									)
+								)
 							}
 						}
 					)
@@ -275,35 +264,25 @@ fun UiScaffold(
 		}
 
 		UiFrontend.LIQUID_GLASS -> {
-			val contentLayer = rememberGraphicsLayer()
-			val dockBackdrop = remember(contentLayer) { RecordedContentBackdrop(contentLayer) }
+			// 单次录制整页内容（壁纸 + 页面列表），底部导航胶囊在其外单独合成并采样，
+			// 避免控制自身被录进采样源造成递归采样。
+			val contentBackdrop = rememberLayerBackdrop()
 			val glassColors = LocalGlassColors.current
 			val density = LocalDensity.current
 			val navInset = with(density) {
-				WindowInsets.navigationBars.getBottom(this).toDp()
+				androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(this).toDp()
 			}
-			// 页面内容现在直接铺到屏幕底部（会被悬浮胶囊采样并折射）；
-			// 列表/设置页通过 LocalBottomOverlayInset 预留「导航栏 inset + 胶囊 + 上下留白 + 余量」，
-			// 保证最后一项能完整滚到胶囊上方，而不是在胶囊中段被硬裁切。
 			val overlayInset = navInset + GlassDockReservedHeight + GlassDockContentClearance
 			CompositionLocalProvider(
-				LocalDockBackdrop provides dockBackdrop,
+				LocalDockBackdrop provides contentBackdrop,
 				LocalBottomOverlayInset provides overlayInset
 			) {
 				Box(Modifier.fillMaxSize()) {
-					// 被底栏采样的图层：壁纸 + 页面内容（页面本身半透明，玻璃才能折射出内容）。
-					// drawWithContent 中只把内容录进 contentLayer 一次，再 drawLayer 合成到屏幕。
 					Box(
 						modifier = Modifier
 							.fillMaxSize()
-							.onGloballyPositioned { dockBackdrop.coordinates = it }
-							.drawWithContent {
-								val layerSize = this.size.toIntSize()
-								contentLayer.record(layerSize) {
-									this@drawWithContent.drawContent()
-								}
-								drawLayer(contentLayer)
-							}
+							.glassBackdropSource(contentBackdrop)
+							.trackBackdropPosition(contentBackdrop)
 					) {
 						AppBackdropLayer(
 							dark = glassColors.isDark,
@@ -314,7 +293,9 @@ fun UiScaffold(
 							content(PaddingValues(0.dp))
 						}
 					}
-					Box(Modifier.align(Alignment.BottomCenter)) { bottomBar() }
+					GlasmioBackdropProvider(contentBackdrop) {
+						Box(Modifier.align(Alignment.BottomCenter)) { bottomBar() }
+					}
 					Box(Modifier.align(Alignment.BottomCenter)) { snackbarHost() }
 				}
 			}
@@ -323,10 +304,8 @@ fun UiScaffold(
 }
 
 /**
- * 跨前端顶栏。
- *
- * Miuix：SmallTopAppBar（原生体验）；
- * Liquid Glass：状态栏内边距 + 返回玻璃圆钮 + 标题（+ 副标题）+ 操作区。
+ * 旧版独立顶栏组件（保留给尚未迁移到 [UiPage] 的界面）。
+ * 新页面统一使用 [UiPage]：窗口级滚动模糊 + 悬浮玻璃顶栏 + 官方 Glasmio 顶栏动作组。
  */
 @Composable
 fun UiTopBar(
@@ -335,70 +314,7 @@ fun UiTopBar(
 	onBack: (() -> Unit)? = null,
 	actions: @Composable RowScope.() -> Unit = {}
 ) {
-	when (LocalUiFrontend.current) {
-		UiFrontend.MIUIX -> {
-			// 自定义背景时顶栏透明，让背景图/纯色从状态栏下方连续铺开
-			val customBackground = LocalUiBackground.current.isCustom
-			SmallTopAppBar(
-				title = title,
-				subtitle = subtitle.orEmpty(),
-				color = if (customBackground) Color.Transparent else MiuixTheme.colorScheme.surface,
-				navigationIcon = {
-					if (onBack != null) {
-						UiIconButton(onClick = onBack) {
-							UiIcon(Icons.Rounded.ArrowBack, contentDescription = null)
-						}
-					}
-				},
-				actions = actions
-			)
-		}
-
-		UiFrontend.LIQUID_GLASS -> {
-			val colors = frontendColors()
-			Row(
-				modifier = Modifier
-					.fillMaxWidth()
-					.statusBarsPadding()
-					.height(60.dp)
-					.padding(horizontal = 12.dp),
-				verticalAlignment = Alignment.CenterVertically
-			) {
-				if (onBack != null) {
-					UiIconButton(onClick = onBack) {
-						UiIcon(Icons.Rounded.ArrowBack, contentDescription = null)
-					}
-					Spacer(Modifier.width(8.dp))
-				} else {
-					Spacer(Modifier.width(6.dp))
-				}
-				Column(modifier = Modifier.weight(1f)) {
-					UiText(
-						text = title,
-						style = UiTextStyle.Title,
-						color = colors.onSurface,
-						maxLines = 1,
-						overflow = TextOverflow.Ellipsis
-					)
-					if (!subtitle.isNullOrEmpty()) {
-						UiText(
-							text = subtitle,
-							style = UiTextStyle.Tiny,
-							color = colors.secondaryText,
-							maxLines = 1,
-							overflow = TextOverflow.Ellipsis
-						)
-					}
-				}
-				Row(
-					horizontalArrangement = Arrangement.spacedBy(6.dp),
-					verticalAlignment = Alignment.CenterVertically
-				) {
-					actions()
-				}
-			}
-		}
-	}
+	UiPageTopBarContent(title = title, subtitle = subtitle, onBack = onBack, actions = actions)
 }
 
 /** 跨前端底部导航栏。 */
@@ -407,60 +323,102 @@ fun UiBottomBar(
 	tabs: List<UiTab>,
 	selectedRoute: String?,
 	onSelect: (UiTab) -> Unit,
-	searchButton: UiDockSearchButton? = null
+	searchButton: UiDockSearchButton? = null,
+	navigationScrollState: GlasmioNavigationScrollState? = null,
+	/** Miuix 前端是否使用官方悬浮胶囊底栏；独立搜索按钮仅在该模式下生效。 */
+	floatingBottomBar: Boolean = false
 ) {
-	// 设置二级页（settings/*）仍属于「设置」标签，高亮设置而不是让底栏没有任何选中项。
+	// 设置二级页（settings/*）仍属于「设置」标签，高亮设置而不是让底部导航没有任何选中项。
 	val activeRoute = if (selectedRoute?.startsWith(Screen.Settings.route + "/") == true) {
 		Screen.Settings.route
 	} else {
 		selectedRoute
 	}
 	when (LocalUiFrontend.current) {
-		// GPU 模糊底栏启用时 NavigationBar 自身必须透明（否则会盖住 Haze 的模糊层），
-		// 颜色与分隔线交给 Haze 的 tint 处理。
 		UiFrontend.MIUIX -> {
-			val overlayBar = LocalBottomOverlayInset.current > 0.dp
-			val customBackground = LocalUiBackground.current.isCustom
-			val barColor = when {
-				overlayBar -> Color.Transparent
-				customBackground -> MiuixTheme.colorScheme.surface.copy(alpha = 0.86f)
-				else -> MiuixTheme.colorScheme.surface
-			}
-			if (searchButton == null) {
+			if (floatingBottomBar) {
+				MiuixFloatingDock(
+					tabs = tabs,
+					activeRoute = activeRoute,
+					onSelect = onSelect,
+					searchButton = searchButton
+				)
+			} else {
+				// 普通 Miuix 底栏：不使用独立搜索按钮（独立搜索按钮仅限悬浮底栏类型）。
+				// GPU 模糊底栏启用时 NavigationBar 自身必须透明（否则会盖住 Haze 的模糊层），
+				// 颜色与分隔线交给 Haze 的 tint 处理。
+				val overlayBar = LocalBottomOverlayInset.current > 0.dp
+				val customBackground = LocalUiBackground.current.isCustom
+				val barColor = when {
+					overlayBar -> Color.Transparent
+					customBackground -> MiuixTheme.colorScheme.surface.copy(alpha = 0.86f)
+					else -> MiuixTheme.colorScheme.surface
+				}
 				NavigationBar(
 					color = barColor,
 					showDivider = !overlayBar && !customBackground
 				) {
 					MiuixNavigationItems(tabs, activeRoute, onSelect)
 				}
-			} else {
-				// 独立搜索按钮：导航栏右侧留出 58dp，按钮为独立圆形（类似 iOS 26 底栏搜索）
-				val barBackground = if (overlayBar) Color.Transparent else barColor
-				Box(modifier = Modifier.fillMaxWidth().background(barBackground)) {
-					NavigationBar(
-						modifier = Modifier.fillMaxWidth().padding(end = 58.dp),
-						color = Color.Transparent,
-						showDivider = false
-					) {
-						MiuixNavigationItems(tabs, activeRoute, onSelect)
-					}
-					MiuixDockSearchButton(
-						search = searchButton,
-						modifier = Modifier
-							.align(Alignment.BottomEnd)
-							.navigationBarsPadding()
-							.padding(end = 8.dp, bottom = 6.dp)
-					)
-				}
 			}
 		}
 
-		UiFrontend.LIQUID_GLASS -> GlassDock(
+		UiFrontend.LIQUID_GLASS -> GlassNavigationDock(
 			tabs = tabs,
 			selectedRoute = activeRoute,
 			onSelect = onSelect,
-			searchButton = searchButton
+			searchButton = searchButton,
+			navigationScrollState = navigationScrollState
 		)
+	}
+}
+
+/**
+ * Miuix 悬浮底栏：接入官方 [FloatingNavigationBar] / [FloatingNavigationBarItem]（HyperOS 风格胶囊），
+ * 自带 squircle 背景、阴影与底部系统留白。
+ *
+ * 开启底栏独立搜索按钮时，在胶囊右侧放置独立圆形搜索按钮（不并入胶囊），位置与胶囊垂直居中。
+ */
+@Composable
+private fun MiuixFloatingDock(
+	tabs: List<UiTab>,
+	activeRoute: String?,
+	onSelect: (UiTab) -> Unit,
+	searchButton: UiDockSearchButton? = null
+) {
+	if (tabs.isEmpty()) return
+	Box(modifier = Modifier.fillMaxWidth()) {
+		FloatingNavigationBar(
+			color = MiuixTheme.colorScheme.surfaceContainer,
+			showDivider = false,
+			defaultWindowInsetsPadding = true
+		) {
+			tabs.forEach { tab ->
+				FloatingNavigationBarItem(
+					selected = tab.route == activeRoute,
+					onClick = { onSelect(tab) },
+					icon = tab.icon,
+					label = tab.label,
+					badge = if (tab.badge.isNullOrEmpty()) null else {
+						{ Badge { MiuixText(tab.badge) } }
+					}
+				)
+			}
+		}
+		if (searchButton != null) {
+			// 胶囊高 52dp、按钮 44dp：顶部偏移 4dp 使两者垂直中心对齐；右侧留 12dp。
+			Box(
+				modifier = Modifier
+					.align(Alignment.TopEnd)
+					.windowInsetsPadding(
+						WindowInsets.displayCutout.union(WindowInsets.navigationBars)
+							.only(WindowInsetsSides.Horizontal)
+					)
+					.padding(top = 4.dp, end = 12.dp)
+			) {
+				MiuixDockSearchButton(searchButton)
+			}
+		}
 	}
 }
 
@@ -523,34 +481,61 @@ private fun MiuixDockSearchButton(
 	}
 }
 
+private const val SEARCH_TRAILING_KEY = "__dock_search__"
+
 /**
- * Liquid Glass 悬浮底栏：胶囊本身不做填充，而是通过 backdrop 库实时采样身后内容层
- * （blur + 透镜折射 + vibrancy），再叠一层半透明容器色 —— 即 AndroidLiquidGlass 的核心玩法。
+ * Liquid Glass 悬浮底栏：完整接入 Glasmio 官方底栏。
  *
- * 布局注意：
- *  - 系统导航栏 inset 与胶囊留白放在外层 Box，胶囊本体严格 64dp 高，便于和
- *    [LocalBottomOverlayInset] 的计算保持一致；
- *  - 页面内容不再在胶囊高度处硬裁切，而是铺到底部并滚过玻璃胶囊下方，
- *    列表通过 [LocalBottomOverlayInset] 留白，保证最后一项能完整停在胶囊上方。
+ * - 主胶囊使用 [GlasmioNavigationBarWithTrailingItem]（开启搜索按钮时）或 [GlasmioNavigationBar]；
+ * - 自动获得：玻璃材质折射、选择透镜/拖拽、按压形变、滚动收起为圆形胶囊、角标、
+ *   与独立搜索按钮的 CASDF 接触融合（BottomNavigationContact）；
+ * - 整页内容通过 [LocalDockBackdrop] 窗口级采样，滚动列表从底栏下方穿过并被折射。
  */
 @Composable
-private fun GlassDock(
+private fun GlassNavigationDock(
 	tabs: List<UiTab>,
 	selectedRoute: String?,
 	onSelect: (UiTab) -> Unit,
-	searchButton: UiDockSearchButton? = null
+	searchButton: UiDockSearchButton? = null,
+	navigationScrollState: GlasmioNavigationScrollState? = null
 ) {
 	if (tabs.isEmpty()) return
 	val backdrop = LocalDockBackdrop.current ?: return
-	val colors = frontendColors()
-	val glass = LocalGlassColors.current
-	val isDark = glass.isDark
-	val containerColor = if (isDark) {
-		Color(0xFF101216).copy(alpha = 0.46f)
-	} else {
-		Color(0xFFF8FAFC).copy(alpha = 0.40f)
+	val selectedKey = tabs.firstOrNull { it.route == selectedRoute }?.route ?: tabs.first().route
+	val compactProgress = navigationScrollState?.compactProgress
+		?: remember { mutableFloatStateOf(0f) }
+	val scrollHintProgress = navigationScrollState?.scrollHintProgress
+		?: remember { mutableFloatStateOf(0f) }
+	// 底栏开始折叠/滚动收起后不再显示角标数量：紧凑圆形玻璃胶囊里角标会与图标、
+	// 选中透镜和玻璃形变动画互相叠压；只在完整展开状态保留数量。
+	// 选中项由 Glasmio 的 MorphingSelectedNavigationItem 负责绘制，其选中着色器会把
+	// 角标整体染成实心色块，因此选中项也不携带角标，未选中项仍正常显示红色数量。
+	// 用 derivedStateOf 只在跨越阈值时重组，避免滚动时每帧重组底栏。
+	val collapsed by remember(compactProgress) {
+		derivedStateOf { compactProgress.value > 0.01f }
 	}
-	val selectedIndex = tabs.indexOfFirst { it.route == selectedRoute }.coerceAtLeast(0)
+	val glassItems = tabs.map { tab ->
+		val badge = tab.badge?.takeIf { it.isNotBlank() && !collapsed && tab.route != selectedKey }
+		GlasmioTabItem(
+			key = tab.route,
+			label = tab.label,
+			symbol = tab.symbol ?: tab.defaultSymbol(),
+			contentDescription = tab.label,
+			badge = badge?.let { text ->
+				val count = text.toIntOrNull()
+				if (count != null && count >= 0) {
+					GlasmioBarButtonItemBadge.badgeWithCount(count)
+				} else {
+					GlasmioBarButtonItemBadge.badgeWithString(text)
+				}
+			}
+		)
+	}
+	val onExpand: () -> Unit = { navigationScrollState?.expand() }
+	val barModifier = Modifier
+		.fillMaxWidth()
+		.widthIn(max = 460.dp)
+		.glasmioNavigationScrollHint(scrollHintProgress)
 
 	Box(
 		modifier = Modifier
@@ -559,242 +544,51 @@ private fun GlassDock(
 			.padding(horizontal = GlassDockHorizontalMargin, vertical = GlassDockVerticalMargin),
 		contentAlignment = Alignment.Center
 	) {
-		Row(
-			modifier = Modifier
-				.widthIn(max = 460.dp)
-				.fillMaxWidth()
-				.height(GlassDockHeight),
-			horizontalArrangement = Arrangement.spacedBy(8.dp),
-			verticalAlignment = Alignment.CenterVertically
-		) {
-			GlassDockSurface(
-				backdrop = backdrop,
-				containerColor = containerColor,
-				isDark = isDark,
-				modifier = Modifier.weight(1f).fillMaxHeight()
-			) {
-				BoxWithConstraints(
-					modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 5.dp)
-				) {
-					val tabWidth = maxWidth / tabs.size
-					val indicatorOffset by animateDpAsState(
-						targetValue = tabWidth * selectedIndex,
-						animationSpec = spring(
-							dampingRatio = 0.82f,
-							stiffness = Spring.StiffnessMediumLow
-						),
-						label = "GlassDockIndicator"
-					)
-					Box(
-						modifier = Modifier
-							.offset(x = indicatorOffset)
-							.width(tabWidth)
-							.fillMaxHeight()
-							.clip(Capsule())
-							.background(
-								Brush.verticalGradient(
-									listOf(
-										colors.primary.copy(alpha = if (isDark) 0.26f else 0.18f),
-										colors.primary.copy(alpha = if (isDark) 0.16f else 0.11f)
-									)
-								)
-							)
-							.border(
-								width = 0.8.dp,
-								color = Color.White.copy(alpha = if (isDark) 0.16f else 0.48f),
-								shape = Capsule()
-							)
-					)
-					Row(
-						modifier = Modifier
-							.fillMaxSize()
-							.selectableGroup(),
-						verticalAlignment = Alignment.CenterVertically
-					) {
-						tabs.forEach { tab ->
-							val selected = tab.route == selectedRoute
-							val interactionSource = remember { MutableInteractionSource() }
-							val pressed by interactionSource.collectIsPressedAsState()
-							val scale by animateFloatAsState(
-								targetValue = if (pressed) 0.92f else 1f,
-								label = "GlassDockTabScale"
-							)
-							Box(
-								modifier = Modifier
-									.weight(1f)
-									.fillMaxHeight()
-									.selectable(
-										selected = selected,
-										interactionSource = interactionSource,
-										indication = null,
-										role = Role.Tab,
-										onClick = { onSelect(tab) }
-									)
-									.graphicsLayer {
-										scaleX = scale
-										scaleY = scale
-									},
-								contentAlignment = Alignment.Center
-							) {
-								Column(
-									horizontalAlignment = Alignment.CenterHorizontally,
-									verticalArrangement = Arrangement.Center
-								) {
-									Box {
-										Icon(
-											imageVector = tab.icon,
-											contentDescription = tab.label,
-											tint = if (selected) colors.primary else colors.onSurface.copy(alpha = 0.62f),
-											modifier = Modifier.size(21.dp)
-										)
-										if (!tab.badge.isNullOrEmpty()) {
-											GlassDockBadge(
-												text = tab.badge,
-												color = colors.error,
-												modifier = Modifier
-													.align(Alignment.TopEnd)
-													.offset(x = 11.dp, y = (-5).dp)
-											)
-										}
-									}
-									Spacer(Modifier.height(2.dp))
-									Text(
-										text = tab.label,
-										color = if (selected) colors.primary else colors.onSurface.copy(alpha = 0.68f),
-										style = IosTypography.caption1.copy(fontSize = 10.sp, lineHeight = 12.sp),
-										fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-										maxLines = 1,
-										overflow = TextOverflow.Ellipsis,
-										textAlign = TextAlign.Center
-									)
-								}
-							}
-						}
+		if (searchButton != null) {
+			val trailingItem = GlasmioTabItem(
+				key = SEARCH_TRAILING_KEY,
+				label = searchButton.label,
+				symbol = SfSymbol.Search,
+				contentDescription = searchButton.label
+			)
+			GlasmioNavigationBarWithTrailingItem(
+				items = glassItems,
+				trailingItem = trailingItem,
+				selectedKey = selectedKey,
+				onSelected = { key ->
+					if (key == SEARCH_TRAILING_KEY) {
+						searchButton.onClick()
+					} else {
+						tabs.firstOrNull { it.route == key }?.let(onSelect)
 					}
-				}
-			}
-
-			if (searchButton != null) {
-				val interactionSource = remember { MutableInteractionSource() }
-				val pressed by interactionSource.collectIsPressedAsState()
-				val scale by animateFloatAsState(
-					targetValue = if (pressed) 0.92f else 1f,
-					label = "GlassDockSearchScale"
-				)
-				GlassDockSurface(
-					backdrop = backdrop,
-					containerColor = containerColor,
-					isDark = isDark,
-					modifier = Modifier
-						.size(GlassDockHeight)
-						.graphicsLayer {
-							scaleX = scale
-							scaleY = scale
-						}
-				) {
-					Box(
-						modifier = Modifier
-							.fillMaxSize()
-							.clip(Capsule())
-							.clickable(
-								interactionSource = interactionSource,
-								indication = null,
-								role = Role.Button,
-								onClick = searchButton.onClick
-							),
-						contentAlignment = Alignment.Center
-					) {
-						Icon(
-							imageVector = Icons.Rounded.Search,
-							contentDescription = searchButton.label,
-							tint = colors.onSurface.copy(alpha = 0.86f),
-							modifier = Modifier.size(24.dp)
-						)
-					}
-				}
-			}
+				},
+				onExpand = onExpand,
+				compactProgress = compactProgress,
+				compactSize = CompactBottomControlSize,
+				modifier = barModifier,
+				backdrop = backdrop
+			)
+		} else {
+			GlasmioNavigationBar(
+				items = glassItems,
+				selectedKey = selectedKey,
+				onSelected = { key -> tabs.firstOrNull { it.route == key }?.let(onSelect) },
+				onExpand = onExpand,
+				compactProgress = compactProgress,
+				compactSize = CompactBottomControlSize,
+				modifier = barModifier,
+				backdrop = backdrop
+			)
 		}
 	}
 }
 
-/** 单块液态玻璃表面（主胶囊 / 独立搜索按钮共用同一套模糊、折射、高光与阴影参数）。 */
-@Composable
-private fun GlassDockSurface(
-	backdrop: Backdrop,
-	containerColor: Color,
-	isDark: Boolean,
-	modifier: Modifier = Modifier,
-	content: @Composable () -> Unit
-) {
-	Box(
-		modifier = modifier.drawBackdrop(
-			backdrop = backdrop,
-			shape = { Capsule() },
-			effects = {
-				vibrancy()
-				blur(14.dp.toPx())
-				lens(24.dp.toPx(), 24.dp.toPx())
-			},
-			highlight = {
-				Highlight(
-					width = 0.8.dp,
-					blurRadius = 0.4.dp,
-					alpha = if (isDark) 0.42f else 0.72f,
-					style = HighlightStyle.Default(
-						color = Color.White.copy(alpha = if (isDark) 0.36f else 0.72f),
-						angle = 45f
-					)
-				)
-			},
-			shadow = {
-				Shadow(
-					radius = 22.dp,
-					offset = DpOffset(0.dp, 7.dp),
-					color = Color.Black.copy(alpha = if (isDark) 0.30f else 0.12f)
-				)
-			},
-			onDrawSurface = {
-				drawRect(containerColor)
-				drawRect(
-					Brush.verticalGradient(
-						0f to Color.White.copy(alpha = if (isDark) 0.10f else 0.22f),
-						0.45f to Color.Transparent,
-						1f to Color.Black.copy(alpha = if (isDark) 0.14f else 0.03f)
-					)
-				)
-			}
-		),
-		content = { content() }
-	)
-}
-
-/** 底栏图标角标：固定最小 16dp 高、胶囊圆角，避免多位数字把图标挤歪或被裁切。 */
-@Composable
-private fun GlassDockBadge(
-	text: String,
-	color: Color,
-	modifier: Modifier = Modifier
-) {
-	Box(
-		modifier = modifier
-			.heightIn(min = 16.dp)
-			.widthIn(min = 16.dp)
-			.clip(RoundedCornerShape(50))
-			.background(color)
-			.border(1.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(50))
-			.padding(horizontal = 4.dp, vertical = 1.dp),
-		contentAlignment = Alignment.Center
-	) {
-		Text(
-			text = text,
-			color = Color.White,
-			fontSize = 9.sp,
-			lineHeight = 10.sp,
-			fontWeight = FontWeight.Bold,
-			maxLines = 1,
-			textAlign = TextAlign.Center
-		)
-	}
+/** 没有显式提供 SF Symbol 的自定义底栏项回落到 Glasmio 内置符号。 */
+private fun UiTab.defaultSymbol(): SfSymbol = when (route) {
+	Screen.Apps.route -> SfSymbol.SquareStack
+	Screen.Updates.route -> SfSymbol.Download
+	Screen.Settings.route -> SfSymbol.Gearshape
+	else -> SfSymbol.SquareStack
 }
 
 // ---------------------------------------------------------------- Snackbar

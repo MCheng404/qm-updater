@@ -20,9 +20,13 @@ data class MirrorOption(
  * 国内可用线路清单。
  *
  * GitHub 加速前缀 = **内置 78 条公益节点（离线兜底）** + **运行时远程刷新**。
- * 这 78 条来自 github.com/lopinnn56/github-fast 的 DEFAULT_NODES，已逐条确认是 https 前缀；
- * 即使完全断网也能用。运行时用户可触发 [com.qm.updater.util.net.NodeRefresher] 从聚合源拉取
- * 更新、校验后替换本清单（并缓存到 Prefs），详见该类的说明。
+ * 内置清单在 github-fast 的 DEFAULT_NODES 基础上，把实测失效的条目替换为当前可用的
+ * gh-proxy.org / github.cnxiaobai.com；即使完全断网也能用。
+ * 运行时用户可触发 [com.qm.updater.util.net.NodeRefresher] 从聚合源拉取更新、校验后更新本清单
+ * （并缓存到 Prefs），详见该类的说明。
+ *
+ * 注意：部分公益节点只代理网页/附件下载，不转发 api.github.com。因此 [PREFERRED_GITHUB_PREFIXES]
+ * 单独维护了一份「实测支持 API」的优先线路，供 [MirrorResolver] 在限流/失败时按顺序切换。
  *
  * F-Droid / Izzy 仓库镜像保持原有已验证清单不变。
  */
@@ -60,10 +64,10 @@ object Mirrors {
      * 这些是离线兜底——网络不通时照样能选；运行时的远程刷新清单见 [applyRemote]。
      */
     private val BUILTIN_GITHUB_PROXIES = listOf(
-        MirrorOption("ghproxy.net", "https://ghproxy.net/"),
+        MirrorOption("gh-proxy.org", "https://gh-proxy.org/"),
         MirrorOption("gh.dpik.top", "https://gh.dpik.top/"),
         MirrorOption("github.tbap.top", "https://github.tbap.top/"),
-        MirrorOption("cdn.gh-proxy.com", "https://cdn.gh-proxy.com/"),
+        MirrorOption("github.cnxiaobai.com", "https://github.cnxiaobai.com/"),
         MirrorOption("ghfile.geekertao.top", "https://ghfile.geekertao.top/"),
         MirrorOption("github.dpik.top", "https://github.dpik.top/"),
         MirrorOption("github-proxy.memory-echoes.cn", "https://github-proxy.memory-echoes.cn/"),
@@ -141,6 +145,17 @@ object Mirrors {
     )
 
     /**
+     * 实测支持 GitHub REST API（或带 API 令牌池）的优先线路，故障转移时排在最前面。
+     * 即使远程节点表丢失了某条，只要它还在这里，就能在 API 限流/节点失效时被自动尝试。
+     */
+    val PREFERRED_GITHUB_PREFIXES = listOf(
+        "https://gh-proxy.org/",
+        "https://gh-proxy.com/",
+        "https://github.cnxiaobai.com/",
+        "https://gh-proxy.net/"
+    )
+
+    /**
      * 当前生效的 GitHub 加速前缀列表。
      * 构成 = 直连占位 +（远程刷新清单 或 内置 78 条）+ 自定义占位。
      *
@@ -192,6 +207,7 @@ object Mirrors {
         "objects.githubusercontent.com",
         "raw.githubusercontent.com",
         "gist.githubusercontent.com",
-        "github-releases.githubusercontent.com"
+        "github-releases.githubusercontent.com",
+        "release-assets.githubusercontent.com"
     )
 }

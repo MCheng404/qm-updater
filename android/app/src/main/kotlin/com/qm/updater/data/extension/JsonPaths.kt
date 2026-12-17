@@ -16,7 +16,7 @@ import com.google.gson.JsonPrimitive
  */
 internal object JsonPaths {
 
-    private val SEGMENT = Regex("^([^\\[]*)(?:\\[(\\d+)])?$")
+    private val SEGMENT = Regex("^([^\\[]*)(?:\\[(\\d+)\\])?$")
     private val QUOTED_SEGMENT = Regex("^([^\\[]*)\\[\\\"(.*?)\\\"\\]$")
 
     fun resolve(root: JsonElement, path: String): JsonElement? {
@@ -79,7 +79,7 @@ internal object JsonPaths {
     }
 
     private fun parseIndexed(part: String): Pair<String, Int>? {
-        val match = Regex("^\\[(\\d+)]$").matchEntire(part) ?: return null
+        val match = Regex("^\\[(\\d+)\\]$").matchEntire(part) ?: return null
         return "" to (match.groupValues[1].toIntOrNull() ?: return null)
     }
 

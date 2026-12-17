@@ -1,7 +1,16 @@
 package com.qm.updater.ui.screen
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,9 +66,10 @@ import com.qm.updater.ui.frontend.UiDialog
 import com.qm.updater.ui.frontend.UiIcon
 import com.qm.updater.ui.frontend.UiIconButton
 import com.qm.updater.ui.frontend.UiPullToRefresh
+import com.qm.updater.ui.frontend.ReportPageListState
 import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextStyle
-import com.qm.updater.ui.frontend.UiTopBar
+import com.qm.updater.ui.frontend.UiPage
 import com.qm.updater.ui.frontend.frontendColors
 import com.qm.updater.viewmodel.AppsViewModel
 import com.qm.updater.viewmodel.SearchViewModel
@@ -76,7 +86,8 @@ import com.qm.updater.viewmodel.SearchViewModel
 fun AppsScreen(
 	viewModel: AppsViewModel,
 	searchViewModel: SearchViewModel,
-	searchToken: Long = 0L
+	searchToken: Long = 0L,
+	resetToken: Long = 0L
 ) {
 	val state = viewModel.state().collectAsStateWithLifecycle().value
 	val refreshing = viewModel.refreshing().collectAsStateWithLifecycle().value
@@ -103,9 +114,19 @@ fun AppsScreen(
 	var query by rememberSaveable { mutableStateOf("") }
 	var focusRequestKey by rememberSaveable { mutableLongStateOf(0L) }
 	var handledSearchToken by rememberSaveable { mutableLongStateOf(0L) }
+	var handledResetToken by rememberSaveable { mutableLongStateOf(0L) }
 
-	// 底栏搜索按钮 / 启动偏好触发：展开搜索并自动聚焦
-	LaunchedEffect(searchToken) {
+	// 离开页面后再次返回：先重置搜索（收起并清空关键词 / 在线结果），
+	// 若本次返回同时由底栏搜索按钮触发（searchToken 也递增），再重新展开一个干净的搜索框。
+	// 底栏搜索按钮 / 启动偏好触发：展开搜索并自动聚焦。
+	LaunchedEffect(searchToken, resetToken) {
+		if (resetToken > handledResetToken) {
+			handledResetToken = resetToken
+			searchActive = false
+			query = ""
+			focusManager.clearFocus()
+			searchViewModel.clear()
+		}
 		if (searchToken > handledSearchToken) {
 			handledSearchToken = searchToken
 			searchActive = true
@@ -158,68 +179,79 @@ fun AppsScreen(
 		if (confirmEnabled) pendingIgnore = target else viewModel.ignore(target.packageName)
 	}
 
-	Column {
-		UiTopBar(
-			title = stringResource(R.string.tab_apps),
-			actions = {
+	UiPage(
+		title = stringResource(R.string.tab_apps),
+		listState = listState,
+		actions = {
+			// 搜索已展开时隐藏顶栏搜索图标：关闭搜索只保留搜索框自带的关闭按钮
+			if (!searchActive) {
 				UiIconButton(onClick = {
-					if (searchActive) {
-						closeSearch()
-					} else {
-						searchActive = true
-						focusRequestKey++
-					}
+					searchActive = true
+					focusRequestKey++
 				}) {
 					UiIcon(
-						imageVector = if (searchActive) Icons.Rounded.Close else Icons.Rounded.Search,
-						contentDescription = stringResource(
-							if (searchActive) R.string.search_close else R.string.tab_search
-						),
-						tint = if (searchActive) colors.primary else colors.onSurface,
+						imageVector = Icons.Rounded.Search,
+						contentDescription = stringResource(R.string.tab_search),
+						tint = colors.onSurface,
 						size = 22.dp
 					)
 				}
-				// 三个过滤开关：系统应用 / 应用商店 / 已停用
-				FilterIcon(
-					on = state.excludeSystem(),
-					onRes = R.drawable.ic_system,
-					offRes = R.drawable.ic_system_off,
-					description = stringResource(R.string.exclude_system_apps),
-					onClick = { viewModel.onSystemClick() }
-				)
-				FilterIcon(
-					on = state.excludeAppStore(),
-					onRes = R.drawable.ic_appstore,
-					offRes = R.drawable.ic_appstore_off,
-					description = stringResource(R.string.exclude_app_store),
-					onClick = { viewModel.onAppStoreClick() }
-				)
-				FilterIcon(
-					on = state.excludeDisabled(),
-					onRes = R.drawable.ic_disabled,
-					offRes = R.drawable.ic_disabled_off,
-					description = stringResource(R.string.exclude_disabled_apps),
-					onClick = { viewModel.onDisabledClick() }
+			}
+			// 三个过滤开关：系统应用 / 应用商店 / 已停用
+			FilterIcon(
+				on = state.excludeSystem(),
+				onRes = R.drawable.ic_system,
+				offRes = R.drawable.ic_system_off,
+				description = stringResource(R.string.exclude_system_apps),
+				onClick = { viewModel.onSystemClick() }
+			)
+			FilterIcon(
+				on = state.excludeAppStore(),
+				onRes = R.drawable.ic_appstore,
+				offRes = R.drawable.ic_appstore_off,
+				description = stringResource(R.string.exclude_app_store),
+				onClick = { viewModel.onAppStoreClick() }
+			)
+			FilterIcon(
+				on = state.excludeDisabled(),
+				onRes = R.drawable.ic_disabled,
+				offRes = R.drawable.ic_disabled_off,
+				description = stringResource(R.string.exclude_disabled_apps),
+				onClick = { viewModel.onDisabledClick() }
+			)
+		},
+		header = {
+			// 搜索栏悬浮顶栏下方：展开/收起时高度平滑变化，列表内容随 padding 一起移动
+			AnimatedVisibility(
+				visible = searchActive,
+				enter = fadeIn(tween(190)) + expandVertically(spring(dampingRatio = 0.88f, stiffness = 420f)),
+				exit = fadeOut(tween(140)) + shrinkVertically(spring(dampingRatio = 0.9f, stiffness = 480f))
+			) {
+				UiSearchBar(
+					query = query,
+					onQueryChange = { query = it },
+					placeholder = stringResource(R.string.search_hint),
+					onSearch = {
+						if (trimmed.length >= MIN_SEARCH_QUERY_LENGTH) {
+							searchViewModel.search(trimmed, force = true)
+						}
+					},
+					onCancel = closeSearch,
+					focusRequestKey = focusRequestKey
 				)
 			}
-		)
-
-		if (searchActive) {
-			UiSearchBar(
-				query = query,
-				onQueryChange = { query = it },
-				placeholder = stringResource(R.string.search_hint),
-				onSearch = {
-					if (trimmed.length >= MIN_SEARCH_QUERY_LENGTH) {
-						searchViewModel.search(trimmed, force = true)
-					}
-				},
-				onCancel = closeSearch,
-				focusRequestKey = focusRequestKey
-			)
 		}
-
+	) { pad ->
+		ReportPageListState(listState)
+		val listPadding = PaddingValues(
+			start = 12.dp,
+			end = 12.dp,
+			top = pad.calculateTopPadding() + 8.dp,
+			bottom = pad.calculateBottomPadding() + 8.dp
+		)
 		UiPullToRefresh(
+			modifier = Modifier.fillMaxSize(),
+			indicatorPadding = PaddingValues(top = pad.calculateTopPadding()),
 			isRefreshing = refreshing,
 			onRefresh = { viewModel.refresh(load = false) }
 		) {
@@ -227,7 +259,7 @@ fun AppsScreen(
 			if (refreshing) {
 				RefreshingView(stringResource(R.string.refreshing_apps))
 			} else when (state) {
-				is AppsUiState.Loading -> LoadingList()
+				is AppsUiState.Loading -> LoadingList(contentPadding = listPadding)
 
 				AppsUiState.Error -> ErrorState()
 
@@ -236,6 +268,7 @@ fun AppsScreen(
 						localMatches = localMatches,
 						searchState = searchState,
 						listState = listState,
+						contentPadding = listPadding,
 						onAppClick = { infoTarget = it },
 						onIgnore = onIgnoreRequest,
 						onInstall = { update -> searchViewModel.install(update, handler) },
@@ -244,7 +277,7 @@ fun AppsScreen(
 
 					state.apps.isEmpty() -> EmptyState(stringResource(R.string.no_apps))
 
-					else -> AppList(state = listState) {
+					else -> AppList(state = listState, contentPadding = listPadding) {
 						// 只读到个位数应用，几乎可以断定是系统没放行「获取已安装的应用信息」
 						// （小米等 ROM 会在首次调用 getInstalledPackages 时弹窗，未授权就只返回自身）。
 						// 此前这里什么都不提示，用户看到的就是「应用列表是空的、出现得很慢」。
@@ -257,7 +290,8 @@ fun AppsScreen(
 							InstalledCard(
 								app = app,
 								onClick = { infoTarget = app },
-								onIgnore = { onIgnoreRequest(app) }
+								onIgnore = { onIgnoreRequest(app) },
+								modifier = Modifier.animateItem()
 							)
 						}
 					}
@@ -301,6 +335,7 @@ private fun SearchResultsContent(
 	localMatches: List<AppInstalled>,
 	searchState: SearchUiState,
 	listState: androidx.compose.foundation.lazy.LazyListState,
+	contentPadding: PaddingValues,
 	onAppClick: (AppInstalled) -> Unit,
 	onIgnore: (AppInstalled) -> Unit,
 	onInstall: (AppUpdate) -> Unit,
@@ -315,7 +350,7 @@ private fun SearchResultsContent(
 		return
 	}
 	if (localMatches.isEmpty() && loading) {
-		LoadingList()
+		LoadingList(contentPadding = contentPadding)
 		return
 	}
 	if (localMatches.isEmpty() && error) {
@@ -323,7 +358,7 @@ private fun SearchResultsContent(
 		return
 	}
 
-	AppList(state = listState) {
+	AppList(state = listState, contentPadding = contentPadding) {
 		if (localMatches.isNotEmpty()) {
 			item(key = "search-header-installed", contentType = TYPE_SEARCH_HEADER) {
 				SearchSectionHeader(stringResource(R.string.search_section_installed), localMatches.size)
@@ -332,7 +367,8 @@ private fun SearchResultsContent(
 				InstalledCard(
 					app = app,
 					onClick = { onAppClick(app) },
-					onIgnore = { onIgnore(app) }
+					onIgnore = { onIgnore(app) },
+					modifier = Modifier.animateItem()
 				)
 			}
 		}
@@ -346,7 +382,8 @@ private fun SearchResultsContent(
 					UpdateCard(
 						update = update,
 						onInstall = { onInstall(update) },
-						onClick = { onUpdateClick(update) }
+						onClick = { onUpdateClick(update) },
+						modifier = Modifier.animateItem()
 					)
 				}
 			}

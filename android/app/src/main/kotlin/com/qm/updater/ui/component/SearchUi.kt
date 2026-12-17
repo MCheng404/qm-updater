@@ -1,12 +1,14 @@
 package com.qm.updater.ui.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -22,11 +24,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.Text
 import androidx.compose.ui.unit.dp
 import com.qm.updater.R
 import com.qm.updater.ui.frontend.LocalUiFrontend
@@ -35,9 +41,10 @@ import com.qm.updater.ui.frontend.UiIcon
 import com.qm.updater.ui.frontend.UiIconButton
 import com.qm.updater.ui.frontend.UiTextField
 import com.qm.updater.ui.frontend.UiText
-import com.qm.updater.ui.frontend.UiTextButton
 import com.qm.updater.ui.frontend.UiTextStyle
 import com.qm.updater.ui.frontend.frontendColors
+import io.github.neoruaa.glasmio.core.IosTypography
+import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.ui.GlasmioSearchBar
 import kotlinx.coroutines.delay
 
@@ -72,6 +79,9 @@ fun UiSearchBar(
 		runCatching { focusRequester.requestFocus() }
 	}
 
+	// 搜索栏已展开时，系统返回键直接退出搜索（与取消按钮等价）
+	BackHandler(onBack = onCancel)
+
 	if (LocalUiFrontend.current == UiFrontend.LIQUID_GLASS) {
 		var glassQuery by remember {
 			mutableStateOf(TextFieldValue(query, selection = TextRange(query.length)))
@@ -83,10 +93,11 @@ fun UiSearchBar(
 			}
 		}
 		LaunchedEffect(focusRequestKey) { glassActive = true }
-		Row(
-			modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-			verticalAlignment = Alignment.CenterVertically
-		) {
+		val glassColors = LocalGlassColors.current
+		// 只保留 Glasmio 搜索条自带的关闭按钮与系统返回键，不再在外部重复放「取消」。
+		// 占位提示不交给 GlasmioSearchBar：其内部 Text 未限制行数，长文案会折成两行撑破搜索框；
+		// 这里清空库内占位并在输入框文本起始位置叠加一行省略号提示，保持单行对齐。
+		Box(modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
 			GlasmioSearchBar(
 				query = glassQuery,
 				onQueryChange = { next ->
@@ -100,9 +111,9 @@ fun UiSearchBar(
 					focusManager.clearFocus()
 					onCancel()
 				},
-				placeholder = placeholder,
-				closeContentDescription = stringResource(R.string.clear_search),
-				modifier = Modifier.weight(1f),
+				placeholder = "",
+				closeContentDescription = stringResource(R.string.search_close),
+				modifier = Modifier.fillMaxWidth(),
 				onSearch = {
 					glassActive = false
 					focusManager.clearFocus()
@@ -110,15 +121,22 @@ fun UiSearchBar(
 				},
 				focusRequester = focusRequester
 			)
-			Spacer(Modifier.width(2.dp))
-			UiTextButton(
-				text = stringResource(R.string.search_cancel),
-				onClick = {
-					glassActive = false
-					focusManager.clearFocus()
-					onCancel()
-				}
-			)
+			if (glassQuery.text.isEmpty()) {
+				Text(
+					text = placeholder,
+					style = IosTypography.body,
+					color = glassColors.tertiaryContent,
+					fontWeight = FontWeight.Medium,
+					maxLines = 1,
+					softWrap = false,
+					overflow = TextOverflow.Ellipsis,
+					modifier = Modifier
+						.align(Alignment.CenterStart)
+						// 与 GlasmioSearchBar 内部输入区对齐：左侧 11dp + 图标 20dp + 间距 4dp；
+						// 右侧避开 10dp 内边距与 56dp 关闭按钮区域。
+						.padding(start = 35.dp, end = 66.dp)
+				)
+			}
 		}
 	} else {
 		val colors = frontendColors()
@@ -137,27 +155,20 @@ fun UiSearchBar(
 					focusManager.clearFocus()
 					onSearch()
 				}),
-				trailingIcon = if (query.isNotEmpty()) {
-					{
-						UiIconButton(onClick = { onQueryChange("") }) {
-							UiIcon(
-								imageVector = Icons.Rounded.Close,
-								contentDescription = stringResource(R.string.clear_search),
-								tint = colors.secondaryText,
-								size = 18.dp
-							)
-						}
+				// 输入框尾部只保留一个关闭按钮：点击即清空查询并退出搜索，
+				// 避免顶栏搜索图标、输入框清除按钮、外部「取消」同时出现。
+				trailingIcon = {
+					UiIconButton(onClick = {
+						focusManager.clearFocus()
+						onCancel()
+					}) {
+						UiIcon(
+							imageVector = Icons.Rounded.Close,
+							contentDescription = stringResource(R.string.search_close),
+							tint = colors.secondaryText,
+							size = 18.dp
+						)
 					}
-				} else {
-					null
-				}
-			)
-			Spacer(Modifier.width(4.dp))
-			UiTextButton(
-				text = stringResource(R.string.search_cancel),
-				onClick = {
-					focusManager.clearFocus()
-					onCancel()
 				}
 			)
 		}

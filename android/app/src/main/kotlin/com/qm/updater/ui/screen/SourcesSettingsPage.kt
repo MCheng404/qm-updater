@@ -18,6 +18,7 @@ import com.qm.updater.R
 import com.qm.updater.data.official.OfficialSitePresets
 import com.qm.updater.data.official.parseOfficialCustomSites
 import com.qm.updater.ui.component.SettingsSubPage
+import com.qm.updater.ui.frontend.LocalSettingsListState
 import com.qm.updater.ui.frontend.UiArrowRow
 import com.qm.updater.ui.frontend.UiGroup
 import com.qm.updater.ui.frontend.UiNote
@@ -43,7 +44,7 @@ fun SourcesSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	val s = vm.state().collectAsStateWithLifecycle().value
 
 	SettingsSubPage(title = stringResource(R.string.settings_sources), onBack = onBack) { pad ->
-		LazyColumn(modifier = Modifier, contentPadding = pad) {
+		LazyColumn(modifier = Modifier, state = LocalSettingsListState.current, contentPadding = pad) {
 			item {
 				UiSectionTitle(stringResource(R.string.sources_group_domestic))
 				UiGroup {

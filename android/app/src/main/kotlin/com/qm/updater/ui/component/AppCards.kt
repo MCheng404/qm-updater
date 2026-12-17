@@ -5,11 +5,17 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.util.Log
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,18 +31,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -317,7 +328,8 @@ fun UpdateGroupCard(
 	onInstall: (AppUpdate) -> Unit,
 	onIgnore: (AppUpdate) -> Unit,
 	modifier: Modifier = Modifier,
-	onClick: ((AppUpdate) -> Unit)? = null
+	onClick: ((AppUpdate) -> Unit)? = null,
+	sourcesAlwaysExpanded: Boolean = false
 ) {
 	if (candidates.isEmpty()) return
 	val packageName = candidates.first().packageName
@@ -400,7 +412,8 @@ fun UpdateGroupCard(
 				SourceSelector(
 					candidates = candidates,
 					selectedIndex = index,
-					onSelect = { selectedIndex = it }
+					onSelect = { selectedIndex = it },
+					alwaysExpanded = sourcesAlwaysExpanded
 				)
 			}
 
@@ -428,15 +441,17 @@ fun UpdateGroupCard(
 private fun SourceSelector(
 	candidates: List<AppUpdate>,
 	selectedIndex: Int,
-	onSelect: (Int) -> Unit
+	onSelect: (Int) -> Unit,
+	alwaysExpanded: Boolean = false
 ) {
 	val colors = frontendColors()
+	val selected = candidates.getOrNull(selectedIndex) ?: candidates.first()
 	if (candidates.size == 1) {
 		Row(verticalAlignment = Alignment.CenterVertically) {
-			SourceBadge(candidates.first().source)
+			SourceBadge(selected.source)
 			Spacer(Modifier.width(6.dp))
 			UiText(
-				text = candidates.first().source.name,
+				text = selected.source.name,
 				style = UiTextStyle.Tiny,
 				color = colors.secondaryText
 			)
@@ -444,35 +459,107 @@ private fun SourceSelector(
 		return
 	}
 
-	Row(
-		verticalAlignment = Alignment.CenterVertically,
-		horizontalArrangement = Arrangement.spacedBy(6.dp)
-	) {
-		candidates.forEachIndexed { index, candidate ->
-			val isSelected = index == selectedIndex
-			Box(
+	// 用户手动展开状态：按包名记住，滚动往返不丢失；「始终展开」开启时强制展开
+	var manualExpanded by rememberSaveable(selected.packageName) { mutableStateOf(false) }
+	val expanded = alwaysExpanded || manualExpanded
+
+	Column(modifier = Modifier.fillMaxWidth()) {
+		Row(
+			modifier = Modifier.fillMaxWidth(),
+			verticalAlignment = Alignment.CenterVertically
+		) {
+			SourceBadge(selected.source, size = 16.dp)
+			Spacer(Modifier.width(6.dp))
+			UiText(
+				text = selected.source.name,
+				style = UiTextStyle.Tiny,
+				color = colors.secondaryText,
+				maxLines = 1,
+				overflow = TextOverflow.Ellipsis,
+				modifier = Modifier.weight(1f, fill = false)
+			)
+			Spacer(Modifier.width(6.dp))
+			// 「共 N 个来源」从静态文字改为展开按钮；展开后显示该应用全部来源的完整列表。
+			Row(
 				modifier = Modifier
-					.size(24.dp)
-					.clip(RoundedCornerShape(7.dp))
-					.background(if (isSelected) colors.accentContainer else colors.chipContainer)
-					.clickable { onSelect(index) },
-				contentAlignment = Alignment.Center
+					.clip(RoundedCornerShape(50))
+					.background(colors.chipContainer)
+					.then(
+						if (alwaysExpanded) Modifier else Modifier.clickable { manualExpanded = !manualExpanded }
+					)
+					.padding(horizontal = 8.dp, vertical = 4.dp),
+				verticalAlignment = Alignment.CenterVertically
 			) {
-				Image(
-					painter = painterResource(candidate.source.resourceId),
-					contentDescription = candidate.source.name,
-					contentScale = ContentScale.Fit,
-					modifier = Modifier.size(17.dp)
+				UiText(
+					text = sourceLabel(candidates.size),
+					style = UiTextStyle.Tiny,
+					color = colors.secondaryText,
+					maxLines = 1
+				)
+				Spacer(Modifier.width(2.dp))
+				UiIcon(
+					imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+					contentDescription = stringResource(
+						if (expanded) R.string.source_list_collapse else R.string.source_list_expand
+					),
+					tint = colors.secondaryText,
+					size = 15.dp
 				)
 			}
 		}
-		UiText(
-			text = sourceLabel(candidates.size),
-			style = UiTextStyle.Tiny,
-			color = colors.secondaryText,
-			maxLines = 1,
-			overflow = TextOverflow.Ellipsis
-		)
+
+		AnimatedVisibility(
+			visible = expanded,
+			enter = expandVertically(spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150)),
+			exit = shrinkVertically(spring(dampingRatio = 0.92f, stiffness = 480f)) + fadeOut(tween(120))
+		) {
+			Column(
+				modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+				verticalArrangement = Arrangement.spacedBy(2.dp)
+			) {
+				candidates.forEachIndexed { index, candidate ->
+					val isSelected = index == selectedIndex
+					Row(
+						modifier = Modifier
+							.fillMaxWidth()
+							.clip(RoundedCornerShape(10.dp))
+							.background(if (isSelected) colors.accentContainer else Color.Transparent)
+							.clickable { onSelect(index) }
+							.padding(horizontal = 6.dp, vertical = 5.dp),
+						verticalAlignment = Alignment.CenterVertically
+					) {
+						SourceBadge(candidate.source, size = 16.dp)
+						Spacer(Modifier.width(8.dp))
+						Column(modifier = Modifier.weight(1f)) {
+							UiText(
+								text = candidate.source.name,
+								style = UiTextStyle.Tiny,
+								color = if (isSelected) colors.primary else colors.onSurface,
+								maxLines = 1,
+								overflow = TextOverflow.Ellipsis
+							)
+							if (candidate.version.isNotBlank()) {
+								UiText(
+									text = candidate.version,
+									style = UiTextStyle.Tiny,
+									color = colors.secondaryText,
+									maxLines = 1,
+									overflow = TextOverflow.Ellipsis
+								)
+							}
+						}
+						if (isSelected) {
+							UiIcon(
+								imageVector = Icons.Rounded.Check,
+								contentDescription = null,
+								tint = colors.primary,
+								size = 16.dp
+							)
+						}
+					}
+				}
+			}
+		}
 	}
 }
 

@@ -28,7 +28,7 @@ object Migrations {
             // v1：国内线路默认生效。
             // 0 号选项是「直连官方」，属于历史默认值；迁移到 1 号（已实测可用）：
             //   · F-Droid  -> 1 = 清华 TUNA 镜像
-            //   · GitHub   -> 1 = gh-proxy.com 加速
+            //   · GitHub   -> 1 = gh-proxy.org（实测支持 API；历史上 1 号曾指向已失效的 ghproxy.net）
             runCatching {
                 prefs.fdroidMirrorId.put(1)
                 prefs.githubProxyId.put(1)

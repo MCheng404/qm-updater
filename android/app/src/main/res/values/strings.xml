@@ -115,6 +115,10 @@
     <string name="github_proxy">GitHub accelerator</string>
     <string name="github_custom_proxy">Custom accelerator prefix</string>
     <string name="github_proxy_downloads">Proxy GitHub downloads</string>
+    <string name="github_nodes_refresh">Refresh accelerator nodes</string>
+    <string name="github_nodes_refresh_summary">Fetch and validate the latest node list from multiple mirrors (no speed test)</string>
+    <string name="github_nodes_refreshed">Updated %1$d accelerator nodes</string>
+    <string name="github_nodes_refresh_failed">Refresh failed: %1$s</string>
     <string name="fdroid_mirror">F-Droid repository</string>
     <string name="fdroid_custom_url">Custom F-Droid repo URL</string>
     <string name="izzy_mirror">IzzyOnDroid repository</string>
@@ -145,6 +149,16 @@
         <item quantity="one">%1$d source</item>
         <item quantity="other">%1$d sources</item>
     </plurals>
+    <string name="source_list_expand">Expand source list</string>
+    <string name="source_list_collapse">Collapse source list</string>
+    <string name="update_list_group">Update list</string>
+    <string name="update_sources_always_expanded">Always expand source list</string>
+    <string name="update_sources_always_expanded_summary">Show all sources directly in each update card instead of collapsing them behind an expand button</string>
+
+    <!-- Global install progress above the bottom bar -->
+    <string name="install_banner_updating">Updating %1$s</string>
+    <string name="install_banner_unknown_app">App</string>
+    <string name="install_banner_percent">%1$d%%</string>
 
     <!-- Update scope + sectioned list -->
     <string name="settings_update_scope">Update scope</string>
@@ -342,8 +356,11 @@
     <string name="start_screen_search">Apps search</string>
     <string name="start_screen_updates">Updates</string>
     <string name="start_screen_settings">Settings</string>
+    <string name="floating_bottom_bar">Floating bottom bar</string>
+    <string name="floating_bottom_bar_summary">Use Miuix’s official floating capsule bar; Liquid Glass always uses a floating bar</string>
     <string name="dock_search_button">Search button in bottom bar</string>
     <string name="dock_search_button_summary">Show a separate search button on the right (iOS style); opens search in the current screen</string>
+    <string name="dock_search_button_requires_floating">Only available with a floating bottom bar. Turn on Floating bottom bar first</string>
 
     <!-- Download acceleration (Yukitoki multi-thread segmented downloads) -->
     <string name="settings_group_download">Downloads and acceleration</string>

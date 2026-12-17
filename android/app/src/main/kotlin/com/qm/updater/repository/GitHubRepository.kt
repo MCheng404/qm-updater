@@ -19,6 +19,7 @@ import com.qm.updater.prefs.Prefs
 import com.qm.updater.service.GitHubService
 import com.qm.updater.util.filterVersionTag
 import io.github.g00fy2.versioncompare.Version
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
@@ -27,27 +28,30 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.timeout
 import kotlinx.coroutines.TimeoutCancellationException
+import retrofit2.HttpException
 import kotlin.time.Duration.Companion.milliseconds
 import java.util.Scanner
 
 
 class GitHubRepository(
     private val service: GitHubService,
-    private val prefs: Prefs
+    private val prefs: Prefs,
+    private val fallback: GitHubReleaseFallback
 ) {
 
     companion object {
         private const val TAG = "GitHubRepository"
 
-        /** 单个仓库的硬超时。 */
-        private const val CHECK_DEADLINE_MS = 20_000L
-
         /** 自身更新指向本仓库（monorepo：安卓端在 android/ 子目录）。 */
         const val SELF_REPO_OWNER = "MCheng404"
         const val SELF_REPO_NAME = "qm-updater"
 
-        /** 安卓发布使用的标签前缀，例如 `app-v3.2.0`。 */
+        /** 安卓发布使用的标签前缀，例如 `app-v3.2.0`；当前 CI 也直接使用 `v2.5.0`，两种都兼容。 */
         const val SELF_TAG_PREFIX = "app-v"
+        private val SELF_SEMVER_TAG = Regex("^v\\d")
+
+        /** 单个仓库的硬超时。 */
+        private const val CHECK_DEADLINE_MS = 20_000L
     }
 
     /**
@@ -136,8 +140,8 @@ class GitHubRepository(
      * 因此 versionCode 填 0 不会被误杀。
      */
     private fun selfCheck() = flow {
-        val releases = service.getReleases(SELF_REPO_OWNER, SELF_REPO_NAME)
-            .filter { it.tag_name.startsWith(SELF_TAG_PREFIX) }
+        val releases = fetchReleases(SELF_REPO_OWNER, SELF_REPO_NAME)
+            .filter { isSelfTag(it.tag_name) }
             .filter { filterPreRelease(it) }
             .filter { findApkAsset(it.assets).isNotEmpty() }
 
@@ -185,7 +189,7 @@ class GitHubRepository(
         currentVersion: String,
         extra: Regex?
     ) = flow {
-        val r = service.getReleases(user, repo)
+        val r = fetchReleases(user, repo)
         val releases = if (packageName == "com.qm.updater.ci") {
             // TODO: Find a better way to do this
             r.filter { it.name.contains("CI-Release-3.x")}
@@ -223,9 +227,52 @@ class GitHubRepository(
         Log.e(TAG, "检查 $packageName 失败。", it)
     }
 
-    /** 从 `app-v3.2.0` 解析出版本对象；标签不匹配时返回 null。 */
+    /**
+     * 优先走 REST API；遇到限流（403/429）、节点不支持 API、网络异常或 5xx 时，
+     * 自动回退到无需 API 配额的 Releases Atom + expanded_assets 公开页面。
+     * 404 表示仓库/Release 确实不存在，直接返回空列表，不再浪费一次网页请求。
+     */
+    private suspend fun fetchReleases(user: String, repo: String): List<GitHubRelease> {
+        return try {
+            service.getReleases(user, repo)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpException) {
+            if (e.code() == 404) return emptyList()
+            fallbackReleases(user, repo, e)
+        } catch (e: Exception) {
+            fallbackReleases(user, repo, e)
+        }
+    }
+
+    private suspend fun fallbackReleases(user: String, repo: String, cause: Exception): List<GitHubRelease> {
+        Log.w(
+            TAG,
+            "GitHub API 获取 $user/$repo 失败（${cause.message ?: cause.javaClass.simpleName}），回退 Releases Atom/网页通道。"
+        )
+        return try {
+            fallback.getReleases(user, repo).also {
+                Log.i(TAG, "Releases 网页回退成功：$user/$repo，共 ${it.size} 条。")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.addSuppressed(cause)
+            throw e
+        }
+    }
+
+    private fun isSelfTag(tag: String): Boolean =
+        tag.startsWith(SELF_TAG_PREFIX) || SELF_SEMVER_TAG.containsMatchIn(tag)
+
+    /** 从 `app-v3.2.0` 或 `v2.5.0` 解析出版本对象；标签不匹配时返回 null。 */
     private fun parseSelfVersion(tag: String) = runCatching {
-        Version(tag.removePrefix(SELF_TAG_PREFIX))
+        val normalized = when {
+            tag.startsWith(SELF_TAG_PREFIX) -> tag.removePrefix(SELF_TAG_PREFIX)
+            tag.startsWith("v") -> tag.removePrefix("v")
+            else -> tag
+        }
+        Version(normalized)
     }.getOrNull()
 
     private fun getVersions(name: String) = runCatching {

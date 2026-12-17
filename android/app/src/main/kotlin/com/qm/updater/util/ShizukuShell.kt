@@ -61,17 +61,26 @@ object ShizukuShell {
             // 第三参数 dir 传 "/"：Shizuku 以 shell 身份运行，工作目录给个一定存在的路径
             val process = Shizuku.newProcess(arrayOf("/system/bin/sh", "-c", command), null, "/")
             var output = ""
-            // 与 RootShell 同样的坑：流必须在独立线程读，
-            // 否则进程迟迟不退出时 waitFor 的超时永远等不到执行。
+            // 与 RootShell 同样的坑：stdout/stderr 都必须在独立线程读，否则进程迟迟不退出时
+            // waitFor 的超时永远等不到执行；stderr 管道写满还会让远端进程阻塞在写错误上。
             val reader = Thread {
                 output = runCatching {
                     process.inputStream.bufferedReader().use { it.readText() }
                 }.getOrDefault("")
             }.apply { isDaemon = true }
+            val stderrDrain = Thread {
+                runCatching { process.errorStream.bufferedReader().use { it.readText() } }
+            }.apply { isDaemon = true }
             reader.start()
+            stderrDrain.start()
 
             val finished = process.waitFor(EXEC_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
-            if (!finished) process.destroy() else reader.join(1000)
+            if (!finished) {
+                process.destroy()
+            } else {
+                reader.join(1000)
+                stderrDrain.join(300)
+            }
             val code = if (finished) runCatching { process.exitValue() }.getOrDefault(-1) else -1
             ExecResult(code == 0, code, output.trim(), "")
         }.getOrElse {

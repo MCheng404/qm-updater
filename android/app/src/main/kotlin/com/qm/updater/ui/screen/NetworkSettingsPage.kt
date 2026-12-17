@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
 import com.qm.updater.ui.component.SettingsSubPage
+import com.qm.updater.ui.frontend.LocalSettingsListState
 import com.qm.updater.ui.frontend.UiArrowRow
 import com.qm.updater.ui.frontend.UiButton
 import com.qm.updater.ui.frontend.UiDialog
@@ -57,13 +59,14 @@ import com.qm.updater.viewmodel.SettingsViewModel
 fun NetworkSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	val s = vm.state().collectAsStateWithLifecycle().value
 	val diagnostics by vm.diagnostics().collectAsStateWithLifecycle()
+	val mirrorRevision = vm.mirrorRevision().collectAsStateWithLifecycle().value
 	var showDiagnostics by remember { mutableStateOf(false) }
-	val githubItems = Mirrors.githubProxies.map { mirrorOptionLabel(it) }
+	val githubItems = if (mirrorRevision >= 0) Mirrors.githubProxies.map { mirrorOptionLabel(it) } else emptyList()
 	val fdroidItems = Mirrors.fdroidMirrors.map { mirrorOptionLabel(it) }
 	val izzyItems = Mirrors.izzyMirrors.map { mirrorOptionLabel(it) }
 
 	SettingsSubPage(title = stringResource(R.string.settings_china_sources), onBack = onBack) { pad ->
-		LazyColumn(modifier = Modifier, contentPadding = pad) {
+		LazyColumn(modifier = Modifier, state = LocalSettingsListState.current, contentPadding = pad) {
 			item {
 				UiSectionTitle(stringResource(R.string.settings_group_line))
 				UiGroup {
@@ -97,6 +100,19 @@ fun NetworkSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 						title = stringResource(R.string.github_proxy_downloads),
 						checked = s.githubProxyDownloads,
 						onCheckedChange = vm::setGithubProxyDownloads
+					)
+					UiArrowRow(
+						title = stringResource(R.string.github_nodes_refresh),
+						summary = stringResource(R.string.github_nodes_refresh_summary),
+						leading = {
+							UiIcon(
+								imageVector = Icons.Rounded.Refresh,
+								contentDescription = null,
+								tint = frontendColors().primary,
+								size = 22.dp
+							)
+						},
+						onClick = { vm.refreshGithubNodes() }
 					)
 				}
 			}
@@ -180,7 +196,7 @@ fun ProxySettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	val s = vm.state().collectAsStateWithLifecycle().value
 
 	SettingsSubPage(title = stringResource(R.string.settings_proxy), onBack = onBack) { pad ->
-		LazyColumn(modifier = Modifier, contentPadding = pad) {
+		LazyColumn(modifier = Modifier, state = LocalSettingsListState.current, contentPadding = pad) {
 			item {
 				UiGroup {
 					UiSwitchRow(

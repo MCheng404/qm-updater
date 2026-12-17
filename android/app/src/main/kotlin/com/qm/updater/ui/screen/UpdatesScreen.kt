@@ -1,10 +1,18 @@
 package com.qm.updater.ui.screen
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -47,12 +55,13 @@ import com.qm.updater.ui.component.RefreshingView
 import com.qm.updater.ui.component.UiSearchBar
 import com.qm.updater.ui.component.UpdateGroupCard
 import com.qm.updater.ui.component.groupByPackage
+import com.qm.updater.ui.frontend.ReportPageListState
 import com.qm.updater.ui.frontend.UiIcon
 import com.qm.updater.ui.frontend.UiIconButton
+import com.qm.updater.ui.frontend.UiPage
 import com.qm.updater.ui.frontend.UiPullToRefresh
 import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextStyle
-import com.qm.updater.ui.frontend.UiTopBar
 import com.qm.updater.ui.frontend.frontendColors
 import com.qm.updater.util.isSystemApp
 import com.qm.updater.viewmodel.UpdatesViewModel
@@ -85,7 +94,12 @@ private fun scannedLine(scannedApps: Int): String =
  * 搜索激活时只展示命中的分段（用户应用 / 系统应用），不再显示空分段的占位说明。
  */
 @Composable
-fun UpdatesScreen(viewModel: UpdatesViewModel, searchToken: Long = 0L) {
+fun UpdatesScreen(
+	viewModel: UpdatesViewModel,
+	searchToken: Long = 0L,
+	sourcesAlwaysExpanded: Boolean = false,
+	resetToken: Long = 0L
+) {
 	val state = viewModel.state().collectAsStateWithLifecycle().value
 	val refreshing = viewModel.refreshing().collectAsStateWithLifecycle().value
 	val handler = LocalUriHandler.current
@@ -99,9 +113,18 @@ fun UpdatesScreen(viewModel: UpdatesViewModel, searchToken: Long = 0L) {
 	var query by rememberSaveable { mutableStateOf("") }
 	var focusRequestKey by rememberSaveable { mutableLongStateOf(0L) }
 	var handledSearchToken by rememberSaveable { mutableLongStateOf(0L) }
+	var handledResetToken by rememberSaveable { mutableLongStateOf(0L) }
 
-	// 底栏搜索按钮 / 启动偏好触发：展开搜索并自动聚焦
-	LaunchedEffect(searchToken) {
+	// 离开页面后再次返回：先重置搜索（收起并清空关键词），
+	// 若本次返回同时由底栏搜索按钮触发（searchToken 也递增），再重新展开一个干净的搜索框。
+	// 底栏搜索按钮 / 启动偏好触发：展开搜索并自动聚焦。
+	LaunchedEffect(searchToken, resetToken) {
+		if (resetToken > handledResetToken) {
+			handledResetToken = resetToken
+			searchActive = false
+			query = ""
+			focusManager.clearFocus()
+		}
 		if (searchToken > handledSearchToken) {
 			handledSearchToken = searchToken
 			searchActive = true
@@ -121,58 +144,68 @@ fun UpdatesScreen(viewModel: UpdatesViewModel, searchToken: Long = 0L) {
 		runCatching { listState.scrollToItem(0) }
 	}
 
-	Column {
-		UiTopBar(
-			title = stringResource(R.string.tab_updates),
-			actions = {
+	UiPage(
+		title = stringResource(R.string.tab_updates),
+		listState = listState,
+		actions = {
+			// 搜索已展开时隐藏顶栏搜索图标：关闭搜索只保留搜索框自带的关闭按钮
+			if (!searchActive) {
 				UiIconButton(onClick = {
-					if (searchActive) {
-						closeSearch()
-					} else {
-						searchActive = true
-						focusRequestKey++
-					}
+					searchActive = true
+					focusRequestKey++
 				}) {
 					UiIcon(
-						imageVector = if (searchActive) Icons.Rounded.Close else Icons.Rounded.Search,
-						contentDescription = stringResource(
-							if (searchActive) R.string.search_close else R.string.tab_search
-						),
-						tint = if (searchActive) colors.primary else colors.onSurface,
-						size = 22.dp
-					)
-				}
-				UiIconButton(onClick = { viewModel.installAll() }) {
-					UiIcon(
-						imageVector = Icons.Rounded.Download,
-						contentDescription = stringResource(R.string.install_all),
-						tint = colors.primary,
-						size = 22.dp
-					)
-				}
-				UiIconButton(onClick = { viewModel.refresh() }) {
-					UiIcon(
-						imageVector = Icons.Rounded.Refresh,
-						contentDescription = stringResource(R.string.refresh_updates),
+						imageVector = Icons.Rounded.Search,
+						contentDescription = stringResource(R.string.tab_search),
 						tint = colors.onSurface,
 						size = 22.dp
 					)
 				}
 			}
-		)
-
-		if (searchActive) {
-			UiSearchBar(
-				query = query,
-				onQueryChange = { query = it },
-				placeholder = stringResource(R.string.search_updates_hint),
-				onSearch = { focusManager.clearFocus() },
-				onCancel = closeSearch,
-				focusRequestKey = focusRequestKey
-			)
+			UiIconButton(onClick = { viewModel.installAll() }) {
+				UiIcon(
+					imageVector = Icons.Rounded.Download,
+					contentDescription = stringResource(R.string.install_all),
+					tint = colors.primary,
+					size = 22.dp
+				)
+			}
+			UiIconButton(onClick = { viewModel.refresh() }) {
+				UiIcon(
+					imageVector = Icons.Rounded.Refresh,
+					contentDescription = stringResource(R.string.refresh_updates),
+					tint = colors.onSurface,
+					size = 22.dp
+				)
+			}
+		},
+		header = {
+			AnimatedVisibility(
+				visible = searchActive,
+				enter = fadeIn(tween(190)) + expandVertically(spring(dampingRatio = 0.88f, stiffness = 420f)),
+				exit = fadeOut(tween(140)) + shrinkVertically(spring(dampingRatio = 0.9f, stiffness = 480f))
+			) {
+				UiSearchBar(
+					query = query,
+					onQueryChange = { query = it },
+					placeholder = stringResource(R.string.search_updates_hint),
+					onSearch = { focusManager.clearFocus() },
+					onCancel = closeSearch,
+					focusRequestKey = focusRequestKey
+				)
+			}
 		}
-
+	) { pad ->
+		ReportPageListState(listState)
+		val listPadding = PaddingValues(
+			start = 12.dp,
+			end = 12.dp,
+			top = pad.calculateTopPadding() + 8.dp,
+			bottom = pad.calculateBottomPadding() + 8.dp
+		)
 		UiPullToRefresh(
+			modifier = Modifier.fillMaxSize(),
+			indicatorPadding = PaddingValues(top = pad.calculateTopPadding()),
 			isRefreshing = refreshing,
 			// 下拉刷新不显示骨架屏，避免列表整体闪一下
 			onRefresh = { viewModel.refresh(load = false) }
@@ -181,7 +214,7 @@ fun UpdatesScreen(viewModel: UpdatesViewModel, searchToken: Long = 0L) {
 			if (refreshing) {
 				RefreshingView(stringResource(R.string.refreshing_updates))
 			} else when (state) {
-				UpdatesUiState.Loading -> LoadingList()
+				UpdatesUiState.Loading -> LoadingList(contentPadding = listPadding)
 
 				UpdatesUiState.Error -> ErrorState()
 
@@ -226,7 +259,7 @@ fun UpdatesScreen(viewModel: UpdatesViewModel, searchToken: Long = 0L) {
 							// 于是卡片可能被按标题那种纯文本项去测量 —— 实测表现为
 							// 「系统应用段的第一张卡片被撑到 1900px 高、内容错位，滚动后才恢复」。
 							// 声明后，卡片只会与卡片复用，结构不同的项各自独立。
-							AppList(state = listState) {
+							AppList(state = listState, contentPadding = listPadding) {
 								if (userGroups.isNotEmpty()) {
 									item(key = "header-user", contentType = TYPE_HEADER) {
 										SectionHeader(
@@ -243,7 +276,9 @@ fun UpdatesScreen(viewModel: UpdatesViewModel, searchToken: Long = 0L) {
 											candidates = candidates,
 											onInstall = { viewModel.install(it, handler) },
 											onIgnore = { viewModel.ignoreVersion(it.id) },
-											onClick = { infoTarget = it }
+											modifier = Modifier.animateItem(),
+											onClick = { infoTarget = it },
+											sourcesAlwaysExpanded = sourcesAlwaysExpanded
 										)
 									}
 								}
@@ -269,7 +304,9 @@ fun UpdatesScreen(viewModel: UpdatesViewModel, searchToken: Long = 0L) {
 											candidates = candidates,
 											onInstall = { viewModel.install(it, handler) },
 											onIgnore = { viewModel.ignoreVersion(it.id) },
-											onClick = { infoTarget = it }
+											modifier = Modifier.animateItem(),
+											onClick = { infoTarget = it },
+											sourcesAlwaysExpanded = sourcesAlwaysExpanded
 										)
 									}
 								} else if (!searching) {

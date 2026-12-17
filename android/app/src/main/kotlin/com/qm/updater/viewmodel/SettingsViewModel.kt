@@ -22,6 +22,7 @@ import com.qm.updater.util.mcp.McpServer
 import com.qm.updater.util.mcp.McpState
 import com.qm.updater.util.net.MirrorResolver
 import com.qm.updater.util.net.NetworkDiagnostics
+import com.qm.updater.util.net.NodeRefresher
 import com.qm.updater.worker.UpdatesWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,10 +77,13 @@ class SettingsViewModel(
 	private val diagnosticsState = MutableStateFlow<DiagnosticsState>(DiagnosticsState.Idle)
 	private val rootState = MutableStateFlow<RootState>(RootState.Unknown)
 	private val extensionOperation = MutableStateFlow(ExtensionOperation())
+	private val mirrorRevision = MutableStateFlow(0)
 
 	fun state(): StateFlow<SettingsSnapshot> = snapshot.asStateFlow()
 
 	fun screen(): StateFlow<SettingsUiState> = screenState.asStateFlow()
+
+	fun mirrorRevision(): StateFlow<Int> = mirrorRevision.asStateFlow()
 
 	fun diagnostics(): StateFlow<DiagnosticsState> = diagnosticsState.asStateFlow()
 
@@ -295,8 +299,14 @@ class SettingsViewModel(
 	/** 启动应用时默认进入的主界面（0 = 上次停留，1..4 = 固定界面）；下次启动生效。 */
 	fun setStartScreen(value: Int) = put { prefs.startScreen.put(value.coerceIn(0, com.qm.updater.data.ui.StartScreen.MAX)) }
 
-	/** 底栏右侧独立搜索按钮（iOS 风格）：即时生效并持久化，默认关闭。 */
+	/** Miuix 悬浮底栏：即时生效并持久化，默认开启。 */
+	fun setFloatingBottomBar(v: Boolean) = put { prefs.floatingBottomBar.put(v) }
+
+	/** 底栏右侧独立搜索按钮（iOS 风格，仅悬浮底栏可用）：即时生效并持久化，默认关闭。 */
 	fun setDockSearchButton(v: Boolean) = put { prefs.dockSearchButton.put(v) }
+
+	/** 更新卡片来源列表始终展开：即时生效并持久化，默认关闭。 */
+	fun setUpdateSourcesAlwaysExpanded(v: Boolean) = put { prefs.updateSourcesAlwaysExpanded.put(v) }
 
 	/** 界面背景样式：0 = 默认，1 = 纯色，2 = 自定义图片。 */
 	fun setBackgroundStyle(value: Int) = put { prefs.backgroundStyle.put(value.coerceIn(0, 2)) }
@@ -348,6 +358,29 @@ class SettingsViewModel(
 	fun setGithubProxyId(v: Int) = put { prefs.githubProxyId.put(v) }
 	fun setGithubCustomProxy(v: String) = put { prefs.githubCustomProxy.put(v.trim()) }
 	fun setGithubProxyDownloads(v: Boolean) = put { prefs.githubProxyDownloads.put(v) }
+
+	/**
+	 * 主动刷新 GitHub 加速节点表：多源回退拉取 → 校验 → 合并优先线路 → 写缓存。
+	 * 刷新完成后通知界面重建下拉项，并保持用户原先选中的线路值不因下标变化而漂移。
+	 */
+	fun refreshGithubNodes() {
+		viewModelScope.launch {
+			val result = NodeRefresher.refresh(prefs)
+			refresh()
+			mirrorRevision.value += 1
+			if (result.ok) {
+				snackBar.snackBar(
+					viewModelScope,
+					stringer.get(com.qm.updater.R.string.github_nodes_refreshed, result.count)
+				)
+			} else {
+				snackBar.snackBar(
+					viewModelScope,
+					stringer.get(com.qm.updater.R.string.github_nodes_refresh_failed, result.detail)
+				)
+			}
+		}
+	}
 
 	/** 当前实际生效的地址，供设置页展示，让用户确认改写结果符合预期。 */
 	fun effectiveGithubPrefix(): String = resolver.githubPrefix().ifEmpty {
@@ -574,7 +607,9 @@ class SettingsViewModel(
 		playTextAnimations = prefs.playTextAnimations.get(),
 		gpuAcceleration = prefs.gpuAcceleration.get(),
 		startScreen = prefs.startScreen.get(),
+		floatingBottomBar = prefs.floatingBottomBar.get(),
 		dockSearchButton = prefs.dockSearchButton.get(),
+		updateSourcesAlwaysExpanded = prefs.updateSourcesAlwaysExpanded.get(),
 		onboardingCompleted = prefs.onboardingCompleted.get(),
 		backgroundStyle = prefs.backgroundStyle.get(),
 		backgroundSolidColor = prefs.backgroundSolidColor.get(),

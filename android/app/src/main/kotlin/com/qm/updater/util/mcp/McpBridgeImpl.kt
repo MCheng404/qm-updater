@@ -26,8 +26,8 @@ import com.qm.updater.util.ApkInspector
 import com.qm.updater.util.AppLog
 import com.qm.updater.util.canSilentInstall
 import com.qm.updater.util.silentInstall
-import com.qm.updater.util.silentInstall
 import com.qm.updater.util.Downloader
+import com.qm.updater.util.InstallForegroundController
 import com.qm.updater.util.RootInstaller
 import com.qm.updater.util.RootShell
 import com.qm.updater.util.SessionInstaller
@@ -119,11 +119,15 @@ class McpBridgeImpl(
         }
 
         AppLog.log("McpBridge", "install：$packageName → " + target.version + "（来源 " + target.source.name + "）")
+        // 无界面场景也要拉起前台服务，避免后台下载/安装被系统回收；结束后按 id 释放。
+        InstallForegroundController.start(target.id, target.name)
         return try {
             installLink(target)
         } catch (t: Throwable) {
             AppLog.log("McpBridge", "install 失败：$packageName · " + (t.message ?: t.javaClass.simpleName))
             McpInstallResult(false, t.message ?: t.javaClass.simpleName)
+        } finally {
+            InstallForegroundController.stop(target.id)
         }
     }
 

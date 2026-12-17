@@ -1,13 +1,16 @@
 package com.qm.updater.ui.frontend
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -26,6 +30,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -38,8 +43,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.scaffold.GlasmioPullToRefreshBox
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioButton
+import io.github.neoruaa.glasmio.ui.GlasmioCard
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioSlider
 import io.github.neoruaa.glasmio.ui.GlasmioSwitch
@@ -102,9 +109,20 @@ fun UiInlineIconButton(
 		UiFrontend.LIQUID_GLASS -> {
 			val glass = LocalGlassColors.current
 			val shape = CircleShape
+			val interactionSource = remember { MutableInteractionSource() }
+			val pressed by interactionSource.collectIsPressedAsState()
+			val pressScale by animateFloatAsState(
+				targetValue = if (pressed && enabled) 0.88f else 1f,
+				animationSpec = spring(dampingRatio = 0.72f, stiffness = 900f),
+				label = "inlineIconPress"
+			)
 			Box(
 				modifier = modifier
 					.size(size)
+					.graphicsLayer {
+						scaleX = pressScale
+						scaleY = pressScale
+					}
 					.clip(shape)
 					.background(glass.container)
 					.border(
@@ -114,7 +132,7 @@ fun UiInlineIconButton(
 					)
 					.clickable(
 						enabled = enabled,
-						interactionSource = null,
+						interactionSource = interactionSource,
 						indication = null,
 						role = Role.Button,
 						onClick = onClick
@@ -197,39 +215,17 @@ fun UiCard(
 		}
 
 		UiFrontend.LIQUID_GLASS -> {
-			val glass = LocalGlassColors.current
-			val shape = RoundedCornerShape(26.dp)
-			val sheen = Brush.verticalGradient(
-				0f to Color.White.copy(alpha = if (glass.isDark) 0.09f else 0.26f),
-				0.46f to Color.Transparent
-			)
-			val borderColor = if (glass.isDark) {
-				Color.White.copy(alpha = 0.13f)
-			} else {
-				Color.White.copy(alpha = 0.52f)
+			// 使用 Glasmio 官方卡片：连续圆角、轻量 clipShapeInLayer 离屏层（不含 backdrop 着色器），
+			// 长列表里不会因为每项都做玻璃采样而掉帧。
+			GlasmioCard(
+				modifier = modifier.fillMaxWidth(),
+				onClick = onClick
+			) {
+				Column(
+					modifier = Modifier.padding(contentPadding),
+					content = content
+				)
 			}
-			Column(
-				modifier = modifier
-					.fillMaxWidth()
-					.clip(shape)
-					.background(glass.elevatedBackground)
-					.background(sheen)
-					.border(0.9.dp, borderColor, shape)
-					.then(
-						if (onClick != null) {
-							Modifier.clickable(
-								interactionSource = null,
-								indication = null,
-								role = Role.Button,
-								onClick = onClick
-							)
-						} else {
-							Modifier
-						}
-					)
-					.padding(contentPadding),
-				content = content
-			)
 		}
 	}
 }
@@ -396,12 +392,12 @@ fun UiDialog(
 	}
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UiPullToRefresh(
 	isRefreshing: Boolean,
 	onRefresh: () -> Unit,
 	modifier: Modifier = Modifier,
+	indicatorPadding: PaddingValues = PaddingValues(0.dp),
 	content: @Composable () -> Unit
 ) {
 	when (LocalUiFrontend.current) {
@@ -411,10 +407,11 @@ fun UiPullToRefresh(
 			modifier = modifier
 		) { content() }
 
-		UiFrontend.LIQUID_GLASS -> PullToRefreshBox(
+		UiFrontend.LIQUID_GLASS -> GlasmioPullToRefreshBox(
 			isRefreshing = isRefreshing,
 			onRefresh = onRefresh,
-			modifier = modifier
+			modifier = modifier,
+			indicatorPadding = indicatorPadding
 		) { content() }
 	}
 }

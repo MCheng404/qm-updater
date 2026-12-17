@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
 import com.qm.updater.ui.component.SettingsSubPage
+import com.qm.updater.ui.frontend.LocalSettingsListState
 import com.qm.updater.ui.frontend.BackgroundStyle
 import com.qm.updater.ui.frontend.UiArrowRow
 import com.qm.updater.ui.frontend.UiCard
@@ -52,6 +53,7 @@ import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextButton
 import com.qm.updater.ui.frontend.UiTextField
 import com.qm.updater.ui.frontend.UiTextStyle
+import com.qm.updater.ui.frontend.effective
 import com.qm.updater.ui.frontend.frontendColors
 import com.qm.updater.ui.theme.ThemePref
 import com.qm.updater.viewmodel.SettingsViewModel
@@ -69,7 +71,7 @@ fun FilterSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	val s = vm.state().collectAsStateWithLifecycle().value
 
 	SettingsSubPage(title = stringResource(R.string.settings_filter), onBack = onBack) { pad ->
-		LazyColumn(modifier = Modifier, contentPadding = pad) {
+		LazyColumn(modifier = Modifier, state = LocalSettingsListState.current, contentPadding = pad) {
 			item {
 				UiSectionTitle(stringResource(R.string.sources_group_version))
 				UiGroup {
@@ -142,7 +144,7 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	}
 
 	SettingsSubPage(title = stringResource(R.string.settings_ui), onBack = onBack) { pad ->
-		LazyColumn(modifier = Modifier, contentPadding = pad) {
+		LazyColumn(modifier = Modifier, state = LocalSettingsListState.current, contentPadding = pad) {
 			item {
 				UiSectionTitle(stringResource(R.string.ui_frontend_group))
 				UiGroup {
@@ -212,10 +214,40 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 						onSelectedIndexChange = vm::setStartScreen
 					)
 					UiSwitchRow(
+						title = stringResource(R.string.floating_bottom_bar),
+						summary = stringResource(R.string.floating_bottom_bar_summary),
+						checked = if (UiFrontend.fromId(s.uiFrontend).effective() == UiFrontend.LIQUID_GLASS) {
+							true
+						} else {
+							s.floatingBottomBar
+						},
+						// Liquid Glass 始终为悬浮底栏；该开关只控制 Miuix 前端
+						enabled = UiFrontend.fromId(s.uiFrontend).effective() != UiFrontend.LIQUID_GLASS,
+						onCheckedChange = vm::setFloatingBottomBar
+					)
+					val floatingBarActive = UiFrontend.fromId(s.uiFrontend).effective() == UiFrontend.LIQUID_GLASS ||
+						s.floatingBottomBar
+					UiSwitchRow(
 						title = stringResource(R.string.dock_search_button),
-						summary = stringResource(R.string.dock_search_button_summary),
-						checked = s.dockSearchButton,
+						summary = stringResource(
+							if (floatingBarActive) R.string.dock_search_button_summary else R.string.dock_search_button_requires_floating
+						),
+						checked = floatingBarActive && s.dockSearchButton,
+						enabled = floatingBarActive,
 						onCheckedChange = vm::setDockSearchButton
+					)
+				}
+			}
+
+			// 更新列表：多来源应用的来源展示方式
+			item {
+				UiSectionTitle(stringResource(R.string.update_list_group))
+				UiGroup {
+					UiSwitchRow(
+						title = stringResource(R.string.update_sources_always_expanded),
+						summary = stringResource(R.string.update_sources_always_expanded_summary),
+						checked = s.updateSourcesAlwaysExpanded,
+						onCheckedChange = vm::setUpdateSourcesAlwaysExpanded
 					)
 				}
 			}
@@ -445,7 +477,7 @@ fun AlarmSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	) {}
 
 	SettingsSubPage(title = stringResource(R.string.settings_alarm), onBack = onBack) { pad ->
-		LazyColumn(modifier = Modifier, contentPadding = pad) {
+		LazyColumn(modifier = Modifier, state = LocalSettingsListState.current, contentPadding = pad) {
 			item {
 				UiGroup {
 					UiSwitchRow(

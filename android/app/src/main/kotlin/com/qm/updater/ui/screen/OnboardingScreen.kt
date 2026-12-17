@@ -2,6 +2,13 @@ package com.qm.updater.ui.screen
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -130,12 +137,28 @@ fun OnboardingScreen(
 					.verticalScroll(scrollState)
 					.padding(bottom = 8.dp)
 			) {
-				when (step) {
-					STEP_WELCOME -> WelcomeStep()
-					STEP_UI -> UiStep(viewModel, state)
-					STEP_SOURCES -> SourcesStep(viewModel, state)
-					STEP_INSTALL -> InstallStep(viewModel, state)
-					STEP_DONE -> DoneStep(state)
+				// 向导步骤切换：前进时新页从右侧轻推入、旧页向左淡出；返回反向播放
+				AnimatedContent(
+					targetState = step,
+					transitionSpec = {
+						val forward = targetState > initialState
+						(
+							slideInHorizontally(tween(280)) { width -> if (forward) width / 3 else -width / 3 } +
+								fadeIn(tween(220))
+							) togetherWith (
+							slideOutHorizontally(tween(220)) { width -> if (forward) -width / 4 else width / 4 } +
+								fadeOut(tween(180))
+							)
+					},
+					label = "onboardingStep"
+				) { currentStep ->
+					when (currentStep) {
+						STEP_WELCOME -> WelcomeStep()
+						STEP_UI -> UiStep(viewModel, state)
+						STEP_SOURCES -> SourcesStep(viewModel, state)
+						STEP_INSTALL -> InstallStep(viewModel, state)
+						STEP_DONE -> DoneStep(state)
+					}
 				}
 			}
 

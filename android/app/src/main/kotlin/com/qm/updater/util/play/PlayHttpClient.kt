@@ -172,11 +172,13 @@ class PlayHttpClient(
         return urlBuilder.build()
     }
 
-    private fun buildPlayResponse(response: Response): PlayResponse {
-        return PlayResponse(
+    private fun buildPlayResponse(response: Response): PlayResponse = response.use {
+        // 读取响应体后必须关闭 Response，否则连接/资源会随每次 Play 请求泄漏；
+        // body 理论上不为空，这里做空体兜底避免 NPE。
+        PlayResponse(
             isSuccessful = response.isSuccessful,
             code = response.code,
-            responseBytes = response.body.bytes(),
+            responseBytes = response.body?.bytes() ?: ByteArray(0),
             errorString = if (!response.isSuccessful) response.message else ""
         ).also {
             _responseCode.value = response.code

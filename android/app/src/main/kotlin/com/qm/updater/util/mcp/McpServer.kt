@@ -12,9 +12,6 @@ import com.qm.updater.util.AppLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.withTimeout
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.InputStream
@@ -86,18 +83,16 @@ class McpServer(
     private val closing = AtomicBoolean(false)
 
     /**
-     * 耗时工具的并发闸门。
+     * 工具调用调度器：并发闸门 + 可取消协程。
      *
-     * 为什么要它：工具最长可跑 120 秒（一次完整扫描）。若不加限制，
-     * 客户端连续调用几次 list_updates 就会把线程池全部占死，
-     * 连 get_recent_logs 这种毫秒级请求也排队等不到执行 —— 实测出现过
-     * 一次扫描期间廉价请求被压了 75 秒。
-     *
-     * 现在超过并发上限时**立刻返回 JSON-RPC 错误**，把「排队等一分钟」
-     * 变成「马上告诉调用方稍后重试」。对 AI Agent 来说，可预期的快速失败
-     * 远好过静默挂起。
+     * 为什么要它：工具最长可跑 120 秒（一次完整扫描）。若不加限制，客户端连续调用
+     * 几次 list_updates 就会把线程池全部占死，连 get_recent_logs 这种毫秒级请求也排队
+     * 等不到执行。超过并发上限时立刻返回 JSON-RPC 错误，把「排队等一分钟」变成
+     * 「马上告诉调用方稍后重试」。同时服务停止时能主动取消在途工具，而不是等到超时。
      */
-    private val toolGate = Semaphore(MAX_CONCURRENT_TOOL_CALLS)
+    private val toolDispatcher = ToolDispatcher(MAX_CONCURRENT_TOOL_CALLS, TOOL_TIMEOUT_MS) { name, args ->
+        runTool(name, args)
+    }
 
     @Volatile
     private var serverSocket: ServerSocket? = null
@@ -182,6 +177,8 @@ class McpServer(
 
     private fun stopInternal() {
         closing.set(true)
+        // 主动中断在途工具，避免扫描/安装一直占住线程直到超时
+        toolDispatcher.cancelAll()
         runCatching { serverSocket?.close() }
         serverSocket = null
         boundPort = 0
@@ -214,9 +211,10 @@ class McpServer(
         }
     }
 
-    /** 释放线程池。仅在应用退出时调用。 */
+    /** 释放线程池与调度器作用域。仅在应用退出时调用。 */
     fun shutdown() {
         stop()
+        toolDispatcher.shutdown()
         pool.shutdownNow()
     }
 
@@ -514,18 +512,7 @@ class McpServer(
             ?: throw IllegalArgumentException("缺少工具名")
         val args = params.getAsJsonObject("arguments") ?: JsonObject()
 
-        if (!toolGate.tryAcquire()) {
-            throw IllegalStateException("服务器正忙（最多并发 " + MAX_CONCURRENT_TOOL_CALLS + " 个耗时操作），请稍后重试")
-        }
-
-        val text = try {
-            runBlocking {
-                withTimeout(TOOL_TIMEOUT_MS) { runTool(name, args) }
-            }
-        } finally {
-            // 必须在 finally 释放：runTool 抛异常时闸门不能被永久占住
-            toolGate.release()
-        }
+        val text = toolDispatcher.dispatch(name, args)
         return JsonObject().apply {
             add("content", JsonArray().apply {
                 add(JsonObject().apply {

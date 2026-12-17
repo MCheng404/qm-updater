@@ -16,6 +16,7 @@ import com.qm.updater.prefs.Prefs
 import com.qm.updater.repository.OfficialResolvedInfo
 import com.qm.updater.repository.OfficialResolvedStore
 import com.qm.updater.util.Downloader
+import com.qm.updater.util.InstallForegroundController
 import com.qm.updater.util.InstallLog
 import com.qm.updater.util.RootInstaller
 import com.qm.updater.util.SessionInstaller
@@ -24,7 +25,7 @@ import com.qm.updater.util.Stringer
 import com.qm.updater.util.UpdatesNotification
 import com.qm.updater.util.canSilentInstall
 import com.qm.updater.util.silentInstall
-import com.qm.updater.util.silentInstall
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -86,10 +87,18 @@ abstract class InstallViewModel(
     private val installingNames = java.util.concurrent.ConcurrentHashMap<Int, String>()
 
     protected suspend fun performInstall(update: AppUpdate) = withContext(Dispatchers.IO) {
-        installingNames[update.id] = update.name.ifBlank { update.packageName }
+        val displayName = update.name.ifBlank { update.packageName }
+        installingNames[update.id] = displayName
+        installLog.markStarted(update.id, displayName)
+        InstallForegroundController.start(update.id, displayName)
         onInstallingChanged(update.id, true)
         try {
             installLink(update)
+        } catch (cancelled: CancellationException) {
+            // 协程被取消（页面退出 / 重复安装）不是失败，不能误报一条失败状态
+            installLog.clearActive(update.id)
+            InstallForegroundController.stop(update.id)
+            throw cancelled
         } catch (t: Throwable) {
             Log.e(TAG, "安装 ${update.packageName} 失败。", t)
             // 统一走 status 流，保证 UI 只在一个地方处理结果
@@ -255,6 +264,8 @@ abstract class InstallViewModel(
         onInstallingChanged(status.id, false)
         // 收尾进度通知：成功移除，失败改写为带原因的失败通知
         notification.finishProgress(status.id, status.success, status.message)
+        // 该安装项结束（成功/失败/取消），释放对应前台服务；并发安装由服务内部按集合计数
+        InstallForegroundController.stop(status.id)
         if (status.snack) {
             val appName = installingNames.remove(status.id).orEmpty()
             // 两条文案都含 %1$s，必须传应用名；取不到名字时用不带占位符的兜底文案
@@ -279,9 +290,14 @@ abstract class InstallViewModel(
             block(p)
         }.launchIn(viewModelScope)
 
-    /** 下载阶段进度 → 通知栏（未知总大小时显示不定进度条）。 */
+    /** 下载阶段进度 → 全局进度条 + 通知栏（未知总大小时显示不定进度条）。 */
     private fun notifyDownloadProgress(update: AppUpdate, written: Long, total: Long) {
-        notification.showProgress(update.id, installingNames[update.id] ?: update.name, written, total)
+        val safeTotal = total.takeIf { it > 0L }
+        // 同时驱动列表卡片进度与底栏上方的全局进度条；
+        // 通知栏由订阅 installLog.progress() 的 [subscribeToInstallProgress] 统一更新。
+        installLog.emitProgress(AppInstallProgress(update.id, written, safeTotal))
+        // 同步刷新前台服务通知，避免保活通知一直停在「未知进度」。
+        InstallForegroundController.update(update.id, written, total)
     }
 
     /** 安装标记变化；子类据此更新对应列表项。 */

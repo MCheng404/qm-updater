@@ -33,10 +33,25 @@ object NodeRefresher {
     const val DEFAULT_SOURCE =
         "https://raw.githubusercontent.com/lopinnn56/github-fast/main/src/lib/nodes-core.js"
 
+    /**
+     * 默认聚合源的镜像/加速候选。
+     *
+     * raw.githubusercontent.com 在部分国内网络不可达，因此按可用性依次尝试：
+     * jsDelivr（fastly）→ gh-proxy.org 代理 raw → 官方 raw → gh-proxy.com 代理 raw → jsDelivr（cdn）。
+     * 任一源成功且解析出有效节点即停止，不会把所有源都打一遍。
+     */
+    private val SOURCE_CANDIDATES = listOf(
+        "https://fastly.jsdelivr.net/gh/lopinnn56/github-fast@main/src/lib/nodes-core.js",
+        "https://gh-proxy.org/$DEFAULT_SOURCE",
+        DEFAULT_SOURCE,
+        "https://gh-proxy.com/$DEFAULT_SOURCE",
+        "https://cdn.jsdelivr.net/gh/lopinnn56/github-fast@main/src/lib/nodes-core.js"
+    )
+
     /** 单发请求即可，不必并发；但解析到的节点若用于诊断，诊断自身已做并发上限。 */
     private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
         .build()
 
     data class RefreshResult(
@@ -58,23 +73,52 @@ object NodeRefresher {
         prefs: Prefs,
         sourceUrl: String = DEFAULT_SOURCE
     ): RefreshResult = withContext(Dispatchers.IO) {
-        runCatching {
-            val raw = fetchRaw(sourceUrl)
-            val prefixes = parsePrefixes(raw)
-            val validated = validate(prefixes)
-            if (validated.isEmpty()) {
-                Log.w(TAG, "远程清单解析后无有效节点，保留现有清单（回退内置）。")
-                return@withContext RefreshResult(false, 0, sourceUrl, "无有效节点")
+        var lastError: Throwable? = null
+        for (candidate in sourceCandidates(sourceUrl)) {
+            try {
+                val raw = fetchRaw(candidate, prefs)
+                val prefixes = parsePrefixes(raw)
+                val validated = validate(prefixes)
+                if (validated.isEmpty()) {
+                    lastError = IllegalStateException("无有效节点")
+                    Log.w(TAG, "节点源 $candidate 解析后无有效节点，尝试下一个源。")
+                    continue
+                }
+                // 把实测支持 API 的优先线路固定放在最前面，远程节点作为补充排在后面；
+                // 这样即使聚合源某天漏掉/移除了 gh-proxy.org，API 限流时仍能自动切换过去。
+                val merged = LinkedHashSet<String>()
+                Mirrors.PREFERRED_GITHUB_PREFIXES.forEach(merged::add)
+                validated.forEach(merged::add)
+                val finalNodes = merged.toList()
+
+                val previousValue = Mirrors.githubProxies.getOrNull(prefs.githubProxyId.get())?.value
+                prefs.githubNodesRemote.put(finalNodes)
+                Mirrors.applyRemote(finalNodes.map { Mirrors.optionFromPrefix(it) })
+                // 节点表顺序/数量变化会导致下标漂移：按“值”重新定位用户原来的选择。
+                if (previousValue != null) {
+                    val newIndex = Mirrors.githubProxies.indexOfFirst { it.value == previousValue }
+                    if (newIndex >= 0) {
+                        prefs.githubProxyId.put(newIndex)
+                    } else if (previousValue != Mirrors.CUSTOM) {
+                        // 原线路已从新表移除：回退到首选线路（gh-proxy.org，下标 1）
+                        prefs.githubProxyId.put(1)
+                    }
+                }
+                Log.i(TAG, "远程节点刷新成功：${finalNodes.size} 条（源=$candidate）")
+                return@withContext RefreshResult(true, finalNodes.size, candidate, "已更新 ${finalNodes.size} 条")
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                lastError = e
+                Log.w(TAG, "节点源不可用：$candidate（${e.message ?: e.javaClass.simpleName}），尝试下一个。")
             }
-            prefs.githubNodesRemote.put(validated)
-            Mirrors.applyRemote(validated.map { Mirrors.optionFromPrefix(it) })
-            Log.i(TAG, "远程节点刷新成功：${validated.size} 条（源=$sourceUrl）")
-            RefreshResult(true, validated.size, sourceUrl, "已更新 ${validated.size} 条")
-        }.getOrElse { e ->
-            Log.w(TAG, "远程节点刷新失败，保留现有清单（回退内置）。", e)
-            RefreshResult(false, 0, sourceUrl, e.message ?: e.javaClass.simpleName)
         }
+        Log.w(TAG, "远程节点刷新失败，保留现有清单（回退内置）。", lastError)
+        RefreshResult(false, 0, sourceUrl, lastError?.message ?: "所有节点源均不可用")
     }
+
+    /** 默认源走多镜像候选；调用方显式传入的自定义源只请求其本身。 */
+    private fun sourceCandidates(sourceUrl: String): List<String> =
+        if (sourceUrl == DEFAULT_SOURCE) SOURCE_CANDIDATES.distinct() else listOf(sourceUrl)
 
     /** 启动时把上次缓存的节点恢复进内存（跨进程重启生效）。 */
     fun applyCached(prefs: Prefs) {
@@ -84,13 +128,18 @@ object NodeRefresher {
         }
     }
 
-    /** 拉取原始文本（聚合源是 ES module 的 .js 文件）。 */
-    private fun fetchRaw(url: String): String {
+    /** 拉取原始文本（聚合源是 ES module 的 .js 文件）；如用户开启了应用内代理也一并生效。 */
+    private fun fetchRaw(url: String, prefs: Prefs): String {
+        val proxy = ProxyConfig.from(prefs)
+        val http = client.newBuilder()
+            .apply { if (proxy != null) proxy(proxy) }
+            .callTimeout(8, TimeUnit.SECONDS)
+            .build()
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", "APKUpdater")
             .build()
-        client.newCall(request).execute().use { resp ->
+        http.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code}")
             return resp.body?.string().orEmpty()
         }

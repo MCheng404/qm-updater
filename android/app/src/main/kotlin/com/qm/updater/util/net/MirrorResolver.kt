@@ -1,9 +1,11 @@
 package com.qm.updater.util.net
 
+import android.os.SystemClock
 import android.util.Log
 import com.qm.updater.prefs.Prefs
 import okhttp3.Interceptor
 import okhttp3.Response
+import java.io.IOException
 
 /**
  * 把「官方地址」解析为当前镜像配置下的「实际请求地址」。
@@ -59,20 +61,25 @@ class MirrorResolver(private val prefs: Prefs) {
     }
 
     /**
-     * 备用 GitHub 加速前缀：按顺序返回第 [attempt] 条与 [currentResolved] 不同的候选线路。
+     * 备用 GitHub 加速前缀候选列表（最多 [limit] 条，按优先级排序）。
      *
-     * 之所以要能试多条：节点质量参差不齐，第一条备用线路同样可能不支持 API，
-     * 只试一条等于把「换线路」变成了抽奖。
+     * 顺序：先试 [Mirrors.PREFERRED_GITHUB_PREFIXES]（实测支持 API 的线路），
+     * 再补充当前节点表里的其它线路；统一排除当前已经试过的 [currentResolved]。
+     * 节点质量参差不齐，只试一条等于把「换线路」变成抽奖，因此这里一次给出多条候选。
      */
-    fun failoverGithubPrefix(currentResolved: String, attempt: Int = 0): String {
-        val candidates = Mirrors.githubProxies
-            .asSequence()
-            .map { it.value }
-            .filter { it.isNotEmpty() && it != Mirrors.CUSTOM }
-            .map { if (it.endsWith("/")) it else "$it/" }
-            .filter { !currentResolved.startsWith(it) }
-            .toList()
-        return candidates.getOrNull(attempt).orEmpty()
+    fun failoverGithubPrefixes(currentResolved: String, limit: Int): List<String> {
+        val seen = LinkedHashSet<String>()
+        fun add(raw: String) {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed == Mirrors.CUSTOM) return
+            val prefix = normalize(trimmed)
+            // 当前请求已经由该前缀改写（或它就是直连地址）时跳过，避免原样重放坏线路
+            if (currentResolved.startsWith(prefix)) return
+            seen.add(prefix)
+        }
+        Mirrors.PREFERRED_GITHUB_PREFIXES.forEach(::add)
+        Mirrors.githubProxies.forEach { add(it.value) }
+        return seen.take(limit.coerceAtLeast(0))
     }
 
     /** 当前生效的 GitHub 加速前缀；无则返回空串。 */
@@ -109,18 +116,31 @@ class MirrorResolver(private val prefs: Prefs) {
 /**
  * 应用镜像解析的 OkHttp 拦截器。
  *
- * 除了改写地址，还负责一层次要但关键的容错：**GitHub API 未认证限流自动换线路**。
- *
- * 原因：GitHubRepository 按「已安装应用」逐个仓库查询 release，一次扫描就是十几次 API 请求，
- * 而未认证配额只有 60 次/小时/IP，且移动网络的出口 IP 往往是与他人共享的（运营商 CGNAT）。
- * 实测在 5G 下直连 api.github.com 稳定返回 403，导致整个 GitHub 源静默失效。
- * 因为加速线路走的是对方出口 IP，等于换了一份配额，所以这里在命中限流时自动重试一次。
+ * 除了改写地址，还负责 GitHub 线路的自动容错：
+ *  · GitHub API 未认证配额只有 60 次/小时/IP，移动网络共享出口经常直接 403；部分公益节点
+ *    也只代理网页/附件，不转发 api.github.com。这里在 403/408/429/5xx **或网络异常** 时
+ *    按优先级自动换线路（先直连，再实测可用的 API 节点），不再只是死等一条线路。
+ *  · 附件下载、raw 等 GitHub 主机同样支持一次直连兜底和若干节点重试；若用户关闭了
+ *    「加速 GitHub 附件下载」，则不做任何代理故障转移。
+ *  · API 所有线路都失败后进入 60 秒冷却：后续仓库的 API 请求不再逐个重演多线路超时，
+ *    直接交给 GitHubRepository 回退到无需 API 配额的 Releases Atom/HTML 通道。
  */
-class MirrorInterceptor(prefs: Prefs) : Interceptor {
+class MirrorInterceptor(private val prefs: Prefs) : Interceptor {
 
     companion object {
-        /** 备用 GitHub 线路最多再试几条。 */
-        private const val MAX_GITHUB_FAILOVER = 2
+        private const val TAG = "MirrorInterceptor"
+        private const val API_HOST = "api.github.com"
+
+        /** API 候选线路最多再试 4 条；附件/raw 最多再试 2 条，避免下载请求等待过久。 */
+        private const val MAX_API_FAILOVER = 4
+        private const val MAX_ASSET_FAILOVER = 2
+
+        /** API 全线路失败后的冷却时间。 */
+        private const val API_FAIL_FAST_MS = 60_000L
+
+        /** 多个 client 实例（主客户端/下载/小米/Aptoide）共享同一个冷却窗口。 */
+        @Volatile
+        private var apiFailFastUntil = 0L
     }
 
     private val resolver = MirrorResolver(prefs)
@@ -128,54 +148,100 @@ class MirrorInterceptor(prefs: Prefs) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val original = request.url.toString()
+        val host = request.url.host
+        val isGithub = host in Mirrors.GITHUB_HOSTS
+        val mirrorEnabled = prefs.useChinaMirror.get()
+        val apiRequest = isGithub && host == API_HOST
+        val allowGithubRouting = isGithub && mirrorEnabled &&
+            (apiRequest || prefs.githubProxyDownloads.get())
         val resolved = resolver.resolve(original)
 
-        val response = runCatching {
-            if (resolved == original) {
-                chain.proceed(request)
-            } else {
-                chain.proceed(request.newBuilder().url(resolved).build())
+        var lastFailure: Response? = null
+        var lastError: IOException? = null
+        val triedUrls = LinkedHashSet<String>()
+
+        fun attempt(url: String): Response? {
+            if (!triedUrls.add(url)) return null
+            // OkHttp 不允许在同一 Call 上带着未关闭的响应发起下一个请求；
+            // 进入下一次尝试前先释放上一次的可重试响应，正常响应会直接返回给调用方保持打开。
+            lastFailure?.close()
+            lastFailure = null
+            val req = if (url == original) request else request.newBuilder().url(url).build()
+            return try {
+                chain.proceed(req)
+            } catch (e: IOException) {
+                lastError = e
+                Log.w(TAG, "线路请求异常（$url）：${e.message ?: e.javaClass.simpleName}")
+                null
             }
-        }.getOrElse {
-            Log.w("MirrorInterceptor", "改写后的地址不可用，回退直连: $resolved", it)
-            chain.proceed(request)
         }
 
-        if (!isGithubApiFailure(response, original)) return response
-
-        // 换线路重试，最多再试 2 条：单个节点的 API 兼容性不可控，只试一条等于抽奖。
-        var last = response
-        for (attempt in 0 until MAX_GITHUB_FAILOVER) {
-            val fallback = resolver.failoverGithubPrefix(resolved, attempt)
-            if (fallback.isEmpty()) break
-            Log.w("MirrorInterceptor", "GitHub API 线路不可用（HTTP " + last.code + "），换 $fallback 重试。")
-            last.close()
-            val retried = runCatching {
-                chain.proceed(request.newBuilder().url(fallback + original).build())
-            }.getOrElse {
-                Log.e("MirrorInterceptor", "线路 $fallback 请求抛出异常。", it)
-                return chain.proceed(request)
+        fun accept(response: Response?): Response? {
+            if (response == null) return null
+            if (isRetryable(response.code, isGithub)) {
+                lastFailure?.close()
+                lastFailure = response
+                return null
             }
-            if (!isGithubApiFailure(retried, original)) return retried
-            last = retried
+            if (apiRequest) apiFailFastUntil = 0L
+            lastFailure?.close()
+            lastFailure = null
+            return response
         }
-        return last
+
+        accept(attempt(resolved))?.let { return it }
+
+        if (!isGithub || !mirrorEnabled) {
+            // 非 GitHub 主机（F-Droid/Izzy）或关闭国内镜像：仅做一次原地址兜底，
+            // 不把用户明确关闭镜像的请求偷偷转到公益节点。
+            if (resolved != original) {
+                accept(attempt(original))?.let { return it }
+            }
+            return lastFailure ?: throw (lastError ?: IOException("Request failed: $original"))
+        }
+
+        if (!allowGithubRouting) {
+            // GitHub 附件加速被单独关闭：直连失败就原样上报，不触发代理重试。
+            return lastFailure ?: throw (lastError ?: IOException("Request failed: $original"))
+        }
+
+        // 先试一次直连官方：releases.atom/Cookie 等场景直连可能可用，
+        // 也避免把「代理节点异常」误判成官方不可达。
+        if (resolved != original) {
+            accept(attempt(original))?.let { return it }
+        }
+
+        // API 刚在全线路失败过：冷却期内不再对每个仓库重复多线路超时，直接回退给上层网页解析。
+        val skipProxyRetry = apiRequest && SystemClock.elapsedRealtime() < apiFailFastUntil
+        if (!skipProxyRetry) {
+            val limit = if (apiRequest) MAX_API_FAILOVER else MAX_ASSET_FAILOVER
+            val candidates = resolver.failoverGithubPrefixes(resolved, limit)
+            if (candidates.isNotEmpty()) {
+                Log.w(
+                    TAG,
+                    "GitHub 线路不可用（${lastFailure?.code ?: lastError?.message ?: "网络异常"}），尝试备用线路：" +
+                        candidates.joinToString("、")
+                )
+            }
+            for (prefix in candidates) {
+                accept(attempt(prefix + original))?.let { return it }
+            }
+            if (apiRequest) {
+                apiFailFastUntil = SystemClock.elapsedRealtime() + API_FAIL_FAST_MS
+            }
+        }
+
+        return lastFailure ?: throw (lastError ?: IOException("Request failed: $original"))
     }
 
     /**
-     * 该响应是否说明「这条 GitHub API 线路不可用」。
+     * 该响应是否值得换一条 GitHub 线路重试。
      *
-     * 原先只认「403 + x-ratelimit-remaining: 0」这一种限流特征，但这太窄：
-     * 实测很多加速节点**根本不支持 api.github.com**（例如 ghproxy.net 直接回 403，
-     * 且不带任何限流响应头），于是自动切换不触发，整个 GitHub 源静默返回 0 条。
-     * 现在把 api.github.com 上的 403 与 5xx 一律视为「换一条线路」的信号。
+     * 403：未认证限流或节点拒绝转发；408：请求超时；429：代理节点限流；
+     * 5xx：GitHub/代理临时故障。404（仓库或 Release 不存在）不重试，避免无意义放大请求。
      */
-    private fun isGithubApiFailure(response: Response, originalUrl: String): Boolean {
-        // 必须用**原始** URL 判断，而不是 response.request.url：
-        // 走到这里时请求已经被改写成 "https://<代理>//https://api.github.com/..."，
-        // 其 host 是代理域名。早先按 response.request.url.host 判断，导致配了代理之后
-        // 这个条件永远不成立、自动切换从不触发（实测 GitHub 源整源返回 0 条）。
-        if (!originalUrl.contains("api.github.com")) return false
-        return response.code == 403 || response.code >= 500
+    private fun isRetryable(code: Int, isGithub: Boolean): Boolean {
+        if (!isGithub) return false
+        return code == 403 || code == 408 || code == 429 || code in 500..599
     }
 }

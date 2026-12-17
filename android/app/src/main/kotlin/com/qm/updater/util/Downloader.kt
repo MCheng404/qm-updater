@@ -257,7 +257,7 @@ class Downloader(
 			if (!res.isSuccessful) {
 				throw DownloadException("HTTP ${res.code}（${res.message}）: $url")
 			}
-			val body = res.body
+			val body = res.body ?: throw DownloadException(stringer.get(R.string.download_error_empty))
 			val expected = body.contentLength()
 			var written = 0L
 			body.byteStream().use { input ->
@@ -305,6 +305,10 @@ class Downloader(
 			throw DownloadException("HTTP $code ($message): $url")
 		}
 		val body = response.body
+		if (body == null) {
+			response.close()
+			throw DownloadException(stringer.get(R.string.download_error_empty))
+		}
 		val raw = body.byteStream()
 		val stream = if (expectedSha256.isBlank()) raw else Sha256VerifyingInputStream(raw, expectedSha256, stringer)
 		return DownloadStream(stream, body.contentLength())

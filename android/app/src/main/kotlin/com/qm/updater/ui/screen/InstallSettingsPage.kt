@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
 import com.qm.updater.ui.component.SettingsSubPage
+import com.qm.updater.ui.frontend.LocalSettingsListState
 import com.qm.updater.ui.frontend.UiArrowRow
 import com.qm.updater.ui.frontend.UiDropdownRow
 import com.qm.updater.ui.frontend.UiGroup
@@ -31,7 +32,7 @@ fun InstallSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	val rootState by vm.root().collectAsStateWithLifecycle()
 
 	SettingsSubPage(title = stringResource(R.string.settings_install), onBack = onBack) { pad ->
-		LazyColumn(modifier = Modifier, contentPadding = pad) {
+		LazyColumn(modifier = Modifier, state = LocalSettingsListState.current, contentPadding = pad) {
 			item {
 				UiSectionTitle(stringResource(R.string.settings_group_install_mode))
 				UiGroup {

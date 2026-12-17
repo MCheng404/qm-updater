@@ -21,7 +21,7 @@ object SourceExtensionParser {
     const val MAX_PATH_LENGTH = 200
 
     private val ID_REGEX = Regex("^[a-z0-9][a-z0-9._-]{1,31}$")
-    private val PLACEHOLDER_REGEX = Regex("\\{([a-zA-Z]+)}")
+    private val PLACEHOLDER_REGEX = Regex("\\{([a-zA-Z]+)\\}")
     private val KNOWN_PLACEHOLDERS = setOf("query", "packageName", "package", "version", "versionCode")
     private val VALID_METHODS = setOf("GET", "POST")
     private val HEADER_NAME_REGEX = Regex("^[A-Za-z0-9-]+$")

@@ -5,11 +5,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import com.qm.updater.data.ui.ActiveInstallState
 import com.qm.updater.data.ui.Screen
 import com.qm.updater.data.ui.StartScreen
 import com.qm.updater.prefs.Prefs
 import com.qm.updater.util.InstallLog
 import com.qm.updater.util.UpdatesNotification
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 
@@ -88,6 +90,9 @@ class MainViewModel(
 	}
 
 	fun cancelCurrentInstall() = installLog.cancelCurrentInstall()
+
+	/** 底栏上方全局安装进度条状态。 */
+	fun activeInstall(): StateFlow<ActiveInstallState?> = installLog.activeInstall()
 
 	/** 供设置页在开启定时检查时调用。 */
 	fun notificationHelper() = updatesNotification

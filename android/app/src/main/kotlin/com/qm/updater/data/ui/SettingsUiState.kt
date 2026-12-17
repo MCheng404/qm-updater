@@ -57,8 +57,12 @@ data class SettingsSnapshot(
 	val gpuAcceleration: Boolean = true,
 	/** 启动应用时默认进入的主界面：0 = 上次停留，1 = 应用，2 = 应用页搜索，3 = 更新，4 = 设置。 */
 	val startScreen: Int = 0,
-	/** 底栏右侧独立搜索按钮（iOS 风格，默认关闭）。 */
+	/** Miuix 前端是否使用浮动胶囊底栏（Liquid Glass 始终悬浮）。 */
+	val floatingBottomBar: Boolean = true,
+	/** 底栏右侧独立搜索按钮（iOS 风格，仅悬浮底栏可用，默认关闭）。 */
 	val dockSearchButton: Boolean = false,
+	/** 更新卡片中的来源列表是否始终展开（默认折叠为展开按钮）。 */
+	val updateSourcesAlwaysExpanded: Boolean = false,
 	/** 首次启动引导设置是否已完成（设置页可重新打开向导）。 */
 	val onboardingCompleted: Boolean = false,
 	/** 界面背景样式：0 = 默认，1 = 纯色，2 = 自定义图片。 */

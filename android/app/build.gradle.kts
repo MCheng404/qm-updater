@@ -10,8 +10,6 @@ val miuixVersion = "0.9.5-rc06"
 val miuixIconsVersion = "0.9.5-rc02"
 // Glasmio —— 液态玻璃（Liquid Glass）UI 库，双前端之一「Liquid Glass 前端」的组件底座
 val glasmioVersion = "0.1.7"
-// AndroidLiquidGlass（com.kyant0:backdrop）—— 背景采样/折射/透镜效果库，用于玻璃底栏与高光控件
-val backdropVersion = "2.0.2"
 // androidx graphics-shapes —— 可变形多边形（Morph）能力，用于换肤/进度形变指示器
 val graphicsShapesVersion = "1.1.0"
 // Haze —— GitHub chrisbanes/haze：Compose 硬件加速背景模糊/玻璃特效库。
@@ -160,9 +158,8 @@ dependencies {
     // Glasmio —— 液态玻璃 UI 组件（前端 B：Liquid Glass）。minSdk 31，低版本设备运行时回落到 Miuix 前端，
     // 清单里通过 tools:overrideLibrary 放行合并。
     implementation("io.github.neoruaa.glasmio:glasmio-ui:$glasmioVersion")
-
-    // AndroidLiquidGlass（io.github.kyant0:backdrop）—— 玻璃底栏/按钮的背景录制与折射透镜材质
-    implementation("io.github.kyant0:backdrop:$backdropVersion")
+    implementation("io.github.neoruaa.glasmio:glasmio-scaffold:$glasmioVersion")
+    implementation("io.github.neoruaa.glasmio:glasmio-preference:$glasmioVersion")
 
     // androidx graphics-shapes —— RoundedPolygon / Morph 形变路径（更换前端与安装进度的形变动画）
     implementation("androidx.graphics:graphics-shapes:$graphicsShapesVersion")
@@ -235,3 +232,4 @@ androidComponents {
         }
     }
 }
+

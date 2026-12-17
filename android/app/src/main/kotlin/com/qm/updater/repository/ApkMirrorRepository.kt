@@ -151,7 +151,7 @@ class ApkMirrorRepository(
                             " link=" + it.link
                     )
                 }
-                ?.toAppUpdate(apps.getApp(data.pname)!!, data.release)
+                ?.let { apk -> apps.getApp(data.pname)?.let { installed -> apk.toAppUpdate(installed, data.release) } }
         }
 
     private fun filterSignature(apk: AppExistsResponseApk, signature: String?) = when {

@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import io.github.neoruaa.glasmio.ui.GlasmioMenu
+import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
 import io.github.neoruaa.glasmio.ui.GlasmioSectionTitle
 import io.github.neoruaa.glasmio.ui.GlasmioSlider
 import io.github.neoruaa.glasmio.ui.GlasmioSwitch
@@ -164,70 +166,34 @@ fun UiDropdownRow(
 
 		UiFrontend.LIQUID_GLASS -> {
 			var show by remember { mutableStateOf(false) }
-			GlasmioListRow(
-				title = title,
-				subtitle = summary,
-				detail = items.getOrNull(safeIndex).orEmpty(),
-				modifier = modifier,
-				enabled = enabled,
-				onClick = if (enabled) ({ show = true }) else null
-			)
-			if (show) {
-				GlasmioOptionDialog(
-					title = title,
-					items = items,
-					selectedIndex = safeIndex,
-					onSelect = {
-						onSelectedIndexChange(it)
-						show = false
-					},
-					onDismiss = { show = false }
-				)
-			}
-		}
-	}
-}
-
-/** Glass 前端的下拉选项弹窗。 */
-@Composable
-private fun GlasmioOptionDialog(
-	title: String,
-	items: List<String>,
-	selectedIndex: Int,
-	onSelect: (Int) -> Unit,
-	onDismiss: () -> Unit
-) {
-	val colors = frontendColors()
-	Dialog(onDismissRequest = onDismiss) {
-		Surface(
-			shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
-			color = colors.surface,
-			tonalElevation = 6.dp
-		) {
-			Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-				UiText(
-					text = title,
-					style = UiTextStyle.Heading,
-					modifier = Modifier.padding(start = 10.dp, top = 6.dp, bottom = 8.dp)
-				)
-				GlasmioGroupedList(
-					modifier = Modifier
-						.fillMaxWidth()
-						.heightIn(max = 420.dp)
-						.verticalScroll(rememberScrollState())
-				) {
-					items.forEachIndexed { index, item ->
-						GlasmioListRow(
-							title = item,
-							showTopSeparator = index > 0,
-							onClick = { onSelect(index) },
-							trailing = if (index == selectedIndex) {
-								{ UiText("✓", style = UiTextStyle.Label, color = colors.primary) }
-							} else {
-								null
-							}
-						)
-					}
+			// 官方 GlasmioMenu：菜单从行锚点形变展开，选项用 GlasmioMenuItem 带 checkmark 呈现
+			GlasmioMenu(
+				expanded = show,
+				onExpandedChange = { if (enabled) show = it },
+				itemCount = items.size,
+				modifier = Modifier.fillMaxWidth(),
+				alignToAnchorStart = true,
+				anchor = { open ->
+					GlasmioListRow(
+						title = title,
+						subtitle = summary,
+						detail = items.getOrNull(safeIndex).orEmpty(),
+						modifier = modifier,
+						enabled = enabled,
+						onClick = if (enabled) open else null
+					)
+				}
+			) { backdrop, close ->
+				items.forEachIndexed { index, item ->
+					GlasmioMenuItem(
+						title = item,
+						onClick = {
+							onSelectedIndexChange(index)
+							close()
+						},
+						checked = index == safeIndex,
+						backdrop = backdrop
+					)
 				}
 			}
 		}

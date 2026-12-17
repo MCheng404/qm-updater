@@ -21,6 +21,7 @@ import com.qm.updater.R
 import com.qm.updater.data.extension.InstalledSourceExtension
 import com.qm.updater.data.extension.SourceExtensionParser
 import com.qm.updater.ui.component.SettingsSubPage
+import com.qm.updater.ui.frontend.LocalSettingsListState
 import com.qm.updater.ui.frontend.UiArrowRow
 import com.qm.updater.ui.frontend.UiGroup
 import com.qm.updater.ui.frontend.UiNote
@@ -49,7 +50,7 @@ fun ExtensionSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
     val remoteLabel = stringResource(R.string.extension_source_remote)
 
     SettingsSubPage(title = stringResource(R.string.settings_extensions), onBack = onBack) { pad ->
-        LazyColumn(modifier = Modifier, contentPadding = pad) {
+        LazyColumn(modifier = Modifier, state = LocalSettingsListState.current, contentPadding = pad) {
             item {
                 UiSectionTitle(stringResource(R.string.extensions_installed))
                 if (extensions.isEmpty()) {

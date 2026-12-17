@@ -45,6 +45,7 @@ import com.qm.updater.ui.component.InstalledSignatureInfo
 import com.qm.updater.ui.component.SettingsSubPage
 import com.qm.updater.ui.component.copyPlainText
 import com.qm.updater.ui.component.readInstalledSignatureInfo
+import com.qm.updater.ui.frontend.LocalSettingsListState
 import com.qm.updater.ui.frontend.LocalUiFrontend
 import com.qm.updater.ui.frontend.UiArrowRow
 import com.qm.updater.ui.frontend.UiCard
@@ -81,7 +82,11 @@ fun AboutSettingsPage(onBack: () -> Unit) {
 	SettingsSubPage(title = stringResource(R.string.about), onBack = onBack) { pad ->
 		LazyColumn(
 			modifier = Modifier.fillMaxSize(),
-			contentPadding = PaddingValues(bottom = pad.calculateBottomPadding() + 16.dp)
+			state = LocalSettingsListState.current,
+			contentPadding = PaddingValues(
+				top = pad.calculateTopPadding(),
+				bottom = pad.calculateBottomPadding() + 16.dp
+			)
 		) {
 			item(key = "about-hero") {
 				AboutHeroCard(

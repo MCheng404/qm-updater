@@ -69,7 +69,7 @@ class SourceExtensionRepository(
         private const val MAX_SEARCH_RESULTS = 120
         private const val LOOKUP_CONCURRENCY = 6
         private const val LOOKUP_PER_REQUEST_TIMEOUT_MS = 12_000L
-        private val PLACEHOLDER = Regex("\\{([a-zA-Z]+)}")
+        private val PLACEHOLDER = Regex("\\{([a-zA-Z]+)\\}")
         private val SHA256 = Regex("^[0-9a-fA-F]{64}$")
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
@@ -305,7 +305,7 @@ class SourceExtensionRepository(
         val response = client.newCall(builder.build()).await()
         response.use { resp ->
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-            val responseBody = resp.body
+            val responseBody = resp.body ?: throw IOException("Empty response body")
             val length = responseBody.contentLength()
             if (length > MAX_RESPONSE_BYTES) throw IOException("Response too large")
             return withContext(Dispatchers.IO) {

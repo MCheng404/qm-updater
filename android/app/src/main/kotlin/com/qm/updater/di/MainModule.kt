@@ -13,6 +13,7 @@ import com.qm.updater.repository.AptoideRepository
 import com.qm.updater.repository.FdroidRepository
 import com.qm.updater.repository.OfficialSiteRepository
 import com.qm.updater.repository.GitHubRepository
+import com.qm.updater.repository.GitHubReleaseFallback
 import com.qm.updater.repository.GitLabRepository
 import com.qm.updater.repository.PlayRepository
 import com.qm.updater.repository.SearchRepository
@@ -260,7 +261,9 @@ val mainModule = module {
 
 	single { AppsRepository(androidContext(), get()) }
 
-	single { GitHubRepository(get(), get()) }
+	single { GitHubReleaseFallback(get()) }
+
+	single { GitHubRepository(get(), get(), get()) }
 
 	single { GitLabRepository(get(), get()) }
 

@@ -1,6 +1,5 @@
 package com.qm.updater.ui.screen
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,12 +13,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
 import com.qm.updater.data.ui.SettingsRoute
 import com.qm.updater.data.ui.SettingsSnapshot
-import com.qm.updater.ui.frontend.LocalBottomOverlayInset
+import com.qm.updater.ui.frontend.ReportPageListState
 import com.qm.updater.ui.frontend.UiArrowRow
 import com.qm.updater.ui.frontend.UiFrontend
 import com.qm.updater.ui.frontend.UiGroup
+import com.qm.updater.ui.frontend.UiPage
 import com.qm.updater.ui.frontend.UiSectionTitle
-import com.qm.updater.ui.frontend.UiTopBar
 import com.qm.updater.viewmodel.SettingsViewModel
 
 /**
@@ -63,14 +62,20 @@ fun SettingsScreen(
 		extensions.size
 	)
 
-	Column {
-		UiTopBar(title = stringResource(R.string.tab_settings))
-
+	val listState = rememberLazyListState()
+	UiPage(
+		title = stringResource(R.string.tab_settings),
+		listState = listState
+	) { pad ->
+		ReportPageListState(listState)
 		LazyColumn(
 			modifier = Modifier.fillMaxSize(),
-			state = rememberLazyListState(),
-			// GPU 模糊底栏悬浮在内容之上：底部留出底栏高度 + 32dp，最后一项才能滚到可见区域
-			contentPadding = PaddingValues(bottom = 32.dp + LocalBottomOverlayInset.current)
+			state = listState,
+			// 顶栏悬浮 + GPU 模糊底栏悬浮在内容之上：上下都留出安全区，首尾项才能滚动完整可见
+			contentPadding = PaddingValues(
+				top = pad.calculateTopPadding() + 8.dp,
+				bottom = pad.calculateBottomPadding() + 24.dp
+			)
 		) {
 			// ---- 更新来源：11 个开关全塞进一个列表没人受得了，移进二级页 ----
 			item {

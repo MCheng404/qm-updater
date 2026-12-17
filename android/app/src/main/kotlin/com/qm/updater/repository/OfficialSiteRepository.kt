@@ -776,7 +776,7 @@ class OfficialSiteRepository(
 			if (direct) {
 				return PageFetch(finalUrl, contentType, null, contentLength, dispositionName, true)
 			}
-			val body = response.body
+			val body = response.body ?: return null
 			val html = if (body.contentLength() > MAX_HTML_BYTES) {
 				body.source().readUtf8(MAX_HTML_BYTES)
 			} else {
@@ -800,7 +800,7 @@ class OfficialSiteRepository(
 		call.timeout().timeout(12, TimeUnit.SECONDS)
 		call.execute().use { response ->
 			if (!response.isSuccessful) return null
-			val body = response.body
+			val body = response.body ?: return null
 			val length = body.contentLength()
 			if (length > maxBytes) return null
 			val limit = if (length > 0L) minOf(length, maxBytes) else maxBytes

@@ -23,7 +23,7 @@ object RootInstaller {
 
     private const val TAG = "RootInstaller"
     /** 从 `pm install-create` 的 "Success: created install session [123456]" 里取出会话号。 */
-    private val SESSION_ID = Regex("""\[(\d+)]""")
+    private val SESSION_ID = Regex("""\[(\d+)\]""")
 
     private const val STAGING_DIR = "/data/local/tmp"
 
@@ -170,7 +170,19 @@ object RootInstaller {
         flags: String,
         user: Int
     ): ExecResult {
-        val total = staged.sumOf { File(it).length() }
+        // /data/local/tmp 暂存文件在部分 SELinux/权限组合下，应用进程侧 File.length() 会读到 0；
+        // 因此优先经执行安装的 root/su 通道跑 stat 读真实字节数，读不到再回落本地长度，
+        // 两端都拿不到时记 0（未知），避免用错误的 0 去预分配会话/卷大小。
+        val remoteSizes = runCatching {
+            val r = exec("stat -c %s " + staged.joinToString(" ") { quote(it) })
+            if (r.success) StagedSizeResolver.parseStatSizes(r.stdout, staged.size)
+            else List(staged.size) { null }
+        }.getOrDefault(List(staged.size) { null })
+        val sizes = StagedSizeResolver.resolve(
+            local = staged.map { File(it).length() },
+            remote = remoteSizes
+        )
+        val total = sizes.sum()
         val create = exec("pm install-create$flags --user $user -S $total")
         val sessionId = SESSION_ID.find(create.stdout)?.groupValues?.get(1)
             ?: return ExecResult(
@@ -183,7 +195,7 @@ object RootInstaller {
 
         for ((index, path) in staged.withIndex()) {
             val write = exec(
-                "pm install-write -S ${File(path).length()} $sessionId split$index.apk ${quote(path)}"
+                "pm install-write -S ${sizes[index]} $sessionId split$index.apk ${quote(path)}"
             )
             // 卷名只要在会话内唯一即可，真正的分卷名来自各 APK 的清单
             if (!write.stdout.contains("Success", ignoreCase = true)) {
@@ -199,7 +211,13 @@ object RootInstaller {
             }
         }
 
-        return exec("pm install-commit $sessionId")
+        val commit = exec("pm install-commit $sessionId")
+        // commit 失败时残留会话会占住 installd 槽位，必须主动 abandon；
+        // 成功提交的会话已被系统消费，不能再 abandon。
+        if (!commit.success || !commit.stdout.contains("Success", ignoreCase = true)) {
+            runCatching { exec("pm install-abandon $sessionId") }
+        }
+        return commit
     }
 
     /** 读取当前前台用户 id；失败时回退到 0。执行器由调用方传入，两条通道各用各的。 */
@@ -218,4 +236,31 @@ object RootInstaller {
         val out = (r.stdout + System.lineSeparator() + r.stderr).trim()
         return Result(r.success && out.contains("Success", true), out)
     }
+}
+
+/**
+ * 分卷暂存文件大小的解析与决策（纯函数，便于单测）。
+ *
+ *  - [parseStatSizes]：解析 `stat -c %s file...` 的逐文件输出，每行一个十进制字节数；
+ *    命令失败 / 某行非法 / 缺行时对应位置返回 null。
+ *  - [resolve]：优先采用 shell 侧读到的真实字节数，其次本地 `File.length()`，都不可用记 0（未知）。
+ */
+internal object StagedSizeResolver {
+
+    fun parseStatSizes(output: String, expectedCount: Int): List<Long?> {
+        val lines = output.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toList()
+        return (0 until expectedCount).map { i ->
+            lines.getOrNull(i)?.toLongOrNull()?.takeIf { it >= 0L }
+        }
+    }
+
+    fun resolve(local: List<Long>, remote: List<Long?>): List<Long> =
+        local.indices.map { i ->
+            remote.getOrNull(i)?.takeIf { it > 0L }
+                ?: local.getOrElse(i) { 0L }.takeIf { it > 0L }
+                ?: 0L
+        }
 }

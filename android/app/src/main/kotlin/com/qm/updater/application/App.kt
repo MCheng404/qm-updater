@@ -29,6 +29,9 @@ class App : Application(), SingletonImageLoader.Factory, KoinComponent {
 		super.onCreate()
 		instance = this
 
+		// 注入后台下载/安装前台服务所需的应用上下文（无界面的 MCP 安装也能拉起 FGS）。
+		com.qm.updater.util.InstallForegroundController.attach(this)
+
 		// 超时单位是秒。上游设为 10 秒，而 `pm install` 安装大 APK 很容易超过 10 秒，
 		// 会被 libsu 直接掐断并返回失败。这里改为 0（不设超时），由上层协程控制等待时长。
 		Shell.setDefaultBuilder(Shell.Builder.create().setTimeout(0))

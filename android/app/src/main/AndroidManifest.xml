@@ -6,7 +6,7 @@
     <!-- Glasmio 各模块 minSdk=31、其传递依赖 sfcompose（com.nevoit.sfcompose.library）minSdk=28：
          低版本设备运行时自动回落到 Miuix 前端（见 UiFrontend），这里仅放行清单合并，
          避免 install 时被 minSdk 冲突拦下。 -->
-    <uses-sdk tools:overrideLibrary="io.github.neoruaa.glasmio.core,io.github.neoruaa.glasmio.ui,io.github.neoruaa.glasmio.glass,io.github.neoruaa.glasmio.icons,com.nevoit.sfcompose.library" />
+    <uses-sdk tools:overrideLibrary="io.github.neoruaa.glasmio.core,io.github.neoruaa.glasmio.ui,io.github.neoruaa.glasmio.glass,io.github.neoruaa.glasmio.icons,io.github.neoruaa.glasmio.scaffold,io.github.neoruaa.glasmio.preference,com.nevoit.sfcompose.library" />
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -16,6 +16,9 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:ignore="RequestInstallPackagesPolicy" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="PackageVisibilityPolicy,QueryAllPackagesPermission" />
+    <!-- 下载/安装前台服务：dataSync 类型，后台拉取 APK 与静默安装期间保持进程存活 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
         android:name=".application.App"
@@ -51,5 +54,11 @@
             android:enabled="true"
             android:exported="true"
             android:permission="moe.shizuku.manager.permission.API_V23" />
+
+        <!-- 下载/安装前台服务：不导出，dataSync 类型；通知渠道复用现有渠道 -->
+        <service
+            android:name=".util.InstallForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>
