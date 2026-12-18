@@ -3,6 +3,7 @@
 [![GitHub release](https://img.shields.io/github/v/release/MCheng404/qm-updater)](https://github.com/MCheng404/qm-updater/releases)
 [![GitHub license](https://img.shields.io/github/license/MCheng404/qm-updater)](https://github.com/MCheng404/qm-updater/blob/main/LICENSE)
 [![GitHub downloads](https://img.shields.io/github/downloads/MCheng404/qm-updater/total)](https://github.com/MCheng404/qm-updater/releases)
+[![Codeberg](https://img.shields.io/badge/Codeberg-MCheng404%2Fqm--updater-2185D0?logo=codeberg&logoColor=white)](https://codeberg.org/MCheng404/qm-updater)
 
 **简体中文 | [繁體中文](README.zh-TW.md) | [English](README.md)**
 
@@ -11,7 +12,7 @@
 - **桌面端**（Tauri 2 + Rust + TypeScript）：统一检查 npm / winget / pip / OpenClaw 四源软件更新。
 - **安卓端**（Kotlin + Compose，位于 `android/` 子目录）：多源应用更新，支持 Root / Shizuku 静默安装。
 
-双端版本号同源：打一个 Git tag（`vX.Y.Z`），一次发布同时产出桌面端与安卓端产物。
+双端版本号同源：打一个 Git tag（`vX.Y.Z`），一次发布同时产出桌面端与安卓端产物。源码同步镜像在 [Codeberg](https://codeberg.org/MCheng404/qm-updater)。
 
 ## 功能特性
 
@@ -25,7 +26,7 @@
 - ⚡ **开机自启动** — 可选开机自启动 + 启动时自动检查更新，支持自定义延迟（适应校园网认证等慢网络环境）
 - 🖋️ **字体自定义** — 内置霞鹜新晰黑 / Inter / JetBrains Mono，可从系统字体列表、指定目录或单个字体文件更换界面字体
 - 📄 **运行日志** — 每日日志自动落盘，设置中一键打开
-- 🪟 **关于窗口** — 软件介绍、GitHub 链接、检查更新
+- 🪟 **关于窗口** — 软件介绍、GitHub / 酷安 / Codeberg 链接、检查更新
 - 🖥️ **双架构支持** — x64 和 ARM64 独立构建版本
 
 ### 安卓端（`android/`）

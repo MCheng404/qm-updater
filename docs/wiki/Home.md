@@ -47,5 +47,6 @@ QM Updater 的 Android 端支持通过「**设置 → 扩展设置**」添加自
 ## 项目链接
 
 - [GitHub 仓库](https://github.com/MCheng404/qm-updater)
+- [Codeberg 仓库](https://codeberg.org/MCheng404/qm-updater)
 - [Releases](https://github.com/MCheng404/qm-updater/releases)
 - [Issues](https://github.com/MCheng404/qm-updater/issues)

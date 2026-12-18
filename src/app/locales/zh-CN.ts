@@ -184,6 +184,7 @@ export default {
   'about.links': '作者与链接',
   'about.coolapkProfile': '作者酷安',
   'about.codebergProfile': 'Codeberg 主页',
+  'about.codebergRepository': 'Codeberg 仓库',
   'about.repository': '源代码仓库',
   'about.checkUpdate': '检查更新',
   'about.checking': '检查中…',

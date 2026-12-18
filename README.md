@@ -3,6 +3,7 @@
 [![GitHub release](https://img.shields.io/github/v/release/MCheng404/qm-updater)](https://github.com/MCheng404/qm-updater/releases)
 [![GitHub license](https://img.shields.io/github/license/MCheng404/qm-updater)](https://github.com/MCheng404/qm-updater/blob/main/LICENSE)
 [![GitHub downloads](https://img.shields.io/github/downloads/MCheng404/qm-updater/total)](https://github.com/MCheng404/qm-updater/releases)
+[![Codeberg](https://img.shields.io/badge/Codeberg-MCheng404%2Fqm--updater-2185D0?logo=codeberg&logoColor=white)](https://codeberg.org/MCheng404/qm-updater)
 
 **[简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | English**
 
@@ -11,7 +12,7 @@ One repository, two platforms: a unified software updater for **Windows desktop*
 - **Desktop** (Tauri 2 + Rust + TypeScript): unified update checks across npm / winget / pip / OpenClaw.
 - **Android** (Kotlin + Compose, `android/`): multi-source app updates with Root / Shizuku silent install.
 
-Version numbers of both platforms stay in sync — one Git tag (`vX.Y.Z`) publishes both in a single GitHub Release.
+Version numbers of both platforms stay in sync — one Git tag (`vX.Y.Z`) publishes both in a single GitHub Release. Source code is also mirrored on [Codeberg](https://codeberg.org/MCheng404/qm-updater).
 
 ## Features
 
@@ -25,7 +26,7 @@ Version numbers of both platforms stay in sync — one Git tag (`vX.Y.Z`) publis
 - ⚡ **Auto-start on boot** — Optional auto-start + auto-check on startup, with customizable delay for network authentication (e.g. campus Wi-Fi)
 - 🖋️ **Font customization** — Built-in LXGW Neo XiHei Plus / Inter / JetBrains Mono; change the UI font from the system font list, a directory, or a single font file
 - 📄 **Daily logs** — Logs written to disk per day, open with one click from Settings
-- 🪟 **About window** — Software intro, GitHub links, check for updates
+- 🪟 **About window** — Software intro, GitHub / Coolapk / Codeberg links, check for updates
 - 🖥️ **Dual architecture support** — x64 and ARM64 independent builds
 
 ### Android (`android/`)

@@ -185,6 +185,7 @@ export default {
   'about.links': 'Author & Links',
   'about.coolapkProfile': 'Author on Coolapk',
   'about.codebergProfile': 'Codeberg Profile',
+  'about.codebergRepository': 'Codeberg Repository',
   'about.repository': 'Source Repository',
   'about.checkUpdate': 'Check for Updates',
   'about.checking': 'Checking…',

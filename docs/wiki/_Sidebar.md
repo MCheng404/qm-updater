@@ -11,5 +11,6 @@
 ## 项目
 
 - [GitHub 仓库](https://github.com/MCheng404/qm-updater)
+- [Codeberg 仓库](https://codeberg.org/MCheng404/qm-updater)
 - [Releases](https://github.com/MCheng404/qm-updater/releases)
 - [Issues](https://github.com/MCheng404/qm-updater/issues)

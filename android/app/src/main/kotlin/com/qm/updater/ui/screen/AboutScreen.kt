@@ -156,6 +156,11 @@ fun AboutSettingsPage(
 						onClick = { openUrl(context, CODEBERG_URL) }
 					)
 					UiArrowRow(
+						title = stringResource(R.string.about_codeberg_repo),
+						summary = CODEBERG_REPO_URL,
+						onClick = { openUrl(context, CODEBERG_REPO_URL) }
+					)
+					UiArrowRow(
 						title = stringResource(R.string.about_license),
 						summary = "GPL-3.0",
 						onClick = { openUrl(context, LICENSE_URL) }
@@ -505,6 +510,7 @@ private fun AboutRefRow(ref: ProjectReference, description: String, showDivider:
 internal const val PROJECT_URL = "https://github.com/MCheng404/qm-updater"
 internal const val AUTHOR_COOLAPK_URL = "https://www.coolapk.com/u/22414815"
 internal const val CODEBERG_URL = "https://codeberg.org/MCheng404"
+internal const val CODEBERG_REPO_URL = "https://codeberg.org/MCheng404/qm-updater"
 private const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 
 internal fun versionText(): String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"

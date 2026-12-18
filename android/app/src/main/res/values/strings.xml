@@ -230,6 +230,7 @@
     <string name="about_project">Project home</string>
     <string name="about_author_coolapk">Author on Coolapk</string>
     <string name="about_codeberg">Codeberg profile</string>
+    <string name="about_codeberg_repo">Codeberg repository</string>
     <string name="about_license">License</string>
     <string name="about_based_on">Independently maintained and modernized by QM Updater under the GPL-3.0 license.</string>
     <string name="about_brand" translatable="false">QM Updater</string>

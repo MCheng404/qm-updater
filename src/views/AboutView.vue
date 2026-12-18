@@ -24,6 +24,7 @@ const GITHUB_PROFILE = 'https://github.com/MCheng404';
 const GITHUB_REPO = 'https://github.com/MCheng404/qm-updater';
 const COOLAPK_PROFILE = 'https://www.coolapk.com/u/22414815';
 const CODEBERG_PROFILE = 'https://codeberg.org/MCheng404';
+const CODEBERG_REPO = 'https://codeberg.org/MCheng404/qm-updater';
 /** GitHub Releases 列表（需要多条才能筛出桌面版，故用列表接口而非 /latest） */
 const REPO_API = 'https://api.github.com/repos/MCheng404/qm-updater/releases?per_page=20';
 /**
@@ -262,6 +263,23 @@ onMounted(() => {
               <path d="M8 6l-5 6 5 6M16 6l5 6-5 6M13.5 4l-3 16" />
             </svg>
             <span>{{ $t('about.codebergProfile') }}</span>
+            <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M3 9l6-6M5 3h4v4" />
+            </svg>
+          </a>
+          <a class="about-link" href="#" @click.prevent="openExternal(CODEBERG_REPO)">
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            >
+              <path d="M4 19.5A2.5 2.5 0 016.5 17H20" />
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
+            </svg>
+            <span>{{ $t('about.codebergRepository') }}</span>
             <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5">
               <path d="M3 9l6-6M5 3h4v4" />
             </svg>

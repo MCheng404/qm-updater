@@ -214,6 +214,7 @@
     <string name="about_project">项目主页</string>
     <string name="about_author_coolapk">作者酷安</string>
     <string name="about_codeberg">Codeberg 主页</string>
+    <string name="about_codeberg_repo">Codeberg 仓库</string>
     <string name="about_license">开源许可</string>
     <string name="about_based_on">由 QM Updater 独立维护与现代重构，遵循 GPL-3.0 许可。</string>
     <string name="about_brand" translatable="false">QM Updater</string>

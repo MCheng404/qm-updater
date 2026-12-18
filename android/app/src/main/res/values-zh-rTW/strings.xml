@@ -103,6 +103,7 @@
     <string name="about_project">專案首頁</string>
     <string name="about_author_coolapk">作者酷安</string>
     <string name="about_codeberg">Codeberg 主頁</string>
+    <string name="about_codeberg_repo">Codeberg 倉庫</string>
     <string name="about_license">開源授權</string>
     <string name="about_based_on">由 QM Updater 獨立維護與現代化重構，遵循 GPL-3.0 授權。</string>
     <!-- ===== 設定介面重組：主頁面分組入口 + 二級頁面 ===== -->
