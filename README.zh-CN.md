@@ -55,7 +55,7 @@
 |------|------|
 | Windows x64 | `qm-updater-<版本号>-x64-setup.exe`（安装包）/ `qm-updater-x64.exe`（绿色版） |
 | Windows ARM64 | `qm-updater-<版本号>-arm64-setup.exe`（安装包）/ `qm-updater-arm64.exe`（绿色版） |
-| Android | `qm-updater-<版本号>.apk`（签名 APK，minSdk 26） |
+| Android | `qm-updater-<版本号>-universal.apk`（通用全 ABI），以及 `-arm64-v8a.apk` / `-armeabi-v7a.apk` / `-x86_64.apk` / `-x86.apk` 各架构独立包（minSdk 26；更新时自动按设备 ABI 选择） |
 
 ## 从源码构建
 

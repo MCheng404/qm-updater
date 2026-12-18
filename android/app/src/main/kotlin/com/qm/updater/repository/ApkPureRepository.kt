@@ -10,6 +10,7 @@ import com.qm.updater.data.ui.AppInstalled
 import com.qm.updater.data.ui.getApp
 import com.qm.updater.data.ui.getSignature
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.search.SearchQuery
 import com.qm.updater.service.ApkPureService
 import com.google.gson.Gson
 import kotlinx.coroutines.flow.catch
@@ -68,16 +69,27 @@ class ApkPureRepository(
     }
 
     suspend fun search(text: String) = flow {
-        val response = service.search(header, text)
+        val query = SearchQuery.parse(text)
+        if (query.isBlank) {
+            emit(Result.success(emptyList()))
+            return@flow
+        }
+        val response = service.search(header, query.raw)
         val info = response.data.data.mapNotNull { d ->
-            d.data.firstOrNull()?.takeIf { !it.ad }?.app_info?.let {
-                AppInfoForUpdate(it.package_name, 0L, false)
-            }
+            d.data.firstOrNull()?.takeIf { !it.ad }?.app_info
+                ?.takeIf { it.package_name.isNotBlank() }
+                ?.let { AppInfoForUpdate(it.package_name, 0L, false) }
+        }.distinctBy { it.package_name }.take(30)
+        if (info.isEmpty()) {
+            emit(Result.success(emptyList()))
+            return@flow
         }
         val r = service.getAppUpdate(header, GetAppUpdate(info))
         val updates = r.app_update_response
+            .filter { it.package_name.isNotBlank() }
             .filter { filterAlpha(it) }
             .filter { filterBeta(it) }
+            .distinctBy { it.package_name }
             .map { it.toAppUpdate(null) }
         emit(Result.success(updates))
     }.catch {

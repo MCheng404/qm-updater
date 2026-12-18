@@ -17,6 +17,7 @@ import com.qm.updater.data.ui.getPackageNames
 import com.qm.updater.data.ui.getSignature
 import com.qm.updater.data.ui.getVersionCode
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.search.SearchQuery
 import com.qm.updater.service.ApkMirrorService
 import com.qm.updater.util.combine
 import com.qm.updater.util.isAndroidTv
@@ -90,28 +91,60 @@ class ApkMirrorRepository(
     }
 
     suspend fun search(text: String) = flow {
+        val query = SearchQuery.parse(text)
+        if (query.isBlank) {
+            emit(Result.success(emptyList()))
+            return@flow
+        }
         val baseUrl = "https://www.apkmirror.com"
-        val searchQuery = "/?post_type=app_release&searchtype=app&s="
-        val doc = Jsoup.connect("$baseUrl$searchQuery$text").get()
-        val row = doc.select("div.appRow")
-        val a = row.select("a.byDeveloper")
-        val h5 = row.select("h5.appRowTitle").take(a.size)
-        val img = row.select("img")
-        a.removeAt(0)
-        img.removeAt(0)
-        val result = (0 until a.size).map {
+        val encoded = java.net.URLEncoder.encode(query.raw, "UTF-8").replace("+", "%20")
+        val doc = Jsoup.connect("$baseUrl/?post_type=app_release&searchtype=app&s=$encoded")
+            .userAgent("Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")
+            .timeout(15_000)
+            .get()
+        // 逐行解析，不依赖多个选择器数组下标对齐；任何一行缺字段只跳过该行，不影响其它结果
+        val result = doc.select("div.appRow").mapNotNull { row ->
+            val titleLink = row.selectFirst("h5.appRowTitle a[title]")
+                ?: row.selectFirst("h5.appRowTitle a")
+                ?: return@mapNotNull null
+            val title = titleLink.attr("title").trim().ifBlank { titleLink.text().trim() }
+            val href = titleLink.attr("href").trim()
+            if (title.isBlank() || href.isBlank()) return@mapNotNull null
+
+            val developer = row.selectFirst("a.byDeveloper")?.text()?.trim().orEmpty()
+            val slug = href.substringBefore('?').trimEnd('/').substringAfterLast('/')
+                .replace(Regex("[^A-Za-z0-9._-]"), "-")
+                .ifBlank { Integer.toHexString((href + title).hashCode()) }
+            val iconSrc = row.selectFirst("img")?.attr("src").orEmpty().trim()
+            val iconUri = if (iconSrc.isBlank()) {
+                "".toUri()
+            } else {
+                val absolute = when {
+                    iconSrc.startsWith("http", true) -> iconSrc
+                    iconSrc.startsWith("//") -> "https:$iconSrc"
+                    else -> "$baseUrl$iconSrc"
+                }
+                absolute.replace("=32", "=128").toUri()
+            }
+            val link = when {
+                href.startsWith("http", true) -> href
+                href.startsWith("//") -> "https:$href"
+                href.startsWith("/") -> "$baseUrl$href"
+                else -> "$baseUrl/$href"
+            }
             AppUpdate(
-                name = h5[it].attr("title"),
-                link = Link.Url("$baseUrl${h5[it].selectFirst("a")?.attr("href")}"),
-                iconUri = "$baseUrl${img[it].attr("src")}".replace("=32", "=128").toUri(),
+                name = title,
+                packageName = "apkmirror.unknown.${slug.lowercase()}",
                 version = "?",
                 oldVersion = "?",
                 versionCode = 0L,
                 oldVersionCode = 0L,
                 source = ApkMirrorSource,
-                packageName = a[it].text() // Developer name in this case
+                link = Link.Url(link),
+                iconUri = iconUri,
+                searchKeywords = "$developer ${slug.replace('-', ' ')}"
             )
-        }
+        }.distinctBy { it.packageName }
         emit(Result.success(result))
     }.catch {
         emit(Result.failure(it))

@@ -50,31 +50,26 @@ fun SourcesSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 				UiGroup {
 					UiSwitchRow(
 						title = stringResource(R.string.source_official),
-						summary = stringResource(R.string.source_official_summary),
 						checked = s.useOfficial,
 						onCheckedChange = vm::setUseOfficial
 					)
 					UiSwitchRow(
 						title = stringResource(R.string.source_tencent),
-						summary = stringResource(R.string.source_tencent_summary),
 						checked = s.useTencent,
 						onCheckedChange = vm::setUseTencent
 					)
 					UiSwitchRow(
 						title = stringResource(R.string.source_vivo),
-						summary = stringResource(R.string.source_vivo_summary),
 						checked = s.useVivo,
 						onCheckedChange = vm::setUseVivo
 					)
 					UiSwitchRow(
 						title = stringResource(R.string.source_xiaomi),
-						summary = stringResource(R.string.source_xiaomi_summary),
 						checked = s.useXiaomi,
 						onCheckedChange = vm::setUseXiaomi
 					)
 					UiSwitchRow(
 						title = stringResource(R.string.source_apkmirror),
-						summary = stringResource(R.string.source_apkmirror_summary),
 						checked = s.useApkMirror,
 						onCheckedChange = vm::setUseApkMirror
 					)

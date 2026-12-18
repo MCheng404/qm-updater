@@ -3,6 +3,7 @@ package com.qm.updater.data.official
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import com.qm.updater.R
+import com.qm.updater.search.SearchQuery
 import java.net.URI
 
 /** 官网页面解析适配器标识。 */
@@ -231,48 +232,8 @@ fun encodeOfficialCustomSite(name: String, packageName: String, url: String): St
 	return "$cleanName|$cleanPkg|$normalized"
 }
 
-private val urlLikeRegex = Regex(
-	"^(?:https?://)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:\\d+)?([/?#].*)?$",
-	RegexOption.IGNORE_CASE
-)
+/** 用户输入是否像一个网址/域名（而不是应用名关键词或 Android 包名）。 */
+fun looksLikeOfficialUrl(text: String): Boolean = SearchQuery.looksLikeUrl(text)
 
-private val commonDomainSuffixes = setOf(
-	"com", "cn", "net", "org", "io", "app", "me", "cc", "tv", "co", "gov", "edu",
-	"info", "biz", "xyz", "top", "site", "dev", "ai", "hk", "tw", "jp", "uk", "de", "ru", "mobi"
-)
-
-private val packageNamePrefixes = listOf("com.", "org.", "net.", "cn.", "io.", "tv.", "app.", "me.")
-
-/**
- * 用户输入是否像一个网址/域名（而不是应用名关键词）。
- *
- * 注意区分 Android 包名（如 `com.tencent.mm` / `tv.danmaku.bili`）与域名：
- * 包名同样由点分隔，但以 `com.` 等开头且末尾通常不是常见域名后缀，这类输入不应当作官网地址去抓取。
- */
-fun looksLikeOfficialUrl(text: String): Boolean {
-	val t = text.trim()
-	if (t.isEmpty() || t.contains(' ')) return false
-	if (t.startsWith("http://", true) || t.startsWith("https://", true)) return true
-	if (!urlLikeRegex.matches(t)) return false
-	val hostPart = t.substringBefore('/').substringBefore('?').substringBefore('#').lowercase()
-	val lastSegment = hostPart.substringAfterLast('.')
-	if (packageNamePrefixes.any { hostPart.startsWith(it) } && lastSegment !in commonDomainSuffixes) return false
-	return true
-}
-
-/** 关键词是否能命中站点（名称/别名/包名/域名；支持前缀匹配，如「哔哩」→「哔哩哔哩」）。 */
-fun OfficialSite.matchesQuery(query: String): Boolean {
-	val q = query.trim().lowercase()
-	if (q.isEmpty()) return false
-	val terms = buildList {
-		add(displayName)
-		add(id)
-		add(host)
-		add(url)
-		if (packageName.isNotBlank()) add(packageName)
-		addAll(aliases)
-	}.map { it.trim().lowercase() }.filter { it.isNotBlank() }
-	return terms.any { term ->
-		term == q || (q.length >= 2 && term.startsWith(q))
-	}
-}
+/** 关键词是否能命中站点（名称/别名/包名/域名，由 [OfficialSiteRecognizer] 统一打分）。 */
+fun OfficialSite.matchesQuery(query: String): Boolean = OfficialSiteRecognizer.score(this, query) > 0

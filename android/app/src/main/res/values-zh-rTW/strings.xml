@@ -95,7 +95,6 @@
     <string name="proxy_port">代理連接埠</string>
     <string name="proxy_port_invalid">連接埠需介於 1–65535 之間</string>
     <string name="source_tencent">騰訊應用寶</string>
-    <string name="source_tencent_summary">逐一套件查詢（該介面不支援批次），每次掃描最多檢查 80 個應用程式、並行上限 4，避免對公益介面造成壓力。</string>
     <string name="app_list_permission_title">只讀取到很少的應用程式</string>
     <string name="app_list_permission_summary">目前只讀到 %1$d 個應用程式。如果你的裝置上裝了更多應用程式，代表系統尚未放行「取得已安裝的應用程式資訊」權限。請在系統設定中允許後回到這裡下拉重新整理。</string>
     <string name="app_list_permission_action">開啟系統設定</string>

@@ -44,7 +44,7 @@ Go to the [Releases](https://github.com/MCheng404/qm-updater/releases) page. One
 |----------|-------|
 | Windows x64 | `qm-updater-<version>-x64-setup.exe` (installer) / `qm-updater-x64.exe` (portable) |
 | Windows ARM64 | `qm-updater-<version>-arm64-setup.exe` (installer) / `qm-updater-arm64.exe` (portable) |
-| Android | `qm-updater-<version>.apk` (signed APK, minSdk 26) |
+| Android | `qm-updater-<version>-universal.apk` (all ABIs), plus `-arm64-v8a.apk` / `-armeabi-v7a.apk` / `-x86_64.apk` / `-x86.apk` per-ABI APKs (minSdk 26; auto-update selects the matching ABI) |
 
 ## Build from source
 

@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import java.io.File
+import java.util.zip.ZipFile
 
 /** 从 APK 文件（未安装）解析出的真实元数据。 */
 data class ApkArchiveInfo(
@@ -28,8 +29,34 @@ class ApkInspector(context: Context) {
 
 	private val appContext = context.applicationContext
 
+	companion object {
+		/**
+		 * 预检文件是否真的像 APK/ZIP 容器：先看魔数，再确认 ZIP 内含 `AndroidManifest.xml`。
+		 * 下载到 HTML 错误页、空文件或损坏包时快速返回 null，不再交给系统解析器抛模糊异常。
+		 */
+		internal fun isApkContainer(file: File): Boolean {
+			if (!file.isFile || file.length() < 4L) return false
+			val magicOk = runCatching {
+				file.inputStream().use { stream ->
+					val header = ByteArray(4)
+					if (stream.read(header) != 4) return@use false
+					header[0] == 'P'.code.toByte() && header[1] == 'K'.code.toByte() &&
+						(header[2] == 3.toByte() || header[2] == 5.toByte() || header[2] == 7.toByte()) &&
+						(header[3] == 4.toByte() || header[3] == 6.toByte() || header[3] == 8.toByte())
+				}
+			}.getOrDefault(false)
+			if (!magicOk) return false
+			return runCatching {
+				ZipFile(file).use { zip -> zip.getEntry("AndroidManifest.xml") != null }
+			}.getOrDefault(false)
+		}
+	}
+
 	fun inspect(file: File): ApkArchiveInfo? {
-		if (!file.isFile || file.length() <= 0L) return null
+		if (!isApkContainer(file)) {
+			Log.w("ApkInspector", "跳过非 APK 容器：${file.name}")
+			return null
+		}
 		val path = file.absolutePath
 		val pm = appContext.packageManager
 		val info = readArchiveInfo(pm, path) ?: return null
@@ -75,9 +102,14 @@ class ApkInspector(context: Context) {
 	/** 读取 APK 签名证书原始字节：API 28+ 优先 signingInfo，空/旧解析结果则回退 signatures 字段。 */
 	private fun signingBytes(info: PackageInfo): ByteArray {
 		if (Build.VERSION.SDK_INT >= 28) {
-			val signers = info.signingInfo?.apkContentsSigners
-			if (signers != null && signers.isNotEmpty()) {
-				return runCatching { signers[0].toByteArray() }.getOrNull() ?: ByteArray(0)
+			val signingInfo = info.signingInfo
+			val current = signingInfo?.apkContentsSigners
+			if (current != null && current.isNotEmpty()) {
+				runCatching { current[0].toByteArray() }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+			}
+			val history = signingInfo?.signingCertificateHistory
+			if (history != null && history.isNotEmpty()) {
+				runCatching { history.last().toByteArray() }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
 			}
 		}
 		@Suppress("DEPRECATION")

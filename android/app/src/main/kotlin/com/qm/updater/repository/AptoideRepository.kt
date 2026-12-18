@@ -15,6 +15,7 @@ import com.qm.updater.data.ui.getApp
 import com.qm.updater.data.ui.getVersion
 import com.qm.updater.data.ui.toApksData
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.search.SearchQuery
 import com.qm.updater.service.AptoideService
 import com.qm.updater.util.isAndroidTv
 import com.qm.updater.util.randomUUID
@@ -54,9 +55,17 @@ class AptoideRepository(
     }
 
     suspend fun search(text: String) = flow {
-        val request = ListSearchAppsRequest(text, "10", query, buildFilterList(), buildStoreList())
+        val parsed = SearchQuery.parse(text)
+        if (parsed.isBlank) {
+            emit(Result.success(emptyList()))
+            return@flow
+        }
+        val request = ListSearchAppsRequest(parsed.raw, "25", query, buildFilterList(), buildStoreList())
         val response = service.searchApps(request)
-        val updates = response.datalist.list.map{ it.toAppUpdate(null) }
+        val updates = response.datalist.list
+            .map { it.toAppUpdate(null) }
+            .filter { it.packageName.isNotBlank() }
+            .distinctBy { it.packageName }
         emit(Result.success(updates))
     }.catch {
         emit(Result.failure(it))

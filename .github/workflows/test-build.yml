@@ -4,7 +4,7 @@ name: Test Build
 # dispatch 触发。版本号动态获取：v<正式版本>-build.<CI 编号>（如 v2.1.0-build.87），
 # 安卓 versionName=正式版本-build.编号、versionCode=CI 编号（run 号单调递增，保证
 # 每次测试构建都被视为新版本）；桌面端由 --config 覆盖 package.version。
-# 仅构建 x64 桌面便携包 + 安卓 release APK，不签名、不发正式 Release。
+# 仅构建 x64 桌面便携包 + 安卓 release APK，不发正式 Release（配置了签名 secrets 时使用同一发布密钥签名）。
 on:
   workflow_dispatch:
     inputs:
@@ -132,23 +132,39 @@ jobs:
         run: echo "$PROPERTIES" | base64 --decode > android/local.properties
 
       # 测试版版本号 = CI 编号：versionName=<正式版本>-build.<编号>，versionCode=<编号>
-      - name: Build Android APK (release)
+      - name: Build Android APKs (release, ABI splits)
         env:
           BUILD_VERSION: ${{ steps.rel.outputs.version }}
         run: |
           v="${{ steps.rel.outputs.version }}"
           num="${v##*-build.}"
-          echo "BUILD_NUMBER=$num" >> "$GITHUB_ENV"
+          export BUILD_NUMBER="$num"
           echo "versionName=$v, versionCode=$num (CI 编号)"
           cd android
           ./gradlew :app:assembleRelease
 
-      - name: Collect Android artifact
+      - name: Collect Android artifacts
         run: |
           v="${{ steps.rel.outputs.version }}"
-          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
           mkdir -p dist-android
-          cp "$APK" "dist-android/qm-updater-$v.apk"
+          shopt -s nullglob
+          apks=(android/app/build/outputs/apk/release/*.apk)
+          if [ "${#apks[@]}" -eq 0 ]; then echo "未找到 Android APK" >&2; exit 1; fi
+          for apk in "${apks[@]}"; do
+            name=$(basename "$apk")
+            case "$name" in
+              *universal*) abi=universal ;;
+              *arm64-v8a*) abi=arm64-v8a ;;
+              *armeabi-v7a*) abi=armeabi-v7a ;;
+              *x86_64*) abi=x86_64 ;;
+              *x86*) abi=x86 ;;
+              *) echo "无法识别 APK ABI: $name" >&2; exit 1 ;;
+            esac
+            cp "$apk" "dist-android/qm-updater-$v-$abi.apk"
+          done
+          for abi in universal arm64-v8a armeabi-v7a x86_64 x86; do
+            test -f "dist-android/qm-updater-$v-$abi.apk" || { echo "缺少 $abi APK" >&2; exit 1; }
+          done
           cd dist-android
           sha256sum qm-updater-*.apk > SHA256SUMS-android.txt
           cat SHA256SUMS-android.txt
@@ -185,8 +201,10 @@ jobs:
         run: |
           cat desktop-artifacts/SHA256SUMS.txt android-artifacts/SHA256SUMS-android.txt > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          if [ "$(wc -l < SHA256SUMS.txt)" -ne 2 ]; then
-            echo "期望 2 条校验和" >&2
+          desktop_count=$(wc -l < desktop-artifacts/SHA256SUMS.txt)
+          android_count=$(wc -l < android-artifacts/SHA256SUMS-android.txt)
+          if [ "$desktop_count" -ne 1 ] || [ "$android_count" -ne 5 ]; then
+            echo "期望桌面 1 条 + Android 5 条校验和，实际 desktop=$desktop_count android=$android_count" >&2
             exit 1
           fi
 

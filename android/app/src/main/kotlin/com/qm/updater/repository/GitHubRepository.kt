@@ -7,6 +7,7 @@ import android.util.Log
 import com.qm.updater.BuildConfig
 import com.qm.updater.R
 import com.qm.updater.application.App
+import com.qm.updater.data.github.GitHubApp
 import com.qm.updater.data.github.GitHubApps
 import com.qm.updater.data.github.GitHubRelease
 import com.qm.updater.data.github.GitHubReleaseAsset
@@ -16,6 +17,7 @@ import com.qm.updater.data.ui.GitHubSource
 import com.qm.updater.data.ui.Link
 import com.qm.updater.data.ui.getApp
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.search.SearchQuery
 import com.qm.updater.service.GitHubService
 import com.qm.updater.util.filterVersionTag
 import io.github.g00fy2.versioncompare.Version
@@ -52,6 +54,9 @@ class GitHubRepository(
 
         /** 单个仓库的硬超时。 */
         private const val CHECK_DEADLINE_MS = 20_000L
+
+        /** 单次关键词搜索最多检查的候选仓库数，避免短查询触发大量 release 请求。 */
+        private const val MAX_SEARCH_CANDIDATES = 12
     }
 
     /**
@@ -97,12 +102,28 @@ class GitHubRepository(
     }
 
     suspend fun search(text: String) = flow {
-        val checks = mutableListOf<Flow<List<AppUpdate>>>()
-
-        GitHubApps.forEach { app ->
-            if (app.repo.contains(text, true) || app.user.contains(text, true) || app.packageName.contains(text, true)) {
-                checks.add(checkApp(null, app.user, app.repo, app.packageName, "?", null))
+        val query = SearchQuery.parse(text)
+        if (query.isBlank) {
+            emit(Result.success(emptyList()))
+            return@flow
+        }
+        val candidates = GitHubApps
+            .map { app ->
+                val display = app.repo.replace('-', ' ').replace('_', ' ')
+                val score = query.relevance(display, app.packageName, "${app.user} ${app.repo}")
+                app to score
             }
+            .filter { it.second > 0 }
+            .sortedWith(
+                compareByDescending<Pair<GitHubApp, Int>> { it.second }
+                    .thenBy { it.first.repo.lowercase() }
+                    .thenBy { it.first.packageName }
+            )
+            .map { it.first }
+            .distinctBy { Triple(it.packageName, it.user.lowercase(), it.repo.lowercase()) }
+            .take(MAX_SEARCH_CANDIDATES)
+        val checks = candidates.map { app ->
+            checkApp(null, app.user, app.repo, app.packageName, "?", null)
         }
 
         if (checks.isEmpty()) {
@@ -153,8 +174,10 @@ class GitHubRepository(
             val current = BuildConfig.VERSION_NAME
             val newer = runCatching { remoteVersion > Version(current) }.getOrDefault(false)
             if (newer) {
-                // findApkAsset 返回的已经是下载地址字符串，不是 asset 对象
-                val apkUrl = findApkAsset(latest.assets)
+                val apkAsset = ApkAbiSelector.select(
+                    latest.assets,
+                    Build.SUPPORTED_ABIS.toList(),
+                ) ?: GitHubReleaseAsset(0L, "")
                 emit(listOf(AppUpdate(
                     name = App.instance.getString(R.string.app_name),
                     packageName = BuildConfig.APPLICATION_ID,
@@ -165,7 +188,7 @@ class GitHubRepository(
                     versionCode = 0L,
                     oldVersionCode = BuildConfig.VERSION_CODE.toLong(),
                     source = GitHubSource,
-                    link = Link.Url(apkUrl),
+                    link = Link.Url(apkAsset.browser_download_url, apkAsset.size),
                     whatsNew = latest.body
                 )))
             } else {
@@ -297,55 +320,11 @@ class GitHubRepository(
         assets: List<GitHubReleaseAsset>,
         extra: Regex?
     ): GitHubReleaseAsset {
-        val apks = assets
-            .filter { it.browser_download_url.endsWith(".apk", true) }
-            .filter { filterExtra(it, extra) }
-
-        when {
-            apks.isEmpty() -> return GitHubReleaseAsset(0L, "")
-            apks.size == 1 -> return apks.first()
-            else -> {
-                // Try to match exact arch
-                Build.SUPPORTED_ABIS.forEach { arch ->
-                    apks.forEach { apk ->
-                        if (apk.browser_download_url.contains(arch, true)) {
-                            return apk
-                        }
-                    }
-                }
-                // Try to match arm64
-                if (Build.SUPPORTED_ABIS.contains("arm64-v8a")) {
-                    apks.forEach { apk ->
-                        if (apk.browser_download_url.contains("arm64", true)) {
-                            return apk
-                        }
-                    }
-                }
-                // Try to match x64
-                if (Build.SUPPORTED_ABIS.contains("x86_64")) {
-                    apks.forEach { apk ->
-                        if (apk.browser_download_url.contains("x64", true)) {
-                            return apk
-                        }
-                    }
-                }
-                // Try to match arm
-                if (Build.SUPPORTED_ABIS.contains("armeabi-v7a")) {
-                    apks.forEach { apk ->
-                        if (apk.browser_download_url.contains("arm", true)) {
-                            return apk
-                        }
-                    }
-                }
-                // If no match, return biggest apk in the hope it's universal
-                return apks.maxByOrNull { it.size } ?: GitHubReleaseAsset(0L, "")
-            }
-        }
-    }
-
-    private fun filterExtra(asset: GitHubReleaseAsset, extra: Regex?) = when(extra) {
-        null -> true
-        else -> asset.browser_download_url.matches(extra)
+        return ApkAbiSelector.select(
+            assets = assets,
+            supportedAbis = Build.SUPPORTED_ABIS.toList(),
+            extra = extra,
+        ) ?: GitHubReleaseAsset(0L, "")
     }
 
 }

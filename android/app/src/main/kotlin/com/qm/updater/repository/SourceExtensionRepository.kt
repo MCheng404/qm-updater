@@ -14,6 +14,7 @@ import com.qm.updater.data.ui.AppUpdate
 import com.qm.updater.data.ui.ExtensionSourceIcon
 import com.qm.updater.data.ui.Link
 import com.qm.updater.data.ui.Source
+import com.qm.updater.search.SearchQuery
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

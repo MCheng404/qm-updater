@@ -67,15 +67,23 @@ QM Updater 的安卓端：多来源应用更新检查与安装工具（Kotlin + 
 
 ```bash
 cd android
-./gradlew :app:assembleDebug     # 调试包
-./gradlew :app:assembleRelease   # 发布包（R8 压缩；无签名密钥时输出 unsigned APK）
+./gradlew :app:assembleDebug     # 调试包（输出 5 个 ABI 分包）
+./gradlew :app:assembleRelease   # 发布包（R8 压缩；优先 release 密钥，无密钥时回落 debug 签名）
 ```
+
+默认启用 ABI 分包，`assembleDebug` / `assembleRelease` 会在 `app/build/outputs/apk/<buildType>/` 生成 5 个 APK：
+
+- `app-universal-<buildType>.apk`：包含全部 ABI 的通用包
+- `app-arm64-v8a-<buildType>.apk`：64 位 ARM（arm64v8）设备
+- `app-armeabi-v7a-<buildType>.apk`：32 位 ARM（armv7）设备
+- `app-x86_64-<buildType>.apk`：64 位 x86（模拟器 / x86 设备）
+- `app-x86-<buildType>.apk`：32 位 x86
 
 或直接在 Android Studio 中打开 `android/` 目录。
 
 ### 在本地 WSL 模拟 GitHub Actions
 
-`scripts/wsl-android-ci.sh` 会在 WSL 里复刻 `.github/workflows/release.yml` 与 `test-build.yml` 的 `android` job（干净检出 → JDK 17 → tag 解析 → `BUILD_VERSION` / `BUILD_NUMBER` 注入 → `./gradlew :app:assembleRelease` → 收集 `dist-android/qm-updater-<version>.apk` 与 `SHA256SUMS-android.txt` 并 `sha256sum -c` 校验）：
+`scripts/wsl-android-ci.sh` 会在 WSL 里复刻 `.github/workflows/release.yml` 与 `test-build.yml` 的 `android` job（干净检出 → JDK 17 → tag 解析 → `BUILD_VERSION` / `BUILD_NUMBER` 注入 → `./gradlew :app:assembleRelease` → 按 ABI 收集 `dist-android/qm-updater-<version>-{universal,arm64-v8a,armeabi-v7a,x86_64,x86}.apk` 与 `SHA256SUMS-android.txt` 并 `sha256sum -c` 校验）：
 
 ```bash
 bash scripts/wsl-android-ci.sh                    # 依次模拟正式版 v2.4.2 与测试版 v2.4.2-build.87
@@ -83,7 +91,7 @@ bash scripts/wsl-android-ci.sh release v2.5.0     # versionCode = 20500
 bash scripts/wsl-android-ci.sh test v2.4.2-build.87  # versionCode = 87
 ```
 
-前置：WSL 内安装 JDK 17 与 Android SDK（`$HOME/android-sdk`，含 `platforms;android-37.2`、`build-tools;37.0.0`、`platform-tools`）；产物在 `~/ci/out/<release|test>/android-artifacts/`。没有 `KEYSTORE` / `PROPERTIES` secrets 时与 CI 一致输出 unsigned APK。
+前置：WSL 内安装 JDK 17 与 Android SDK（`$HOME/android-sdk`，含 `platforms;android-37.2`、`build-tools;37.0.0`、`platform-tools`）；产物在 `~/ci/out/<release|test>/android-artifacts/`。没有 `KEYSTORE` / `PROPERTIES` secrets 时与 CI 一致回落 debug 签名（可安装测试；正式发布建议配置 secrets 以保持跨版本签名一致）。
 
 ## 目录结构（`app/src/main/kotlin/com/qm/updater/`）
 

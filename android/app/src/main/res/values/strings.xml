@@ -95,7 +95,6 @@
     <string name="copied">Copied to clipboard</string>
     <string name="close">Close</string>
     <string name="settings_filter">Filtering</string>
-    <string name="source_apkmirror_summary">Opens the browser to download</string>
     <string name="source_play_summary">Experimental; requires Google sign-in</string>
     <string name="use_safe_stores_summary">Only trusted Aptoide stores</string>
     <string name="settings_install_mode">Install method</string>
@@ -209,7 +208,6 @@
 
     <!-- Tencent MyApp source -->
     <string name="source_tencent">Tencent MyApp</string>
-    <string name="source_tencent_summary">Good for popular apps in China; scans up to 80 apps per check.</string>
 
     // Diagnostics optimize button
     <string name="diagnostics_optimize">Optimize lines</string>
@@ -269,11 +267,9 @@
 
     <!-- Xiaomi Store source -->
     <string name="source_xiaomi">Xiaomi Store</string>
-    <string name="source_xiaomi_summary">Version checks only; downloads are not supported yet.</string>
 
     <!-- vivo store source -->
     <string name="source_vivo">vivo App Store</string>
-    <string name="source_vivo_summary">Provides direct APK downloads; apps not in the store will not appear.</string>
     <!-- Settings pages -->
     <string name="back">Back</string>
     <string name="settings_install">Installation</string>
@@ -393,7 +389,6 @@
     <string name="card_opacity_value">%1$d%%</string>
     <string name="background_note">Background and opacity apply instantly on both frontends. Images are accessed through the system file picker.</string>
     <string name="source_official">Official websites</string>
-    <string name="source_official_summary">Fetch the latest APK from official websites. Includes 12 built-in adapters and custom sites.</string>
     <string name="official_sites_group">Official sites</string>
     <string name="official_sites_presets_note">Built-in adapters are ready to use. Search by app name, package name, or official URL to fetch the latest APK.</string>
     <string name="official_sites_presets_builtin">Built-in adapters: %1$s</string>
@@ -443,12 +438,8 @@
     <string name="onboarding_step_install_summary">Set up install mode, China network mirrors, and multi-threaded downloads.</string>
     <string name="onboarding_step_done_title">You’re all set</string>
     <string name="onboarding_step_done_summary">Initial setup is complete based on your choices. You can change them anytime in Settings.</string>
-    <string name="onboarding_source_official_summary">Fetch the latest APK directly from official websites (recommended)</string>
     <string name="onboarding_source_github_summary">Check open-source app updates from GitHub Releases</string>
     <string name="onboarding_source_fdroid_summary">Check open-source apps from F-Droid repositories</string>
-    <string name="onboarding_source_tencent_summary">Tencent MyApp, good for popular apps in China</string>
-    <string name="onboarding_source_xiaomi_summary">Xiaomi Store, version checks only</string>
-    <string name="onboarding_source_vivo_summary">vivo App Store with direct install package downloads</string>
     <string name="onboarding_more_sources_note">Enable more sources or add custom official sites later in Settings → Sources.</string>
     <string name="onboarding_download_note">Four threads is a good default; you can adjust between 2 and 8.</string>
     <string name="onboarding_summary_title">Setup summary</string>

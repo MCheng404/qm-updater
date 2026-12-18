@@ -2,6 +2,7 @@ package com.qm.updater.repository
 
 import com.qm.updater.data.ui.AppInstalled
 import com.qm.updater.data.ui.AppUpdate
+import com.qm.updater.search.SearchQuery
 
 /** 本地搜索的候选字段（名称 / 包名 / 额外关键词）。 */
 internal data class SearchCandidate(

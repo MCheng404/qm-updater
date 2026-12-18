@@ -11,6 +11,7 @@ import com.qm.updater.data.ui.Source
 import com.qm.updater.data.ui.getApp
 import com.qm.updater.data.ui.getVersionCode
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.search.SearchQuery
 import com.qm.updater.service.FdroidService
 import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
@@ -49,6 +50,9 @@ class FdroidRepository(
 
         /** 索引有效期。F-Droid 官方索引更新频率远低于此。 */
         private const val INDEX_TTL_MS = 6 * 60 * 60 * 1000L
+
+        /** 单次搜索最多返回的条目数，避免短查询命中整份索引拖慢列表。 */
+        private const val MAX_SEARCH_RESULTS = 120
     }
 
     private val arch = Build.SUPPORTED_ABIS.toSet()
@@ -87,18 +91,31 @@ class FdroidRepository(
     }
 
     suspend fun search(text: String) = flow {
+        val query = SearchQuery.parse(text)
+        if (query.isBlank) {
+            emit(Result.success(emptyList()))
+            return@flow
+        }
         val data = index()
         val updates = data.apps
             .asSequence()
             .mapNotNull { app ->
                 val apk = data.packages[app.packageName]?.firstOrNull() ?: return@mapNotNull null
-                FdroidUpdate(apk, app)
+                val summary = app.localized.values.joinToString(" ") { it.summary }.take(300)
+                val score = query.relevance(
+                    name = app.name,
+                    packageName = app.packageName,
+                    keywords = "${apk.apkName} $summary"
+                )
+                if (score <= 0) null else FdroidUpdate(apk, app) to score
             }
-            .filter {
-                it.app.name.contains(text, true) ||
-                    it.app.packageName.contains(text, true) ||
-                    it.apk.apkName.contains(text, true)
-            }
+            .sortedWith(
+                compareByDescending<Pair<FdroidUpdate, Int>> { it.second }
+                    .thenBy { it.first.app.name.lowercase() }
+                    .thenBy { it.first.app.packageName }
+            )
+            .take(MAX_SEARCH_RESULTS)
+            .map { it.first }
             .parseUpdates(null)
         emit(Result.success(updates))
     }.flowOn(Dispatchers.IO).catch {

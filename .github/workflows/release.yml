@@ -244,7 +244,7 @@ jobs:
         if: env.PROPERTIES != ''
         run: echo "$PROPERTIES" | base64 --decode > android/local.properties
 
-      - name: Build Android APK (release)
+      - name: Build Android APKs (release, ABI splits)
         env:
           BUILD_VERSION: ${{ steps.rel.outputs.version }}   # versionName = 桌面 tag 版本，双端同号
           BUILD_TAG: ""                                      # 正式包：applicationId=com.onekey.updater
@@ -253,7 +253,7 @@ jobs:
           v="${{ steps.rel.outputs.version }}"
           IFS=. read -r major minor patch <<< "$v"
           vc=$(( major * 10000 + minor * 100 + patch ))
-          echo "BUILD_NUMBER=$vc" >> "$GITHUB_ENV"
+          export BUILD_NUMBER="$vc"
           echo "versionName=$v, versionCode=$vc"
           cd android
           ./gradlew :app:assembleRelease
@@ -261,9 +261,25 @@ jobs:
       - name: Collect Android artifacts
         run: |
           v="${{ steps.rel.outputs.version }}"
-          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
           mkdir -p dist-android
-          cp "$APK" "dist-android/qm-updater-$v.apk"
+          shopt -s nullglob
+          apks=(android/app/build/outputs/apk/release/*.apk)
+          if [ "${#apks[@]}" -eq 0 ]; then echo "未找到 Android APK" >&2; exit 1; fi
+          for apk in "${apks[@]}"; do
+            name=$(basename "$apk")
+            case "$name" in
+              *universal*) abi=universal ;;
+              *arm64-v8a*) abi=arm64-v8a ;;
+              *armeabi-v7a*) abi=armeabi-v7a ;;
+              *x86_64*) abi=x86_64 ;;
+              *x86*) abi=x86 ;;
+              *) echo "无法识别 APK ABI: $name" >&2; exit 1 ;;
+            esac
+            cp "$apk" "dist-android/qm-updater-$v-$abi.apk"
+          done
+          for abi in universal arm64-v8a armeabi-v7a x86_64 x86; do
+            test -f "dist-android/qm-updater-$v-$abi.apk" || { echo "缺少 $abi APK" >&2; exit 1; }
+          done
           cd dist-android
           sha256sum qm-updater-*.apk > SHA256SUMS-android.txt
           ls -la
@@ -298,15 +314,16 @@ jobs:
           name: android-artifacts
           path: android-artifacts
 
-      # 双端校验和合并为一个 SHA256SUMS.txt（桌面 4 行 + Android 1 行 = 5 行）
+      # 双端校验和合并为一个 SHA256SUMS.txt（桌面 4 行 + Android 5 行 = 9 行）
       - name: Merge checksums
         run: |
           cat desktop-artifacts/SHA256SUMS.txt android-artifacts/SHA256SUMS-android.txt > SHA256SUMS.txt
           echo "==== merged SHA256SUMS.txt ===="
           cat SHA256SUMS.txt
-          count=$(wc -l < SHA256SUMS.txt)
-          if [ "$count" -ne 5 ]; then
-            echo "期望 5 条校验和，实际 $count 条" >&2
+          desktop_count=$(wc -l < desktop-artifacts/SHA256SUMS.txt)
+          android_count=$(wc -l < android-artifacts/SHA256SUMS-android.txt)
+          if [ "$desktop_count" -ne 4 ] || [ "$android_count" -ne 5 ]; then
+            echo "期望桌面 4 条 + Android 5 条校验和，实际 desktop=$desktop_count android=$android_count" >&2
             exit 1
           fi
 
@@ -328,9 +345,9 @@ jobs:
           tag_name: ${{ needs.desktop.outputs.tag }}
           name: QM Updater ${{ needs.desktop.outputs.tag }}
           body_path: RELEASE_NOTES.md
+          # desktop artifact 的上传 path 是分散 glob，zip 内保留 workspace 根相对路径；
+          # （src-tauri/target/...），下载后 exe 在深层子目录，必须用 ** 匹配
           files: |
-            # desktop artifact 的上传 path 是分散 glob，zip 内保留 workspace 根相对路径
-            # （src-tauri/target/...），下载后 exe 在深层子目录，必须用 ** 匹配
             desktop-artifacts/**/*.exe
             android-artifacts/qm-updater-*.apk
             SHA256SUMS.txt

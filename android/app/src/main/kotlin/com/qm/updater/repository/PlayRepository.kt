@@ -11,6 +11,8 @@ import com.qm.updater.data.ui.getPackageNames
 import com.qm.updater.data.ui.getVersion
 import com.qm.updater.data.ui.getVersionCode
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.search.SearchIntent
+import com.qm.updater.search.SearchQuery
 import com.qm.updater.util.play.NativeDeviceInfoProvider
 import com.qm.updater.util.play.PlayHttpClient
 import com.aurora.gplayapi.data.models.App
@@ -74,29 +76,42 @@ class PlayRepository(
     }
 
     suspend fun search(text: String) = flow {
-        if (text.contains(" ") || !text.contains(".")) {
-            // Normal Search
-            val authData = auth()
-            val updates = SearchHelper(authData)
-                .using(playHttpClient)
-                .searchResults(text)
-                .streamClusters.values.flatMap { it.clusterAppList }
-                .take(10)
-                .map { it.toAppUpdate(::getInstallFiles) }
-            emit(Result.success(updates))
-        } else {
-            // Package Name Search
-            val authData = auth()
-            val update = AppDetailsHelper(authData)
-                .using(playHttpClient)
-                .getAppByPackageName(text)
-                .toAppUpdate(::getInstallFiles)
-            emit(Result.success(listOf(update)))
+        val query = SearchQuery.parse(text)
+        if (query.isBlank) {
+            emit(Result.success(emptyList()))
+            return@flow
         }
+        val authData = auth()
+        val updates = if (query.intent == SearchIntent.PACKAGE) {
+            val app = runCatching {
+                AppDetailsHelper(authData)
+                    .using(playHttpClient)
+                    .getAppByPackageName(query.compact)
+            }.getOrNull()
+            if (app != null && app.packageName.isNotBlank()) {
+                listOf(app.toAppUpdate(::getInstallFiles))
+            } else {
+                // 包名识别误判（例如 node.js / 非商店包名）时回退普通关键词搜索
+                keywordSearch(authData, query.raw)
+            }
+        } else {
+            keywordSearch(authData, query.raw)
+        }
+        emit(Result.success(updates))
     }.catch {
         emit(Result.failure(it))
         Log.e("PlayRepository", "Error searching for $text.", it)
     }
+
+    private suspend fun keywordSearch(authData: AuthData, keyword: String): List<AppUpdate> =
+        SearchHelper(authData)
+            .using(playHttpClient)
+            .searchResults(keyword)
+            .streamClusters.values.flatMap { it.clusterAppList }
+            .filter { it.packageName.isNotBlank() }
+            .distinctBy { it.packageName }
+            .take(10)
+            .map { it.toAppUpdate(::getInstallFiles) }
 
     suspend fun updates(apps: List<AppInstalled>) = flow {
         val authData = auth()

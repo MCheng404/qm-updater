@@ -437,7 +437,6 @@ private fun SourcesStep(viewModel: SettingsViewModel, state: SettingsSnapshot) {
 	UiGroup {
 		UiSwitchRow(
 			title = stringResource(R.string.source_official),
-			summary = stringResource(R.string.onboarding_source_official_summary),
 			checked = state.useOfficial,
 			onCheckedChange = viewModel::setUseOfficial
 		)
@@ -455,19 +454,16 @@ private fun SourcesStep(viewModel: SettingsViewModel, state: SettingsSnapshot) {
 		)
 		UiSwitchRow(
 			title = stringResource(R.string.source_tencent),
-			summary = stringResource(R.string.onboarding_source_tencent_summary),
 			checked = state.useTencent,
 			onCheckedChange = viewModel::setUseTencent
 		)
 		UiSwitchRow(
 			title = stringResource(R.string.source_xiaomi),
-			summary = stringResource(R.string.onboarding_source_xiaomi_summary),
 			checked = state.useXiaomi,
 			onCheckedChange = viewModel::setUseXiaomi
 		)
 		UiSwitchRow(
 			title = stringResource(R.string.source_vivo),
-			summary = stringResource(R.string.onboarding_source_vivo_summary),
 			checked = state.useVivo,
 			onCheckedChange = viewModel::setUseVivo
 		)

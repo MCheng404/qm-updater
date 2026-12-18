@@ -6,7 +6,8 @@
 # 与 workflow 的 android job 对齐的步骤：
 #   干净检出 → Setup Java 17 → Resolve tag → (无 secrets 时跳过 keystore 解码)
 #   → BUILD_VERSION/BUILD_NUMBER 注入 → ./gradlew :app:assembleRelease
-#   → 收集 dist-android/qm-updater-<version>.apk + SHA256SUMS-android.txt（并 sha256sum -c 校验）
+#   → 收集 dist-android/qm-updater-<version>-{universal,arm64-v8a,armeabi-v7a,x86_64,x86}.apk
+#     + SHA256SUMS-android.txt（并 sha256sum -c 校验）
 #
 # 用法（在 WSL 里，仓库根目录执行）：
 #   bash scripts/wsl-android-ci.sh          # 依次模拟正式版 + 测试版
@@ -86,15 +87,31 @@ run_android_job() {
   (
     cd "$WORK" || exit 1
     v="$version"
-    APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
-    echo "选中 APK: $APK ($(stat -c%s "$APK") bytes)"
     mkdir -p dist-android
-    cp "$APK" "dist-android/qm-updater-$v.apk"
+    shopt -s nullglob
+    apks=(android/app/build/outputs/apk/release/*.apk)
+    if [ "${#apks[@]}" -eq 0 ]; then echo "未找到 Android APK" >&2; exit 1; fi
+    for apk in "${apks[@]}"; do
+      name=$(basename "$apk")
+      case "$name" in
+        *universal*) abi=universal ;;
+        *arm64-v8a*) abi=arm64-v8a ;;
+        *armeabi-v7a*) abi=armeabi-v7a ;;
+        *x86_64*) abi=x86_64 ;;
+        *x86*) abi=x86 ;;
+        *) echo "无法识别 APK ABI: $name" >&2; exit 1 ;;
+      esac
+      cp "$apk" "dist-android/qm-updater-$v-$abi.apk"
+    done
+    for abi in universal arm64-v8a armeabi-v7a x86_64 x86; do
+      test -f "dist-android/qm-updater-$v-$abi.apk" || { echo "缺少 $abi APK" >&2; exit 1; }
+    done
     cd dist-android || exit 1
     sha256sum qm-updater-*.apk > SHA256SUMS-android.txt
     ls -la
     cat SHA256SUMS-android.txt
-    grep -Eq '^[0-9a-f]{64}  qm-updater-.+\.apk$' SHA256SUMS-android.txt || { echo "校验和格式非法" >&2; exit 1; }
+    [ "$(wc -l < SHA256SUMS-android.txt)" -eq 5 ] || { echo "期望 5 条 Android 校验和" >&2; exit 1; }
+    grep -Eq '^[0-9a-f]{64}  qm-updater-.+-[a-z0-9_-]+\.apk$' SHA256SUMS-android.txt || { echo "校验和格式非法" >&2; exit 1; }
     sha256sum -c SHA256SUMS-android.txt
   ) 2>&1 | tee "$jobdir/collect.log"
   crc=${PIPESTATUS[0]}

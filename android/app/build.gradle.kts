@@ -1,5 +1,4 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import java.io.FileInputStream
 import java.util.Properties
 
 
@@ -76,30 +75,55 @@ android {
         vectorDrawables.useSupportLibrary = true
     }
 
+    // 按 ABI 拆分发布包：arm64-v8a / armeabi-v7a / x86_64 / x86 独立 APK，另生成包含全部 ABI 的 universal 通用包。
+    // 每个 APK 使用相同 applicationId/versionCode，按设备架构选择性安装或更新；CI 会按上述 ABI 命名发布。
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            isUniversalApk = true
+        }
+    }
+
     signingConfigs {
         create("release") {
             try {
                 val props = Properties()
-                props.load(FileInputStream(file("../local.properties")))
-                storeFile = file(props.getProperty("keystore.file"))
+                file("../local.properties").inputStream().use { props.load(it) }
+                val keystore = props.getProperty("keystore.file")?.let { file(it) }
+                if (keystore == null || !keystore.exists()) {
+                    throw IllegalStateException("keystore file not found")
+                }
+                storeFile = keystore
                 storePassword = props.getProperty("keystore.password")
                 keyAlias = props.getProperty("keystore.keyalias")
                 keyPassword = props.getProperty("keystore.keypassword")
+                enableV1Signing = true
+                enableV2Signing = true
                 enableV3Signing = true
             } catch (_: Exception) {
-                // 无签名密钥（CI 上既无 local.properties 也无 KEYSTORE secrets）时不 fallback 到
-                // debug.keystore —— GitHub hosted runner 不预生成 debug.keystore，
-                // 之前导致 validateSigningRelease 报 "Keystore file ... not found" 构建失败。
-                // 此处留空，release buildType 检测 storeFile == null 后不绑定签名 → 输出 unsigned APK。
-                println("Signing config not found. Building unsigned APK.")
+                // 无发布密钥时回落 debug 签名，保证构建出的 APK 始终带签名、可被系统安装器解析安装。
+                // 注意：debug 签名只适合本地/测试构建；CI 正式发布应配置 KEYSTORE/PROPERTIES secrets，
+                // 否则不同 runner 生成的 debug 证书不同，无法跨版本覆盖更新。
+                println("Release signing config not found. Falling back to debug signing.")
             }
+        }
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
     buildTypes {
         getByName("release") {
-            // 只有拿到真实签名密钥才绑定签名；否则产物为 unsigned APK（CI 无 secrets 时仍可出包测试）
-            signingConfigs.getByName("release").storeFile?.let { signingConfig = signingConfigs.getByName("release") }
+            val releaseSigning = signingConfigs.getByName("release")
+            signingConfig = if (releaseSigning.storeFile?.exists() == true) {
+                releaseSigning
+            } else {
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -215,21 +239,5 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
-}
-
-androidComponents {
-    onVariants { variant ->
-        variant.outputs.forEach { _ ->
-            tasks.configureEach {
-                if (name == "package${variant.name.replaceFirstChar { it.uppercase() }}") {
-                    doLast {
-                        outputs.files.files
-                            .flatMap { it.walkTopDown().filter { f -> f.extension == "apk" }.toList() }
-                            .forEach { apk -> runCatching { apk.copyTo(File(apk.parentFile, "${android.defaultConfig.applicationId}-${variant.buildType}.apk"), true) }.getOrNull() }
-                    }
-                }
-            }
-        }
-    }
 }
 

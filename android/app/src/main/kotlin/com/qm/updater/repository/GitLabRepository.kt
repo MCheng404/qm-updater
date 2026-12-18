@@ -3,6 +3,7 @@ package com.qm.updater.repository
 import android.net.Uri
 import android.util.Log
 import androidx.core.net.toUri
+import com.qm.updater.data.gitlab.GitLabApp
 import com.qm.updater.data.gitlab.GitLabApps
 import com.qm.updater.data.gitlab.GitLabRelease
 import com.qm.updater.data.ui.AppInstalled
@@ -11,6 +12,7 @@ import com.qm.updater.data.ui.GitLabSource
 import com.qm.updater.data.ui.Link
 import com.qm.updater.data.ui.getApp
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.search.SearchQuery
 import com.qm.updater.service.GitLabService
 import com.qm.updater.util.filterVersionTag
 import io.github.g00fy2.versioncompare.Version
@@ -81,12 +83,28 @@ class GitLabRepository(
     }
 
     suspend fun search(text: String) = flow {
-        val checks = mutableListOf<Flow<List<AppUpdate>>>()
-
-        GitLabApps.forEach { app ->
-            if (app.repo.contains(text, true) || app.user.contains(text, true) || app.packageName.contains(text, true)) {
-                checks.add(checkApp(null, app.user, app.repo, app.packageName, "?", null))
+        val query = SearchQuery.parse(text)
+        if (query.isBlank) {
+            emit(Result.success(emptyList()))
+            return@flow
+        }
+        val candidates = GitLabApps
+            .map { app ->
+                val display = app.repo.replace('-', ' ').replace('_', ' ')
+                val score = query.relevance(display, app.packageName, "${app.user} ${app.repo}")
+                app to score
             }
+            .filter { it.second > 0 }
+            .sortedWith(
+                compareByDescending<Pair<GitLabApp, Int>> { it.second }
+                    .thenBy { it.first.repo.lowercase() }
+                    .thenBy { it.first.packageName }
+            )
+            .map { it.first }
+            .distinctBy { Triple(it.packageName, it.user.lowercase(), it.repo.lowercase()) }
+            .take(8)
+        val checks = candidates.map { app ->
+            checkApp(null, app.user, app.repo, app.packageName, "?", null)
         }
 
         if (checks.isEmpty()) {

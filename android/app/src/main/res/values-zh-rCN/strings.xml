@@ -85,7 +85,6 @@
     <string name="copied">已复制到剪贴板</string>
     <string name="close">关闭</string>
     <string name="settings_filter">过滤</string>
-    <string name="source_apkmirror_summary">通过浏览器完成下载</string>
     <string name="source_play_summary">实验性功能，需要登录 Google 账号</string>
     <string name="use_safe_stores_summary">仅显示受信任的 Aptoide 商店</string>
     <string name="settings_install_mode">安装方式</string>
@@ -195,7 +194,6 @@
     <string name="diagnostics_more_hidden">另有 %1$d 条未显示</string>
 
     <string name="source_tencent">腾讯应用宝</string>
-    <string name="source_tencent_summary">适合常用国内应用，单次扫描最多检查 80 个应用。</string>
 
     <string name="diagnostics_optimize">优化线路</string>
 
@@ -252,11 +250,9 @@
 
     // 小米应用商店来源
     <string name="source_xiaomi">小米应用商店</string>
-    <string name="source_xiaomi_summary">仅支持版本检查，暂不支持下载。</string>
 
     // vivo 应用商店来源
     <string name="source_vivo">vivo 应用商店</string>
-    <string name="source_vivo_summary">可直接获取 APK 安装包；仅覆盖商店已收录的应用。</string>
     <!-- ===== 设置界面重组：主页面分组入口 + 二级页面 ===== -->
     <string name="back">返回</string>
     <string name="settings_install">安装</string>
@@ -375,7 +371,6 @@
     <string name="card_opacity_value">%1$d%%</string>
     <string name="background_note">背景与透明度即时生效，两套前端通用；图片通过系统文件选择器授权读取。</string>
     <string name="source_official">官网直链</string>
-    <string name="source_official_summary">从软件官网获取最新安装包，内置 12 个常用应用适配，也支持自定义官网。</string>
     <string name="official_sites_group">官网直链站点</string>
     <string name="official_sites_presets_note">以下内置站点已适配，在搜索中输入应用名、包名或官网地址即可获取最新安装包。</string>
     <string name="official_sites_presets_builtin">内置适配：%1$s</string>
@@ -425,12 +420,8 @@
     <string name="onboarding_step_install_summary">设置安装方式、国内网络优化与多线程下载。</string>
     <string name="onboarding_step_done_title">配置完成</string>
     <string name="onboarding_step_done_summary">已按你的选择完成初始设置，可随时在设置中修改。</string>
-    <string name="onboarding_source_official_summary">从软件官网直接获取最新安装包（推荐）</string>
     <string name="onboarding_source_github_summary">从 GitHub Releases 检查开源应用更新</string>
     <string name="onboarding_source_fdroid_summary">从 F-Droid 仓库检查开源应用</string>
-    <string name="onboarding_source_tencent_summary">腾讯应用宝，适合常用国内应用</string>
-    <string name="onboarding_source_xiaomi_summary">小米应用商店，仅提供版本检查</string>
-    <string name="onboarding_source_vivo_summary">vivo 应用商店，可直接下载安装包</string>
     <string name="onboarding_more_sources_note">稍后可在「设置 → 来源」中开启更多来源或添加自定义官网。</string>
     <string name="onboarding_download_note">4 线程通常即可明显提速，可在 2–8 之间调整。</string>
     <string name="onboarding_summary_title">配置摘要</string>

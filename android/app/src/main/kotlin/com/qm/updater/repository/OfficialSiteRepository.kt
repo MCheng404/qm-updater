@@ -7,9 +7,8 @@ import com.qm.updater.R
 import com.qm.updater.data.official.OfficialAdapters
 import com.qm.updater.data.official.OfficialSite
 import com.qm.updater.data.official.OfficialSitePresets
+import com.qm.updater.data.official.OfficialSiteRecognizer
 import com.qm.updater.data.official.hostOf
-import com.qm.updater.data.official.looksLikeOfficialUrl
-import com.qm.updater.data.official.matchesQuery
 import com.qm.updater.data.official.normalizeOfficialUrl
 import com.qm.updater.data.official.parseOfficialCustomSites
 import com.qm.updater.data.ui.AppInstalled
@@ -17,6 +16,8 @@ import com.qm.updater.data.ui.AppUpdate
 import com.qm.updater.data.ui.Link
 import com.qm.updater.data.ui.OfficialSource
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.search.SearchIntent
+import com.qm.updater.search.SearchQuery
 import com.qm.updater.util.Stringer
 import com.qm.updater.util.filterVersionTag
 import io.github.g00fy2.versioncompare.Version
@@ -300,21 +301,18 @@ class OfficialSiteRepository(
 	private fun matchSites(text: String): List<OfficialSite> {
 		val raw = text.trim()
 		if (raw.isEmpty()) return emptyList()
+		val query = SearchQuery.parse(raw)
 		val all = allSites()
 
-		// 1) 关键词优先：名称 / 别名 / 包名 / 域名（支持前缀，如「哔哩」→「哔哩哔哩」）
-		//    先匹配可避免 `com.tencent.mm` 这类包名被误当作域名
-		val byKeyword = all.filter { it.matchesQuery(raw) }
-		if (byKeyword.isNotEmpty()) return byKeyword.take(MAX_SEARCH_SITES)
-
-		// 2) 直接输入网址/域名：命中预设站点则复用其适配器，否则即时构造通用站点（支持自定义未知官网）
-		if (looksLikeOfficialUrl(raw)) {
+		// 1) 明确是网址/域名：命中预设站点则复用其适配器，否则即时构造通用站点（支持自定义未知官网）
+		if (query.intent == SearchIntent.URL) {
 			val normalized = normalizeOfficialUrl(raw) ?: return emptyList()
 			val host = hostOf(normalized)
-			val sameHost = all.firstOrNull { siteMatchesHost(it, host) }
+			val sameHost = all.firstOrNull { OfficialSiteRecognizer.hostMatches(it, host) }
 			val exact = all.firstOrNull { site ->
-				siteMatchesHost(site, host) &&
-					(site.url.trimEnd('/') == normalized.trimEnd('/') || isRootPath(normalized))
+				OfficialSiteRecognizer.hostMatches(site, host) &&
+					(normalizeOfficialUrl(site.url)?.trimEnd('/') == normalized.trimEnd('/') ||
+						OfficialSiteRecognizer.isRootPath(normalized))
 			}
 			if (exact != null) return listOf(exact)
 			// 同域但指定了具体页面（如 https://weixin.qq.com/download）：保留用户给的地址，复用已知站点的名称/包名/适配器
@@ -325,22 +323,15 @@ class OfficialSiteRepository(
 				url = normalized,
 				packageName = sameHost?.packageName.orEmpty(),
 				aliases = sameHost?.aliases.orEmpty(),
-				adapter = sameHost?.adapter?.takeIf { it != OfficialAdapters.GENERIC } ?: detectAdapterByHost(host)
+				adapter = sameHost?.adapter?.takeIf { it != OfficialAdapters.GENERIC }
+					?: OfficialSiteRecognizer.detectAdapter(host)
 			)
 			return listOf(adhoc)
 		}
-		return emptyList()
-	}
 
-	private fun siteMatchesHost(site: OfficialSite, host: String): Boolean {
-		if (site.host == host) return true
-		return site.aliases.any { alias ->
-			val a = alias.trim().lowercase()
-			a.contains('.') && a == host
-		}
+		// 2) 关键词/包名：按相关度命中名称、别名、包名、域名（支持前缀与 CJK 包含）
+		return OfficialSiteRecognizer.matchKeywordSites(all, raw, MAX_SEARCH_SITES)
 	}
-
-	private fun isRootPath(normalized: String): Boolean = runCatching { URI(normalized).rawPath?.let { it.isBlank() || it == "/" } ?: true }.getOrDefault(true)
 
 	// ------------------------------------------------------------------ 页面解析
 
@@ -419,26 +410,7 @@ class OfficialSiteRepository(
 		return materialize(site, pool)
 	}
 
-	private fun adapterFor(site: OfficialSite): String {
-		if (site.adapter != OfficialAdapters.GENERIC) return site.adapter
-		return detectAdapterByHost(hostOf(site.url))
-	}
-
-	private fun detectAdapterByHost(host: String): String = when {
-		host.endsWith("weixin.qq.com") || host.endsWith("wechat.com") -> OfficialAdapters.WEIXIN
-		host.endsWith("bilibili.com") || host.endsWith("hdslb.com") -> OfficialAdapters.BILIBILI
-		host == "im.qq.com" || host == "qq.com" -> OfficialAdapters.QQ
-		host == "y.qq.com" || host.endsWith(".y.qq.com") || host == "qqmusic.com" -> OfficialAdapters.QQ_MUSIC
-		host == "v.qq.com" || host.endsWith(".v.qq.com") -> OfficialAdapters.TENCENT_VIDEO
-		host == "music.163.com" || host.endsWith(".music.163.com") -> OfficialAdapters.NETEASE_MUSIC
-		host == "iqiyi.com" || host.endsWith(".iqiyi.com") -> OfficialAdapters.IQIYI
-		host == "map.baidu.com" || host.endsWith(".map.baidu.com") ||
-			host == "downpack.baidu.com" || host == "downmapapp.baidu.com" -> OfficialAdapters.BAIDU_MAP
-		host == "douyu.com" || host.endsWith(".douyu.com") -> OfficialAdapters.DOUYU
-		host == "wps.cn" || host.endsWith(".wps.cn") || host.endsWith(".wpscdn.cn") -> OfficialAdapters.WPS
-		host == "xunlei.com" || host.endsWith(".xunlei.com") || host.endsWith(".sandai.net") -> OfficialAdapters.XUNLEI
-		else -> OfficialAdapters.GENERIC
-	}
+	private fun adapterFor(site: OfficialSite): String = OfficialSiteRecognizer.adapterFor(site)
 
 	/** 微信官网：从 Nuxt/SSR payload 或 DOM 中提取 `weixin<版本>android<versionCode>...apk` 链接。 */
 	private fun resolveWeixinCandidates(html: String, pageUrl: String): List<RawCandidate> {
