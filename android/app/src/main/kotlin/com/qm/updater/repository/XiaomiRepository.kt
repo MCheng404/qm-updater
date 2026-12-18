@@ -7,7 +7,11 @@ import com.qm.updater.data.ui.AppInstalled
 import com.qm.updater.data.ui.AppUpdate
 import com.qm.updater.data.ui.Link
 import com.qm.updater.data.ui.XiaomiSource
+import com.qm.updater.data.xiaomi.parseXiaomiSearch
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.search.SearchIntent
+import com.qm.updater.search.SearchQuery
+import androidx.core.net.toUri
 import com.qm.updater.service.XiaomiService
 import com.qm.updater.util.AppLog
 import com.qm.updater.util.net.XiaomiIdentity
@@ -21,6 +25,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.withPermit
 import java.net.URLEncoder
 import java.util.UUID
 
@@ -79,6 +84,16 @@ class XiaomiRepository(
 		private const val DOWNLOAD_ENDPOINT = "https://app.market.xiaomi.com/apm/download"
 
 		private const val UPDATE_ENDPOINT = "https://updateinfo.market.xiaomi.com/apm/updateinfo/v2"
+		private const val SEARCH_ENDPOINT = "https://app.market.xiaomi.com/apm/search"
+		private const val SEARCH_MAX_RESULTS = 6
+		private const val SEARCH_CONCURRENCY = 4
+
+		/** updateinfo 专用参数，搜索请求不应携带（对齐 AppMarket commonParams）。 */
+		private val UPDATE_ONLY_KEYS = setOf(
+			"packageName", "versionCode", "oldApkHash", "apkSource", "splits", "installedByMarket",
+			"invalidSystemPackageHash", "autoUpdateEnabled", "background", "showUnfitnessApp",
+			"session_id", "ref", "callerPackageName"
+		)
 
 		/**
 		 * 小米应用商店风格的 User-Agent。
@@ -123,6 +138,78 @@ class XiaomiRepository(
 
 	/** 本次运行内稳定的伪随机 id，充当 instance_id / sid。 */
 	private val instanceId: String = UUID.randomUUID().toString().replace("-", "").take(16)
+
+	fun search(text: String) = flow {
+		val query = SearchQuery.parse(text)
+		if (query.isBlank || query.intent == SearchIntent.URL) {
+			emit(Result.success(emptyList()))
+			return@flow
+		}
+		try {
+			val dctx = XiaomiIdentity.cachedDctx(prefs).ifBlank {
+				XiaomiIdentity.ensureDctx(prefs) { baseParams(emptyList(), emptyList()) }.orEmpty()
+			}
+			val params = baseParams(emptyList(), listOf(dctx)).toMutableMap()
+			UPDATE_ONLY_KEYS.forEach { params.remove(it) }
+			params.putAll(
+				mapOf(
+					"bottomTab" to "true", "flag" to "2", "feReload" to "false", "isNewUI" to "true",
+					"ref" to "input", "responseType" to "1", "searchFrom" to "input", "minacompatible" to "1",
+					"native" to "1", "keyword" to query.raw, "renderType" to "1", "pageRef" to "com.miui.home",
+					"showGoogleAppsType" to "2", "sourcePackage" to "com.miui.home",
+					"supportSlide" to "1", "previousFromRef" to "searchSuggest", "voiceAssistVersion" to "507513001",
+					"suggestV" to "1", "isSupportCreative" to "true", "refs" to "input-searchResult",
+					"search_session" to (instanceId + System.currentTimeMillis().toString()), "page" to "0"
+				)
+			)
+			val queryString = params.entries.joinToString("&") { (k, v) ->
+				"$k=" + URLEncoder.encode(v, "UTF-8")
+			}
+			val url = XiaomiSigner.signedUrl("$SEARCH_ENDPOINT?$queryString")
+			val json = service.search(url)
+			val hits = parseXiaomiSearch(
+				json = json,
+				filterAds = prefs.searchFilterAds.get(),
+				filterQuickGames = prefs.searchFilterQuickGames.get(),
+				filterReservation = prefs.searchFilterReservation.get()
+			).take(SEARCH_MAX_RESULTS)
+			if (hits.isEmpty()) {
+				emit(Result.success(emptyList()))
+				return@flow
+			}
+			val semaphore = kotlinx.coroutines.sync.Semaphore(SEARCH_CONCURRENCY)
+			val found = coroutineScope {
+				hits.map { hit ->
+					async(Dispatchers.IO) {
+						semaphore.withPermit {
+							val link = runCatching {
+								// 搜索阶段只走一次轻量 API 解析；不走网页版兜底，避免多条结果拖慢整源搜索。
+								resolveDownloadFromApi(hit.appId.toString(), hit.packageName, 0L, hit.versionName)
+							}.getOrNull() ?: Link.Empty
+							AppUpdate(
+								name = hit.displayName,
+								packageName = hit.packageName,
+								version = hit.versionName.ifBlank { hit.versionCode.toString() },
+								oldVersion = "?",
+								versionCode = hit.versionCode,
+								oldVersionCode = 0L,
+								source = XiaomiSource,
+								iconUri = (if (hit.icon.isBlank()) "".toUri() else hit.icon.toUri()),
+								link = link
+							)
+						}
+					}
+				}.awaitAll()
+			}
+			AppLog.log(TAG, "小米商店搜索：候选 " + hits.size + " 个，命中 " + found.size + " 个")
+			emit(Result.success(found))
+		} catch (cancelled: kotlinx.coroutines.CancellationException) {
+			throw cancelled
+		} catch (t: Throwable) {
+			Log.e(TAG, "小米商店搜索失败。", t)
+			emit(Result.success(emptyList()))
+		}
+	}.flowOn(Dispatchers.IO)
 
 	fun updates(apps: List<AppInstalled>) = flow {
 		if (!prefs.useXiaomi.get()) {

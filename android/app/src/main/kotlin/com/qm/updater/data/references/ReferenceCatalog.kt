@@ -86,6 +86,8 @@ object ReferenceCatalog {
 	private val APPMARKET = RepositoryCoordinate(RepositoryHost.GITHUB, "HSSkyBoy", "AppMarket")
 	private val FDROID = RepositoryCoordinate(RepositoryHost.GITLAB, "fdroid", "fdroidclient")
 	private val IZZY = RepositoryCoordinate(RepositoryHost.GITLAB, "IzzyOnDroid", "repo")
+	private val MIHON = RepositoryCoordinate(RepositoryHost.GITHUB, "mihonapp", "mihon")
+	private val WEB_TO_APP = RepositoryCoordinate(RepositoryHost.GITHUB, "shiaho777", "web-to-app")
 
 	private val UI_REFS = listOf(
 		ProjectReference(
@@ -330,6 +332,20 @@ object ReferenceCatalog {
 			url = IZZY.webUrl,
 			group = ReferenceGroup.REFERENCES,
 			repository = IZZY
+		),
+		ProjectReference(
+			id = "mihon",
+			name = "Mihon",
+			url = MIHON.webUrl,
+			group = ReferenceGroup.REFERENCES,
+			repository = MIHON
+		),
+		ProjectReference(
+			id = "web-to-app",
+			name = "web-to-app",
+			url = WEB_TO_APP.webUrl,
+			group = ReferenceGroup.REFERENCES,
+			repository = WEB_TO_APP
 		)
 	)
 
@@ -375,7 +391,9 @@ val BUNDLED_REPOSITORY_DESCRIPTIONS: Map<String, String> = mapOf(
 	"github:rumboalla/apkupdater" to "APKUpdater is an open source tool that simplifies the process of finding updates for your installed apps.",
 	"github:hsskyboy/appmarket" to "开源多源的应用商店",
 	"gitlab:fdroid/fdroidclient" to "Android client application",
-	"gitlab:izzyondroid/repo" to "The F-Droid compatible repo at https://apt.izzysoft.de/fdroid/"
+	"gitlab:izzyondroid/repo" to "The F-Droid compatible repo at https://apt.izzysoft.de/fdroid/",
+	"github:mihonapp/mihon" to "Free and open source manga reader for Android",
+	"github:shiaho777/web-to-app" to "The most full featured web-to-app toolkit on Android, a complete APK workshop that runs entirely on your phone"
 )
 
 /**

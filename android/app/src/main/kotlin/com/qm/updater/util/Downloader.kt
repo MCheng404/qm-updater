@@ -1,6 +1,14 @@
 package com.qm.updater.util
 
+import android.content.Context
+import android.os.Build
 import com.qm.updater.R
+import com.qm.updater.data.github.GitHubArtifactUrl
+import com.qm.updater.data.github.GitHubReleaseAsset
+import com.qm.updater.download.ApkMirrorChallengeBroker
+import com.qm.updater.download.ApkMirrorChallengeException
+import com.qm.updater.download.ApkMirrorDirectResolver
+import com.qm.updater.download.ApkMirrorResolveException
 import com.qm.updater.download.DownloadControl
 import com.qm.updater.download.DownloadEngine
 import com.qm.updater.download.DownloadError
@@ -10,8 +18,11 @@ import com.qm.updater.download.HttpDownloadEngine
 import com.qm.updater.download.cloud.CloudDriveException
 import com.qm.updater.download.cloud.CloudDriveResolver
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.repository.ApkAbiSelector
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
@@ -22,7 +33,9 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.ZipFile
 
 /** 下载失败。携带可直接展示给用户的原因。 */
 class DownloadException(
@@ -61,7 +74,8 @@ class Downloader(
 	private val auroraClient: OkHttpClient,
 	private val dir: File,
 	private val prefs: Prefs,
-	private val stringer: Stringer
+	private val stringer: Stringer,
+	private val context: Context
 ) {
 
 	companion object {
@@ -102,6 +116,9 @@ class Downloader(
 	/** 国内网盘分享链接解析器：懒加载，避免未使用网盘时初始化额外解析器状态。 */
 	private val cloudResolver: CloudDriveResolver by lazy { CloudDriveResolver(client, prefs) }
 
+	/** APKMirror 下载页直链解析器（复用主客户端，保留代理设置）。 */
+	private val apkMirrorResolver: ApkMirrorDirectResolver by lazy { ApkMirrorDirectResolver(client) }
+
 	/**
 	 * 下载到缓存文件；失败抛 [DownloadException]，不会返回空文件。
 	 *
@@ -121,9 +138,55 @@ class Downloader(
 		} else {
 			1
 		}
+		// GitHub Actions 产物是一个 ZIP（内含一个或多个 APK），先完整下载再按 ABI 解包出 APK。
+		if (GitHubArtifactUrl.isArtifactUrl(url)) {
+			AppLog.log(TAG, "GitHub Actions 构建产物下载：$url")
+			return downloadGitHubArtifact(url, onProgress, foreground, control)
+		}
 		var targetUrl = url
 		var targetHeaders: Map<String, String> = emptyMap()
 		var targetReferer = referer
+		var apkMirrorPageUrl: String? = null
+		if (ApkMirrorDirectResolver.isDownloadPage(url) && prefs.apkMirrorMode.get() != 2) {
+			onProgress?.invoke(0L, -1L)
+			try {
+				var resolved = tryResolveApkMirror(url)
+				if (resolved == null && prefs.apkMirrorMode.get() == 0) {
+					// 直链解析撞上 Cloudflare：先打开应用内验证页，通过后带着 cf_clearance 重试解析；
+					// 用户取消或验证失败才抛回给上层回退外部浏览器。
+					AppLog.log(TAG, "APKMirror 触发 Cloudflare 人机认证，打开应用内验证：$url")
+					val clearance = ApkMirrorChallengeBroker.solve(context, url)
+						?: throw ApkMirrorChallengeException()
+					AppLog.log(TAG, "WebView 验证完成，使用 cf_clearance 重试直链解析")
+					resolved = try {
+						apkMirrorResolver.resolve(url, clearance)
+					} catch (still: ApkMirrorChallengeException) {
+						throw still
+					} catch (e: ApkMirrorResolveException) {
+						throw e
+					} catch (e: Exception) {
+						throw ApkMirrorResolveException(e.message ?: "APKMirror 直链解析失败", e)
+					}
+				}
+				if (resolved == null) throw ApkMirrorChallengeException()
+				targetUrl = resolved.url
+				targetHeaders = resolved.headers
+				targetReferer = resolved.referer
+				apkMirrorPageUrl = url
+				AppLog.log(TAG, "APKMirror 直链解析完成：${targetUrl.take(120)}")
+			} catch (cancel: CancellationException) {
+				throw cancel
+			} catch (challenge: ApkMirrorChallengeException) {
+				AppLog.log(TAG, "APKMirror 直链解析触发 Cloudflare 人机认证：$url")
+				throw challenge
+			} catch (e: ApkMirrorResolveException) {
+				AppLog.log(TAG, "APKMirror 直链解析失败：${e.message}")
+				throw e
+			} catch (e: Exception) {
+				AppLog.log(TAG, "APKMirror 直链解析异常：${e.message}")
+				throw ApkMirrorResolveException(e.message ?: "APKMirror 直链解析失败", e)
+			}
+		}
 		if (cloudResolver.isSupported(url)) {
 			onProgress?.invoke(0L, -1L)
 			try {
@@ -167,8 +230,145 @@ class Downloader(
 			AppLog.log(TAG, "下载已暂停：$url")
 			throw paused
 		} catch (e: DownloadException) {
+			// 直链下载阶段同样可能撞上 Cloudflare 保护（解析页通过、文件端点被拦截），统一按认证处理。
+			if (apkMirrorPageUrl != null && e.error is DownloadError.Http &&
+				(e.error.code == 403 || e.error.code == 503 || e.error.code == 429)
+			) {
+				AppLog.log(TAG, "APKMirror 直链触发保护（HTTP ${e.error.code}），回退浏览器。")
+				throw ApkMirrorChallengeException(e)
+			}
 			AppLog.log(TAG, "下载失败：${e.message}")
 			throw e
+		}
+	}
+
+	/** 复用之前 WebView 验证留下的 cf_clearance 尝试解析；挑战时返回 null 交由上层决定是否启动验证页。 */
+	private suspend fun tryResolveApkMirror(pageUrl: String): com.qm.updater.download.ApkMirrorResolvedLink? {
+		// WebView CookieManager 在主线程访问最稳妥（首次调用还可能触发 WebView 初始化）。
+		val cached = withContext(Dispatchers.Main) { ApkMirrorChallengeBroker.cachedClearance(context) }
+		return try {
+			apkMirrorResolver.resolve(pageUrl, cached)
+		} catch (challenge: ApkMirrorChallengeException) {
+			null
+		}
+	}
+
+	/**
+	 * 下载 GitHub Actions 产物并解出适用于本机的 APK。
+	 *
+	 * GitHub artifacts API 对公开仓库的匿名下载可能要求登录或受限流影响，
+	 * 因此按 [GitHubArtifactUrl.candidateUrls] 依次尝试 API 直链和 nightly.link 免登录代理；
+	 * 压缩包内若有多个 APK，则用 [ApkAbiSelector] 按本机 ABI 选最匹配的一个。
+	 */
+	private suspend fun downloadGitHubArtifact(
+		artifactUrl: String,
+		onProgress: ((written: Long, total: Long) -> Unit)?,
+		foreground: Boolean,
+		control: DownloadControl?
+	): File {
+		val candidates = GitHubArtifactUrl.candidateUrls(artifactUrl)
+		var lastError: DownloadException? = null
+		for ((index, candidate) in candidates.withIndex()) {
+			onProgress?.invoke(0L, -1L)
+			val token = prefs.githubToken.get().trim()
+			val headers = buildMap {
+				put("Accept", "application/octet-stream, application/vnd.github+json;q=0.9, */*;q=0.8")
+				if (token.isNotEmpty() && candidate.startsWith("https://api.github.com/", ignoreCase = true)) {
+					put("Authorization", "Bearer $token")
+					put("X-GitHub-Api-Version", "2022-11-28")
+				}
+			}
+			val spec = DownloadSpec(
+				url = candidate,
+				connections = 1,
+				foreground = foreground,
+				headers = headers,
+				cacheKey = artifactUrl
+			)
+			try {
+				val archive = gate.withPermit {
+					engine.download(spec, { progress ->
+						onProgress?.invoke(progress.bytes, progress.total)
+					}, control)
+				}
+				AppLog.log(TAG, "Actions 产物压缩包下载完成（${index + 1}/${candidates.size}）：${archive.name}")
+				return extractApkFromArtifact(archive)
+			} catch (paused: DownloadPausedException) {
+				throw paused
+			} catch (cancel: CancellationException) {
+				throw cancel
+			} catch (e: DownloadException) {
+				lastError = e
+				AppLog.log(TAG, "Actions 产物地址下载失败（${candidate.substringBefore('#').take(100)}）：${e.message}")
+				if (index == candidates.lastIndex) break
+			} catch (e: IOException) {
+				val wrapped = DownloadException(
+					stringer.get(R.string.github_artifact_download_failed),
+					DownloadError.Unknown(e.message ?: e.javaClass.simpleName),
+					e
+				)
+				lastError = wrapped
+				AppLog.log(TAG, "Actions 产物下载异常（${candidate.substringBefore('#').take(100)}）：${e.message}")
+				if (index == candidates.lastIndex) break
+			}
+		}
+		throw lastError ?: DownloadException(
+			stringer.get(R.string.github_artifact_download_failed),
+			DownloadError.Unknown("artifact download failed")
+		)
+	}
+
+	/**
+	 * 从 Actions 产物 ZIP 中解出 APK 文件到下载目录；若下载到的本身已经是 APK（含 AndroidManifest.xml）
+	 * 则直接返回原文件。产物中没有 APK 或压缩包损坏时删除临时文件并抛出可读错误。
+	 */
+	private fun extractApkFromArtifact(archive: File): File {
+		var zip: ZipFile? = null
+		var keepArchive = false
+		try {
+			zip = ZipFile(archive)
+			val entries = zip.entries().asSequence().toList()
+			val apkEntries = entries.filter { !it.isDirectory && it.name.endsWith(".apk", ignoreCase = true) }
+			if (apkEntries.isEmpty()) {
+				// 上传的是已打包好的 APK 本身（APK 本质也是 ZIP，内部有 AndroidManifest.xml）
+				if (entries.any { it.name == "AndroidManifest.xml" }) {
+					keepArchive = true
+					return archive
+				}
+				throw DownloadException(
+					stringer.get(R.string.github_artifact_no_apk),
+					DownloadError.Unknown("no apk in artifact")
+				)
+			}
+			val chosen = if (apkEntries.size == 1) {
+				apkEntries.first()
+			} else {
+				val assets = apkEntries.map { GitHubReleaseAsset(it.size, it.name) }
+				val selectedName = ApkAbiSelector.select(assets, Build.SUPPORTED_ABIS.toList())?.browser_download_url
+				apkEntries.firstOrNull { it.name == selectedName } ?: apkEntries.maxByOrNull { it.size }!!
+			}
+			val out = File(dir, "gh-artifact-${UUID.randomUUID().toString().take(8)}.apk")
+			try {
+				zip.getInputStream(chosen).use { input ->
+					out.outputStream().use { output -> input.copyTo(output) }
+				}
+			} catch (e: IOException) {
+				runCatching { out.delete() }
+				throw e
+			}
+			AppLog.log(TAG, "已从 Actions 产物解出 APK：${chosen.name}（${out.length()} 字节）")
+			return out
+		} catch (e: DownloadException) {
+			throw e
+		} catch (e: Exception) {
+			throw DownloadException(
+				stringer.get(R.string.github_artifact_no_apk),
+				DownloadError.Unknown(e.message ?: e.javaClass.simpleName),
+				e
+			)
+		} finally {
+			runCatching { zip?.close() }
+			if (!keepArchive) runCatching { archive.delete() }
 		}
 	}
 

@@ -7,7 +7,11 @@ import com.qm.updater.data.ui.AppInstalled
 import com.qm.updater.data.ui.AppUpdate
 import com.qm.updater.data.ui.Link
 import com.qm.updater.data.ui.VivoSource
+import com.qm.updater.data.vivo.parseVivoSearch
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.search.SearchIntent
+import com.qm.updater.search.SearchQuery
+import androidx.core.net.toUri
 import com.qm.updater.service.VivoService
 import com.qm.updater.util.AppLog
 import com.qm.updater.util.filterVersionTag
@@ -62,12 +66,86 @@ class VivoRepository(
 
 		/** 跟随重定向的最大跳数。 */
 		private const val MAX_REDIRECTS = 5
+		private const val SEARCH_ENDPOINT = "https://main.appstore.vivo.com.cn/port/packages/"
+		private const val SEARCH_PAGE_SIZE = 20
 	}
 
 	/** vivo 商店的 User-Agent：与官方客户端一致，形状是原生 Dalvik。 */
 	private val userAgent: String =
 		"Dalvik/2.1.0 (Linux; U; Android ${Build.VERSION.RELEASE}; ${Build.MODEL} " +
 			"Build/${Build.DISPLAY})"
+
+	fun search(text: String) = flow {
+		val query = SearchQuery.parse(text)
+		if (query.isBlank || query.intent == SearchIntent.URL) {
+			emit(Result.success(emptyList()))
+			return@flow
+		}
+		try {
+			val response = service.search(SEARCH_ENDPOINT, userAgent, searchParams(query.raw))
+			val hits = parseVivoSearch(response, filterAds = prefs.searchFilterAds.get())
+			if (hits.isEmpty()) {
+				emit(Result.success(emptyList()))
+				return@flow
+			}
+			val direct = hits.filter { it.downloadUrl.isNotBlank() }.map { hit ->
+				AppUpdate(
+					name = hit.title,
+					packageName = hit.packageName,
+					version = hit.versionName.ifBlank { hit.versionCode.toString() },
+					oldVersion = "?",
+					versionCode = hit.versionCode,
+					oldVersionCode = 0L,
+					source = VivoSource,
+					iconUri = (if (hit.icon.isBlank()) "".toUri() else hit.icon.toUri()),
+					link = Link.Url(hit.downloadUrl),
+					sha256 = ""
+				)
+			}
+			// 极少数条目搜索响应不带 download_url，沿用 versionCode=0 目录查询补齐下载地址。
+			val missing = hits.filter { it.downloadUrl.isBlank() }.map { hit ->
+				AppInstalled(
+					name = hit.title,
+					packageName = hit.packageName,
+					version = "?",
+					versionCode = 0L,
+					iconUri = (if (hit.icon.isBlank()) "".toUri() else hit.icon.toUri())
+				)
+			}
+			val found = direct + if (missing.isEmpty()) emptyList() else query(missing)
+			AppLog.log(TAG, "vivo 商店搜索：候选 " + hits.size + " 个，命中 " + found.size + " 个")
+			emit(Result.success(found))
+		} catch (cancelled: kotlinx.coroutines.CancellationException) {
+			throw cancelled
+		} catch (t: Throwable) {
+			Log.e(TAG, "vivo 商店搜索失败。", t)
+			emit(Result.success(emptyList()))
+		}
+	}.flowOn(Dispatchers.IO)
+
+	private fun searchParams(keyword: String): Map<String, String> {
+		val metrics = context.resources.displayMetrics
+		val release = Build.VERSION.RELEASE.orEmpty().ifBlank { Build.VERSION.SDK_INT.toString() }
+		val screen = (metrics.widthPixels.toString() + "*" + metrics.heightPixels).replace('*', '_')
+		return linkedMapOf(
+			"key" to keyword,
+			"id" to "0",
+			"page_index" to "1",
+			"apps_per_page" to SEARCH_PAGE_SIZE.toString(),
+			"target" to "local",
+			"cfrom" to "2",
+			"app_version" to MARKET_VERSION,
+			"model" to Build.MODEL.orEmpty(),
+			"deviceType" to Build.DEVICE.orEmpty(),
+			"av" to Build.VERSION.SDK_INT.toString(),
+			"an" to release,
+			"mfr" to "vivo",
+			"density" to metrics.density.toString(),
+			"screensize" to screen,
+			"pictype" to "webp",
+			"cs" to "0"
+		)
+	}
 
 	fun updates(apps: List<AppInstalled>) = flow {
 		if (!prefs.useVivo.get()) {

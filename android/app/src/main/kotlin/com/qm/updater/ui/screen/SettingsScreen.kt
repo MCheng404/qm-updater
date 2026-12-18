@@ -62,6 +62,12 @@ fun SettingsScreen(
 	val sourceFlags = BuiltInSource.entries.map { it.isEnabled(s) }
 	val onCount = sourceFlags.count { it }
 	val sourceCountText = stringResource(R.string.sources_enabled_count, onCount, sourceFlags.size)
+	val searchFlags = BuiltInSource.entries.map { it.isSearchEnabled(s) }
+	val searchSourceText = stringResource(
+		R.string.search_sources_summary,
+		searchFlags.count { it },
+		searchFlags.size
+	)
 	val extensionSummary = stringResource(
 		R.string.extensions_summary,
 		extensions.count { it.enabled },
@@ -91,6 +97,11 @@ fun SettingsScreen(
 						title = stringResource(R.string.settings_sources),
 						summary = sourceCountText,
 						onClick = { onNavigate(SettingsRoute.SOURCES) }
+					)
+					UiArrowRow(
+						title = stringResource(R.string.search_sources_title),
+						summary = if (s.searchEnabled) searchSourceText else stringResource(R.string.search_enabled_summary),
+						onClick = { onNavigate(SettingsRoute.SEARCH_SOURCES) }
 					)
 					UiArrowRow(
 						title = stringResource(R.string.settings_extensions),

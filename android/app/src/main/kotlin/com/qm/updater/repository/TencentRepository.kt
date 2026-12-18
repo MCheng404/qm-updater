@@ -3,6 +3,9 @@ package com.qm.updater.repository
 import android.util.Log
 import com.qm.updater.data.tencent.TencentRequest
 import com.qm.updater.data.tencent.TencentResponse
+import com.qm.updater.data.tencent.parseTencentSearchPage
+import com.qm.updater.search.SearchIntent
+import com.qm.updater.search.SearchQuery
 import com.qm.updater.data.ui.AppInstalled
 import com.qm.updater.data.ui.AppUpdate
 import com.qm.updater.data.ui.Link
@@ -47,6 +50,64 @@ class TencentRepository(
         private const val CONCURRENCY = 4
 
         private const val PER_REQUEST_TIMEOUT_MS = 8_000L
+        private const val SEARCH_TIMEOUT_MS = 12_000L
+        private const val SEARCH_MAX_QUERIES = 8
+
+        /** sj.qq.com 搜索页要求桌面浏览器 UA（移动 UA 会返回不兼容页面）。 */
+        private const val BROWSER_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    }
+
+    fun search(text: String) = flow {
+        val query = SearchQuery.parse(text)
+        if (query.isBlank || query.intent == SearchIntent.URL) {
+            emit(Result.success(emptyList()))
+            return@flow
+        }
+        val html = withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
+            runCatching {
+                val url = "https://sj.qq.com/search?q=" + java.net.URLEncoder.encode(query.raw, "UTF-8")
+                service.searchPage(url, BROWSER_UA).use { it.string() }
+            }.getOrNull()
+        } ?: run {
+            Log.w(TAG, "应用宝搜索页超时或失败。")
+            emit(Result.success(emptyList()))
+            return@flow
+        }
+        val hits = parseTencentSearchPage(
+            html = html,
+            filterQuickGames = prefs.searchFilterQuickGames.get(),
+            filterReservation = prefs.searchFilterReservation.get()
+        ).take(SEARCH_MAX_QUERIES)
+        if (hits.isEmpty()) {
+            emit(Result.success(emptyList()))
+            return@flow
+        }
+        val semaphore = Semaphore(CONCURRENCY)
+        val found = coroutineScope {
+            hits.map { hit ->
+                async(Dispatchers.IO) {
+                    semaphore.withPermit {
+                        val local = AppInstalled(
+                            name = hit.name,
+                            packageName = hit.packageName,
+                            version = "?",
+                            versionCode = 0L,
+                            iconUri = (if (hit.icon.isBlank()) "".toUri() else hit.icon.toUri())
+                        )
+                        val response = withTimeoutOrNull(PER_REQUEST_TIMEOUT_MS) {
+                            runCatching { service.info(TencentRequest(hit.packageName)) }.getOrNull()
+                        }
+                        response?.let { toUpdate(local, it) }
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        AppLog.log(TAG, "应用宝搜索：候选 " + hits.size + " 个，命中 " + found.size + " 个")
+        emit(Result.success(found))
+    }.flowOn(Dispatchers.IO).catch {
+        Log.e(TAG, "应用宝搜索失败。", it)
+        emit(Result.success(emptyList()))
     }
 
     fun updates(apps: List<AppInstalled>) = flow {
@@ -107,7 +168,7 @@ class TencentRepository(
             versionCode = apk.versionCode,
             oldVersionCode = app.versionCode,
             source = TencentSource,
-            iconUri = "".toUri(),
+            iconUri = app.iconUri,
             link = Link.Url(apk.url),
             // 下载完成后由 Downloader 校验文件 SHA-256
             sha256 = apk.sha256.trim().lowercase()

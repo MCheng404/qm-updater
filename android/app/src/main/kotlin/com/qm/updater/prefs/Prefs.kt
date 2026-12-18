@@ -28,13 +28,71 @@ class Prefs(
 	val ignorePreRelease = boolean("ignorePreRelease", defValue = true)
 	val useSafeStores = boolean("useSafeStores", defValue = true)
 	val useApkMirror = boolean("useApkMirror", defValue = false)
+
+	/** APKMirror 下载方式：0 = 优先直链、Cloudflare 认证时打开网页（默认）；1 = 仅直链；2 = 始终打开网页。 */
+	val apkMirrorMode = int("apkMirrorMode", defValue = 0)
+
 	val useGitHub = boolean("useGitHub", defValue = true)
+
+	/** GitHub Personal Access Token：为空时保持匿名访问；填写后提升 REST API 限额并支持私有仓库。 */
+	val githubToken = string("githubToken", defValue = "")
+
+	/** GitHub 源是否检查发行版（Releases）渠道，默认开启。 */
+	val githubUseReleases = boolean("githubUseReleases", defValue = true)
+
+	/** GitHub 源是否检查 Actions 工作流构建产物，默认开启（发行版没有可用更新时的第二渠道）。 */
+	val githubUseWorkflows = boolean("githubUseWorkflows", defValue = true)
+
+	/** 已下载过的工作流产物记录：每行 `packageName|artifactId`，避免同一 CI 构建反复提示更新。 */
+	val githubWorkflowInstalled = string("githubWorkflowInstalled", defValue = "")
+
+	fun isGithubWorkflowArtifactInstalled(packageName: String, artifactId: Long): Boolean =
+		githubWorkflowInstalled.get().lineSequence().any { line ->
+			val parts = line.split('|')
+			parts.size == 2 && parts[0] == packageName && parts[1].toLongOrNull() == artifactId
+		}
+
+	fun markGithubWorkflowArtifactInstalled(packageName: String, artifactId: Long) {
+		val kept = githubWorkflowInstalled.get().lineSequence()
+			.filter { line ->
+				val parts = line.split('|')
+				!(parts.size == 2 && parts[0] == packageName && parts[1].toLongOrNull() == artifactId)
+			}
+			.filter { it.isNotBlank() }
+			.toList()
+			.takeLast(MAX_WORKFLOW_INSTALL_RECORDS - 1)
+		githubWorkflowInstalled.put((kept + "$packageName|$artifactId").joinToString("\n"))
+	}
 	val useGitLab = boolean("useGitLab", defValue = true)
 	val useFdroid = boolean("useFdroid", defValue = true)
 	val useIzzy = boolean("useIzzy", defValue = true)
 	val useAptoide = boolean("useAptoide", defValue = true)
 	val useApkPure = boolean("useApkPure", defValue = true)
 	val usePlay = boolean("usePlay", defValue = false)
+
+	// ---------------- 搜索源（独立于更新来源，可单独开关） ----------------
+
+	/** 搜索源总开关：关闭后在线搜索不发起任何来源请求（扩展源也不参与）。 */
+	val searchEnabled = boolean("searchEnabled", defValue = true)
+
+	/** 各搜索源独立开关。默认值沿用历史搜索行为：仅启用原先默认开启的更新来源。 */
+	val searchUseOfficial = boolean("searchUseOfficial", defValue = true)
+	val searchUseGitHub = boolean("searchUseGitHub", defValue = true)
+	val searchUseFdroid = boolean("searchUseFdroid", defValue = true)
+	val searchUseIzzy = boolean("searchUseIzzy", defValue = true)
+	val searchUseAptoide = boolean("searchUseAptoide", defValue = true)
+	val searchUseApkPure = boolean("searchUseApkPure", defValue = true)
+	val searchUseGitLab = boolean("searchUseGitLab", defValue = true)
+	val searchUseApkMirror = boolean("searchUseApkMirror", defValue = false)
+	val searchUsePlay = boolean("searchUsePlay", defValue = false)
+	val searchUseTencent = boolean("searchUseTencent", defValue = false)
+	val searchUseVivo = boolean("searchUseVivo", defValue = false)
+	val searchUseXiaomi = boolean("searchUseXiaomi", defValue = false)
+
+	/** 搜索过滤（对齐 AppMarket）：过滤广告位、云游戏/桌面游戏与预约应用。 */
+	val searchFilterAds = boolean("searchFilterAds", defValue = true)
+	val searchFilterQuickGames = boolean("searchFilterQuickGames", defValue = true)
+	val searchFilterReservation = boolean("searchFilterReservation", defValue = true)
 
 	/** 腾讯应用宝。逐包查询、限流限量，详见 TencentRepository。 */
 	val useTencent = boolean("useTencent", defValue = false)
@@ -387,4 +445,8 @@ class Prefs(
 
 	/** 上次成功拉取仓库描述的时间戳（毫秒）；0 表示尚未成功拉取。 */
 	val referenceDescriptionsRefreshedAt = long("referenceDescriptionsRefreshedAt", 0L)
+
+	private companion object {
+		const val MAX_WORKFLOW_INSTALL_RECORDS = 200
+	}
 }

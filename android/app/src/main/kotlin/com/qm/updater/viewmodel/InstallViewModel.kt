@@ -5,13 +5,17 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.qm.updater.R
+import com.qm.updater.data.github.GitHubArtifactUrl
 import com.qm.updater.data.ui.ApkMirrorSource
 import com.qm.updater.data.ui.AppInstallProgress
 import com.qm.updater.data.ui.AppInstallStatus
+import com.qm.updater.data.ui.GitHubSource
 import com.qm.updater.data.official.isSyntheticOfficialPackage
 import com.qm.updater.data.ui.AppUpdate
 import com.qm.updater.data.ui.Link
 import com.qm.updater.data.ui.OfficialSource
+import com.qm.updater.download.ApkMirrorChallengeException
+import com.qm.updater.download.ApkMirrorResolveException
 import com.qm.updater.download.DownloadControl
 import com.qm.updater.download.DownloadPausedException
 import com.qm.updater.prefs.Prefs
@@ -84,18 +88,23 @@ abstract class InstallViewModel(
      *  3. 然后才切到 IO 做预检与下载；预检失败（无静默通道 / 缺安装权限）也会走统一的
      *     失败出口把上面这些状态收回来，不会卡在「安装中」。
      *
-     * ApkMirror 对下载有 Cloudflare 保护，直接抓取必然失败，因此仍交给浏览器打开。
+     * ApkMirror 默认优先在后台解析直链并直接下载安装；只有遇到 Cloudflare 人机认证时
+     * 才回退到浏览器打开下载页。设置为「始终打开网页」时仍直接交给浏览器。
      */
     fun install(update: AppUpdate, uriHandler: UriHandler) {
-        if (update.source == ApkMirrorSource) {
+        val id = update.id
+        if (update.source == ApkMirrorSource && prefs.apkMirrorMode.get() == 2) {
             (update.link as? Link.Url)?.let { uriHandler.openUri(it.link) }
             return
         }
-        val id = update.id
         val displayName = update.name.ifBlank { update.packageName }
         if (!inFlight.add(id)) {
             snackBar.snackBar(viewModelScope, stringer.get(R.string.install_already_running, displayName))
             return
+        }
+        // 记录发起安装时的 UriHandler：APKMirror 直链失败需要回退浏览器时在主线程调用。
+        if (update.source == ApkMirrorSource) {
+            pendingUriHandlers[id] = uriHandler
         }
         // 暂停后点「继续」走的是同一条路径：inFlight 已在暂停时释放、.parts 半成品保留，
         // 重新发起下载会自动从断点续传；beginInstall 里会复位暂停标记。
@@ -109,6 +118,7 @@ abstract class InstallViewModel(
             } finally {
                 inFlight.remove(id)
                 installJobs.remove(id)
+                pendingUriHandlers.remove(id)
             }
         }
         installJobs[id] = job
@@ -126,6 +136,9 @@ abstract class InstallViewModel(
 
     /** 已暂停（半成品保留）的 update id。 */
     protected val pausedIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+
+    /** APKMirror 直链下载触发人机认证时，用于回退打开下载页的 UriHandler。 */
+    private val pendingUriHandlers = java.util.concurrent.ConcurrentHashMap<Int, UriHandler>()
 
     /** 供子类在顺序安装时登记去重集合。 */
     protected fun markInFlight(id: Int): Boolean = inFlight.add(id)
@@ -230,6 +243,46 @@ abstract class InstallViewModel(
             InstallForegroundController.stop(update.id)
             installLog.emitStatus(AppInstallStatus(false, update.id, snack = false, message = null))
             throw cancelled
+        } catch (challenge: ApkMirrorChallengeException) {
+            Log.w(TAG, "ApkMirror 触发人机认证：${update.packageName}")
+            pausedIds.remove(update.id)
+            controls.remove(update.id)
+            installLog.clearActive(update.id)
+            InstallForegroundController.stop(update.id)
+            // 先让界面复位（不弹失败条），再按设置决定是否在浏览器打开原下载页。
+            installLog.emitStatus(AppInstallStatus(false, update.id, snack = false, message = null))
+            val webUrl = (update.link as? Link.Url)?.link
+            val fallbackToWeb = prefs.apkMirrorMode.get() == 0 && !webUrl.isNullOrBlank()
+            if (fallbackToWeb) {
+                val handler = pendingUriHandlers[update.id]
+                withContext(Dispatchers.Main) {
+                    runCatching { handler?.openUri(webUrl!!) }
+                }
+                snackBar.snackBar(viewModelScope, stringer.get(R.string.apkmirror_opening_web))
+            } else {
+                installLog.emitStatus(
+                    AppInstallStatus(
+                        success = false,
+                        id = update.id,
+                        snack = true,
+                        message = stringer.get(R.string.apkmirror_cloudflare_blocked)
+                    )
+                )
+            }
+        } catch (resolve: ApkMirrorResolveException) {
+            Log.w(TAG, "ApkMirror 直链解析失败：${resolve.message}")
+            pausedIds.remove(update.id)
+            controls.remove(update.id)
+            installLog.clearActive(update.id)
+            InstallForegroundController.stop(update.id)
+            installLog.emitStatus(
+                AppInstallStatus(
+                    success = false,
+                    id = update.id,
+                    snack = true,
+                    message = stringer.get(R.string.apkmirror_resolve_failed)
+                )
+            )
         } catch (t: Throwable) {
             Log.e(TAG, "安装 ${update.packageName} 失败。", t)
             // 统一走 status 流，保证 UI 只在一个地方处理结果
@@ -315,6 +368,12 @@ abstract class InstallViewModel(
                     val entry = cacheOrKeep(cacheKey, listOf(file))
                     apks = entry?.files ?: listOf(file)
                     fromCache = entry != null
+                }
+                // 工作流渠道成功下载后记录产物 ID，避免版本号无法比较时反复提示同一 CI 构建。
+                if (update.source == GitHubSource) {
+                    GitHubArtifactUrl.parse(link.link)?.let { ref ->
+                        prefs.markGithubWorkflowArtifactInstalled(update.packageName, ref.artifactId)
+                    }
                 }
                 markInstallStage(update.id)
                 try {

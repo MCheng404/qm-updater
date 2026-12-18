@@ -1,6 +1,8 @@
 package com.qm.updater.repository
 
 import com.google.gson.Gson
+import com.qm.updater.data.github.GitHubArtifactsResponse
+import com.qm.updater.data.github.GitHubWorkflowRunDetail
 import com.qm.updater.data.github.GitHubRelease
 import com.qm.updater.data.github.GitHubRepositoryInfo
 import com.qm.updater.data.gitlab.GitLabProject
@@ -33,6 +35,12 @@ class ReferenceDescriptionRepositoryTest {
 		private val calls: () -> Unit = {}
 	) : GitHubService {
 		override suspend fun getReleases(user: String, repo: String): List<GitHubRelease> = emptyList()
+
+		override suspend fun getArtifacts(user: String, repo: String, perPage: Int): GitHubArtifactsResponse =
+			GitHubArtifactsResponse()
+
+		override suspend fun getWorkflowRun(user: String, repo: String, runId: Long): GitHubWorkflowRunDetail =
+			GitHubWorkflowRunDetail()
 
 		override suspend fun getRepository(user: String, repo: String): GitHubRepositoryInfo {
 			calls()

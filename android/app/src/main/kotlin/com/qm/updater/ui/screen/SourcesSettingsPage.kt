@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,6 +93,102 @@ fun SourcesSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 								)
 							}
 					}
+				}
+			}
+
+			if (s.useGitHub) {
+				item(key = "github-settings") {
+					UiSectionTitle(stringResource(R.string.github_settings_group))
+					UiGroup {
+						UiSwitchRow(
+							title = stringResource(R.string.github_use_releases),
+							summary = stringResource(R.string.github_use_releases_summary),
+							checked = s.githubUseReleases,
+							onCheckedChange = vm::setGithubUseReleases
+						)
+						UiSwitchRow(
+							title = stringResource(R.string.github_use_workflows),
+							summary = stringResource(R.string.github_use_workflows_summary),
+							checked = s.githubUseWorkflows,
+							onCheckedChange = vm::setGithubUseWorkflows
+						)
+					}
+					UiNote(
+						stringResource(
+							if (s.githubUseReleases || s.githubUseWorkflows) R.string.github_channels_note
+							else R.string.github_channels_disabled_note
+						)
+					)
+				}
+			}
+			if (s.useGitHub || s.searchUseGitHub) {
+				item(key = "github-token") {
+					val tokenColors = frontendColors()
+					UiSectionTitle(stringResource(R.string.github_token_title))
+					UiGroup {
+						var tokenInput by remember(s.githubToken) { mutableStateOf(s.githubToken) }
+						UiTextField(
+							value = tokenInput,
+							onValueChange = { tokenInput = it },
+							label = stringResource(R.string.github_token_hint),
+							modifier = Modifier
+								.fillMaxWidth()
+								.padding(horizontal = 12.dp, vertical = 4.dp)
+						)
+						Row(
+							modifier = Modifier
+								.fillMaxWidth()
+								.padding(horizontal = 12.dp, vertical = 6.dp),
+							horizontalArrangement = Arrangement.spacedBy(8.dp)
+						) {
+							UiButton(
+								onClick = { vm.setGithubToken(tokenInput.trim()) },
+								modifier = Modifier.weight(1f)
+							) {
+								UiText(
+									text = stringResource(R.string.github_token_save),
+									style = UiTextStyle.Label,
+									color = tokenColors.onPrimary
+								)
+							}
+							if (s.githubToken.isNotBlank()) {
+								UiButton(
+									onClick = {
+										tokenInput = ""
+										vm.setGithubToken("")
+									},
+									modifier = Modifier.weight(1f)
+								) {
+									UiText(
+										text = stringResource(R.string.github_token_clear),
+										style = UiTextStyle.Label,
+										color = tokenColors.onPrimary
+									)
+								}
+							}
+						}
+					}
+					UiNote(stringResource(R.string.github_token_summary) + "\n" + stringResource(R.string.github_auth_note))
+				}
+			}
+
+			if (s.useApkMirror) {
+				item(key = "apkmirror-settings") {
+					UiSectionTitle(stringResource(R.string.apkmirror_settings_group))
+					UiGroup {
+						UiDropdownRow(
+							title = stringResource(R.string.apkmirror_mode),
+							summary = stringResource(R.string.apkmirror_mode_summary),
+							items = listOf(
+								stringResource(R.string.apkmirror_mode_direct_fallback),
+								stringResource(R.string.apkmirror_mode_direct_only),
+								stringResource(R.string.apkmirror_mode_web)
+							),
+							selectedIndex = s.apkMirrorMode.coerceIn(0, 2),
+							onSelectedIndexChange = vm::setApkMirrorMode
+						)
+					}
+					UiNote(stringResource(R.string.apkmirror_mode_note))
 				}
 			}
 

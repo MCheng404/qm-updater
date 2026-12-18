@@ -561,6 +561,9 @@ fun NavHost(
 	composable(SettingsRoute.SOURCES) {
 		SourcesSettingsPage(settingsViewModel) { navController.popBackStack() }
 	}
+	composable(SettingsRoute.SEARCH_SOURCES) {
+		SearchSourcesSettingsPage(settingsViewModel) { navController.popBackStack() }
+	}
 	composable(SettingsRoute.EXTENSIONS) {
 		ExtensionSettingsPage(settingsViewModel) { navController.popBackStack() }
 	}

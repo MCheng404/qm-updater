@@ -50,7 +50,7 @@ import com.qm.updater.ui.component.InstalledCard
 import com.qm.updater.ui.component.IgnoreConfirmDialog
 import com.qm.updater.ui.component.LoadingList
 import com.qm.updater.ui.component.PackageSignatureDialog
-import com.qm.updater.ui.component.RefreshingView
+import com.qm.updater.ui.component.QmPullRefreshBox
 import com.qm.updater.ui.component.SearchSectionHeader
 import com.qm.updater.ui.component.SearchStatusNote
 import com.qm.updater.ui.component.UiSearchBar
@@ -66,7 +66,6 @@ import com.qm.updater.ui.frontend.UiCard
 import com.qm.updater.ui.frontend.UiDialog
 import com.qm.updater.ui.frontend.UiIcon
 import com.qm.updater.ui.frontend.UiIconButton
-import com.qm.updater.ui.frontend.UiPullToRefresh
 import com.qm.updater.ui.frontend.ReportPageListState
 import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextStyle
@@ -250,16 +249,19 @@ fun AppsScreen(
 			top = pad.calculateTopPadding() + 8.dp,
 			bottom = pad.calculateBottomPadding() + 8.dp
 		)
-		UiPullToRefresh(
+		QmPullRefreshBox(
 			modifier = Modifier.fillMaxSize(),
-			indicatorPadding = PaddingValues(top = pad.calculateTopPadding()),
+			indicatorTopPadding = pad.calculateTopPadding(),
 			isRefreshing = refreshing,
+			pullText = stringResource(R.string.refresh_pull),
+			releaseText = stringResource(R.string.refresh_release),
+			refreshingText = stringResource(R.string.refreshing_apps),
+			refreshingSubtitle = stringResource(R.string.refresh_apps_subtitle),
+			doneText = stringResource(R.string.refresh_done),
+			doneSubtitle = stringResource(R.string.refresh_done_subtitle),
 			onRefresh = { viewModel.refresh(load = false) }
 		) {
-			// 刷新中：只显示居中文字与动效，不铺列表
-			if (refreshing) {
-				RefreshingView(stringResource(R.string.refreshing_apps))
-			} else when (state) {
+			when (state) {
 				is AppsUiState.Loading -> LoadingList(contentPadding = listPadding)
 
 				AppsUiState.Error -> ErrorState()
@@ -389,7 +391,13 @@ private fun SearchResultsContent(
 				item(key = "search-header-online", contentType = TYPE_SEARCH_HEADER) {
 					SearchSectionHeader(stringResource(R.string.search_section_online), updates.size)
 				}
-				items(updates, key = { "online:" + it.id }, contentType = { "updateCard" }) { update ->
+				items(
+					updates,
+					// 不能只用 hashCode 后的 id 做 key：不同来源/扩展返回的同名占位包名条目可能哈希碰撞，
+					// 拼上原始身份字段，确保 LazyColumn 的 key 严格唯一。
+					key = { "online:${it.id}:${it.packageName}:${it.officialUrl}:${it.name}" },
+					contentType = { "updateCard" }
+				) { update ->
 					UpdateCard(
 						update = update,
 						onInstall = { onInstall(update) },

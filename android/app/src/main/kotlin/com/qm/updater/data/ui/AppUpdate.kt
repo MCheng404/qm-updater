@@ -49,8 +49,26 @@ data class AppUpdate(
 	val downloading: Boolean = false,
 	val total: Long = 0L,
 	val progress: Long = 0L,
-	val id: Int = "${source.name}.$packageName.$versionCode.$version".hashCode()
+	/**
+	 * 列表与下载状态使用的稳定标识。
+	 *
+	 * 同一来源的多个「占位包名」结果（例如内置扩展抓取的文章列表）包名、版本号、版本名都相同，
+	 * 仅按 `source + packageName + versionCode + version` 计算会得到完全相同的 id，导致
+	 * Compose LazyColumn key 重复直接崩溃，也会让进度/暂停状态串到别的条目上。
+	 * 因此把条目专属的 [officialUrl] 与 [name] 一并纳入计算。
+	 */
+	val id: Int = computeUpdateId(source.name, packageName, versionCode, version, officialUrl, name)
 )
+
+/** 计算 [AppUpdate.id]；独立成纯函数便于在 JVM 单测中覆盖占位包名条目的唯一性。 */
+internal fun computeUpdateId(
+	sourceName: String,
+	packageName: String,
+	versionCode: Long,
+	version: String,
+	officialUrl: String,
+	name: String
+): Int = "$sourceName.$packageName.$versionCode.$version.$officialUrl.$name".hashCode()
 
 fun List<AppUpdate>.indexOf(id: Int) = indexOfFirst { it.id == id }
 

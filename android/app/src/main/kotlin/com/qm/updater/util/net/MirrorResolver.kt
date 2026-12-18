@@ -166,7 +166,9 @@ class MirrorInterceptor(private val prefs: Prefs) : Interceptor {
             // 进入下一次尝试前先释放上一次的可重试响应，正常响应会直接返回给调用方保持打开。
             lastFailure?.close()
             lastFailure = null
-            val req = if (url == original) request else request.newBuilder().url(url).build()
+            // 改写为公益镜像/加速地址时必须移除 Authorization：GitHub Token 只允许发往 api.github.com，
+// 不能泄露给第三方线路；直连原始地址时仍保留 Token。
+            val req = if (url == original) request else request.newBuilder().url(url).removeHeader("Authorization").build()
             return try {
                 chain.proceed(req)
             } catch (e: IOException) {

@@ -15,7 +15,11 @@ import androidx.compose.runtime.Immutable
 data class SettingsSnapshot(
 	// 更新来源
 	val useApkMirror: Boolean = false,
+	val apkMirrorMode: Int = 0,
 	val useGitHub: Boolean = true,
+	val githubToken: String = "",
+	val githubUseReleases: Boolean = true,
+	val githubUseWorkflows: Boolean = true,
 	val useGitLab: Boolean = true,
 	val useFdroid: Boolean = true,
 	val useIzzy: Boolean = true,
@@ -27,6 +31,24 @@ data class SettingsSnapshot(
 	val usePlay: Boolean = false,
 	/** 官网官方源（直接从软件官网解析最新 APK，下载后自动识别包名/版本/签名）。 */
 	val useOfficial: Boolean = true,
+
+	// 搜索源（独立于更新来源）
+	val searchEnabled: Boolean = true,
+	val searchUseOfficial: Boolean = true,
+	val searchUseGitHub: Boolean = true,
+	val searchUseFdroid: Boolean = true,
+	val searchUseIzzy: Boolean = true,
+	val searchUseAptoide: Boolean = true,
+	val searchUseApkPure: Boolean = true,
+	val searchUseGitLab: Boolean = true,
+	val searchUseApkMirror: Boolean = false,
+	val searchUsePlay: Boolean = false,
+	val searchUseTencent: Boolean = false,
+	val searchUseVivo: Boolean = false,
+	val searchUseXiaomi: Boolean = false,
+	val searchFilterAds: Boolean = true,
+	val searchFilterQuickGames: Boolean = true,
+	val searchFilterReservation: Boolean = true,
 	/** 自定义官网列表（每行 `名称|包名|地址`）。 */
 	val officialCustomSites: String = "",
 

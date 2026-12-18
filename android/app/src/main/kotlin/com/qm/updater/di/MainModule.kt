@@ -137,8 +137,25 @@ val mainModule = module {
 	}
 
 	single {
+		val prefs = get<Prefs>()
+		// 顺序很重要：先附加 Token（仅 api.github.com），再交给镜像拦截器；
+		// 镜像拦截器改写线路时会主动移除 Authorization，避免令牌泄露给第三方加速节点。
+		val client = OkHttpClient.Builder()
+			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
+			.cache(get())
+			.addInterceptor(
+				com.qm.updater.service.GitHubAuthInterceptor {
+					prefs.githubToken.get()
+				}
+			)
+			.addInterceptor(MirrorInterceptor(prefs))
+			.addUserAgentInterceptor(AppIdentity.userAgent(BuildConfig.VERSION_NAME))
+			.connectTimeout(20, TimeUnit.SECONDS)
+			.readTimeout(60, TimeUnit.SECONDS)
+			.apply { ProxyConfig.from(prefs).let { if (it != null) proxy(it) } }
+			.build()
 		Retrofit.Builder()
-			.client(get())
+			.client(client)
 			.baseUrl("https://api.github.com")
 			.addConverterFactory(GsonConverterFactory.create(get()))
 			.build()
@@ -261,7 +278,7 @@ val mainModule = module {
 			.addUserAgentInterceptor("APKPure/3.19.39 (Aegon)")
 			.build()
 		val dir = File(androidContext().cacheDir, "downloads").apply { mkdirs() }
-		Downloader(client, apkPureClient, auroraClient, dir, get(), get())
+		Downloader(client, apkPureClient, auroraClient, dir, get(), get(), androidContext())
 	}
 
 	// 安装包缓存：落 filesDir，避免 cacheDir 被系统在低存储时清空
@@ -309,7 +326,11 @@ val mainModule = module {
 		)
 	}
 
-	single { SearchRepository(get(), get(named("main")), get(named("izzy")), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+	single { SearchRepository(
+		get(), get(named("main")), get(named("izzy")), get(), get(), get(), get(), get(),
+		get<TencentRepository>(), get<VivoRepository>(), get<XiaomiRepository>(),
+		get(), get(), get(), get()
+	) }
 
 	single { Prefs(SharedPreferencesStorage.create(androidContext()), get()) }
 

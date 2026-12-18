@@ -24,9 +24,9 @@
     <!-- 设置 -->
     <string name="settings_experimental_installer">使用新版安装器</string>
     <string name="root_install_not_supported">当前设备不支持通过 Root 安装</string>
-    <string name="play_text_animations">播放文字动画</string>
+    <string name="play_text_animations">文字动效</string>
     <string name="settings_sources">来源</string>
-    <string name="settings_ui">用户界面</string>
+    <string name="settings_ui">界面与外观</string>
     <string name="settings_alarm">提醒</string>
     <string name="settings_options">选项</string>
     <string name="settings_utils">工具</string>
@@ -42,14 +42,14 @@
     <string name="root_install">Root安装</string>
     <string name="about">关于</string>
     <string name="frequency">频率</string>
-    <string name="theme">主题</string>
-    <string name="theme_system">系统</string>
-    <string name="accent_source_title">强调色来源</string>
-    <string name="accent_source_summary">跟随当前应用背景（动态壁纸 / 纯色 / 自定义图片）自动取色。</string>
-    <string name="accent_source_background">当前应用背景（默认）</string>
-    <string name="accent_source_system">系统壁纸（Material You）</string>
-    <string name="accent_source_custom">自定义强调色</string>
-    <string name="accent_source_note">动态取色已独立为强调色来源设置：默认从当前应用背景取色；系统壁纸取色需要 Android 12 及以上，低版本回落到应用背景取色。</string>
+    <string name="theme">深浅模式</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="accent_source_title">强调色</string>
+    <string name="accent_source_summary">按钮、开关等元素的主色来源，可按应用背景或系统壁纸自动取色。</string>
+    <string name="accent_source_background">跟随应用背景（默认）</string>
+    <string name="accent_source_system">跟随系统壁纸</string>
+    <string name="accent_source_custom">自定义颜色</string>
+    <string name="accent_source_note">「跟随应用背景」会从当前动态壁纸、纯色或背景图片中提取主色；「跟随系统壁纸」需要 Android 12 及以上，低版本会自动使用应用背景。</string>
     <string name="theme_dark">深色</string>
     <string name="theme_light">浅色</string>
 
@@ -104,9 +104,9 @@
     <string name="root_denied">Root 授权被拒绝</string>
     <string name="root_checking">正在申请 Root…</string>
     <string name="root_unknown">未检测，点按申请授权</string>
-    <string name="settings_china_sources">国内网络优化</string>
-    <string name="use_china_mirror">启用国内镜像</string>
-    <string name="use_china_mirror_summary">通过国内可达的镜像访问官方地址</string>
+    <string name="settings_china_sources">国内网络加速</string>
+    <string name="use_china_mirror">启用国内加速线路</string>
+    <string name="use_china_mirror_summary">部分官方地址较慢时，自动改走国内可访问的镜像</string>
     <string name="github_proxy">GitHub 加速线路</string>
     <string name="github_custom_proxy">自定义加速前缀</string>
     <string name="github_proxy_downloads">加速 GitHub 附件下载</string>
@@ -277,7 +277,7 @@
     // 应用列表与刷新态
     <string name="refreshing_apps">正在读取已安装应用…</string>
     <string name="refreshing_updates">正在检查更新…</string>
-    <string name="app_version_line">版本 %1$s</string>
+        <string name="app_version_line">版本 %1$s</string>
     <string name="app_tag_system">系统应用</string>
     <string name="ignore_confirm_title">要忽略这个应用吗？</string>
     <string name="ignore_confirm_summary">%1$s 将不再检查更新，之后可以取消忽略。</string>
@@ -354,7 +354,7 @@
     <string name="ui_frontend_glass_summary">液态玻璃材质与动态折射，需 Android 12 及以上</string>
     <string name="ui_frontend_unsupported">当前系统低于 Android 12，暂不支持 Liquid Glass，已自动使用 Miuix。</string>
     <string name="ui_frontend_current">当前</string>
-    <string name="ui_group_style">主题与字体</string>
+    <string name="ui_group_style">颜色与显示</string>
 
     <!-- 关于页：开源引用 -->
     <string name="about_refs_ui">界面与设计</string>
@@ -364,9 +364,9 @@
     <string name="about_refs_upstream">参考项目与致谢</string>
 
     <!-- GPU 加速（Haze 模糊底栏 + RenderEffect 壁纸柔化） -->
-    <string name="gpu_acceleration">GPU 加速</string>
-    <string name="gpu_acceleration_summary">硬件加速模糊底栏与壁纸柔化效果（Android 12+）</string>
-    <string name="gpu_acceleration_unsupported">当前系统低于 Android 12，不支持 GPU 渲染特效，已使用普通绘制。</string>
+    <string name="gpu_acceleration">画面特效加速</string>
+    <string name="gpu_acceleration_summary">用硬件加速让模糊顶栏、底栏和壁纸柔化更顺滑（Android 12 及以上）</string>
+    <string name="gpu_acceleration_unsupported">当前系统低于 Android 12，无法开启画面特效加速，已改用普通绘制。</string>
 
     <!-- 包名与签名详情 -->
     <string name="app_signature_line">签名 %1$s…</string>
@@ -455,21 +455,21 @@
     <string name="appearance_font_scale">字体缩放</string>
     <string name="appearance_icon_corner">应用图标圆角</string>
     <string name="appearance_percent_value">%1$d%%</string>
-    <string name="ui_group_blur">模糊与遮罩</string>
-    <string name="blur_top_bar_radius">顶栏模糊半径</string>
-    <string name="blur_dock_radius">底栏模糊半径</string>
+    <string name="ui_group_blur">背景模糊效果</string>
+    <string name="blur_top_bar_radius">顶栏模糊程度</string>
+    <string name="blur_dock_radius">底栏模糊程度</string>
     <string name="blur_radius_value">%1$d dp</string>
-    <string name="blur_tint_alpha">模糊遮罩浓度</string>
-    <string name="blur_quality">模糊质量</string>
+    <string name="blur_tint_alpha">模糊底色浓度</string>
+    <string name="blur_quality">模糊精细度</string>
     <string name="blur_quality_low">省电</string>
     <string name="blur_quality_balanced">均衡</string>
     <string name="blur_quality_high">高清</string>
-    <string name="blur_note">作用于 Miuix 前端的模糊顶栏与底栏；模糊质量越高，GPU 开销越大。</string>
-    <string name="ui_group_glass">液态玻璃</string>
-    <string name="glass_card_intensity">玻璃卡片底色浓度</string>
-    <string name="wallpaper_intensity">动态壁纸强度</string>
-    <string name="wallpaper_blur_radius">动态壁纸柔化程度</string>
-    <string name="glass_note">作用于 Liquid Glass 前端的玻璃卡片底色。</string>
+    <string name="blur_note">作用于 Miuix 界面的顶栏与底栏；精细度越高，画面越好但耗电也会增加。</string>
+    <string name="ui_group_glass">玻璃卡片效果</string>
+    <string name="glass_card_intensity">卡片底色浓度</string>
+    <string name="wallpaper_intensity">动态壁纸显色强度</string>
+    <string name="wallpaper_blur_radius">动态壁纸柔和度</string>
+    <string name="glass_note">作用于 Liquid Glass 界面的玻璃卡片。</string>
     <string name="source_official">官网直链</string>
     <string name="official_sites_group">官网直链站点</string>
     <string name="official_sites_presets_note">以下内置站点已适配，在搜索中输入应用名、包名或官网地址即可获取最新安装包。</string>
@@ -855,46 +855,105 @@
     <string name="ignored_apps_not_installed">未安装</string>
     <string name="ignored_apps_unignore">取消忽略</string>
 
-    <!-- 预测性返回 -->
-    <string name="predictive_back_group">预测性返回</string>
-    <string name="predictive_back_style">动画风格</string>
-    <string name="predictive_back_style_summary">作用于应用内页面返回转场</string>
-    <string name="predictive_back_style_follow">跟随风格</string>
-    <string name="predictive_back_style_aosp">AOSP</string>
-    <string name="predictive_back_style_miuix">Miuix</string>
-    <string name="predictive_back_style_release">释放</string>
-    <string name="predictive_back_direction">退出方向</string>
+    <!-- 返回手势动画 -->
+    <string name="predictive_back_group">返回手势动画</string>
+    <string name="predictive_back_style">返回动画</string>
+    <string name="predictive_back_style_summary">页面跟随返回手势退出时的过渡效果</string>
+    <string name="predictive_back_style_follow">跟随界面风格（默认）</string>
+    <string name="predictive_back_style_aosp">原生 Android 动画</string>
+    <string name="predictive_back_style_miuix">Miuix 缩放动画</string>
+    <string name="predictive_back_style_release">轻透释放动画</string>
+    <string name="predictive_back_direction">页面退出方向</string>
     <string name="predictive_back_direction_summary">返回时页面滑出的方向</string>
-    <string name="predictive_back_direction_follow">跟随手势</string>
+    <string name="predictive_back_direction_follow">跟随手势方向（默认）</string>
     <string name="predictive_back_direction_left">始终向左</string>
     <string name="predictive_back_direction_right">始终向右</string>
-    <string name="predictive_back_intensity">动画强度</string>
-    <string name="predictive_back_note">预测性返回跟随系统手势进度；根页面返回桌面由系统动画处理。跟随风格下 Miuix 前端使用 Miuix 动画，Liquid Glass 前端使用释放动画。</string>
+    <string name="predictive_back_intensity">动画幅度</string>
+    <string name="predictive_back_note">页面会跟随手势返回进度播放过渡动画；从桌面等首页返回时由系统动画处理。「跟随界面风格」会根据 Miuix 或 Liquid Glass 自动选择匹配的动画。</string>
 
     <!-- Play 源 -->
-    <string name="play_settings_group">Play 源设置</string>
-    <string name="play_region">Play 商店地区</string>
-    <string name="play_region_summary">决定 Play 请求的地区；默认跟随系统</string>
+    <string name="play_settings_group">Google Play 源</string>
+    <string name="play_region">下载地区</string>
+    <string name="play_region_summary">向 Google Play 请求时使用的地区，默认跟随系统</string>
     <string name="play_region_auto">跟随系统</string>
-    <string name="play_region_note">Play 源使用匿名会话，无需也不会登录 Google 账号；若应用未在当前地区开放会自动阻止下载并提示可用地区，避免因跨区下载触发账号风控。</string>
+    <string name="play_region_note">Play 源使用匿名会话，无需也不会登录 Google 账号；如果应用未在当前地区开放，会自动阻止下载并提示可用地区，避免跨区下载导致账号风控。</string>
 
-    <!-- 滑动风格与刷新率 -->
-    <string name="scroll_style_group">滑动风格</string>
-    <string name="scroll_style">滑动风格</string>
-    <string name="scroll_style_summary">回弹阻尼与惯性手感</string>
-    <string name="scroll_style_classic">经典</string>
-    <string name="scroll_style_ios">iOS</string>
+    <!-- 滑动效果与刷新率 -->
+    <string name="scroll_style_group">滑动与回弹</string>
+    <string name="scroll_style">滑动效果</string>
+    <string name="scroll_style_summary">列表滑到边缘时的回弹与惯性手感</string>
+    <string name="scroll_style_classic">经典（系统默认）</string>
+    <string name="scroll_style_ios">iOS 橡皮筋</string>
     <string name="scroll_style_custom">自定义</string>
     <string name="scroll_resistance">边缘阻尼</string>
-    <string name="scroll_max_fraction">最大回弹幅度</string>
+    <string name="scroll_max_fraction">最大回弹距离</string>
     <string name="scroll_stiffness">回弹速度</string>
     <string name="scroll_stiffness_value">%1$d</string>
     <string name="scroll_fling_bounce">惯性回弹力度</string>
-    <string name="scroll_style_note">经典使用系统自带的边缘回弹效果；iOS 使用橡皮筋阻尼与弹簧回弹；自定义可调整阻尼、最大回弹幅度、回弹速度与惯性回弹力度。</string>
-    <string name="display_group">显示与流畅度</string>
-    <string name="high_refresh_rate">高刷新率模式</string>
-    <string name="high_refresh_rate_summary">自动选择屏幕支持的最高刷新率（如 120Hz / 144Hz），关闭后跟随系统</string>
-    <string name="high_refresh_rate_note">应用在前台时使用屏幕支持的最高刷新率显示模式，可提升滑动与动画流畅度，可能增加耗电。</string>
+    <string name="scroll_style_note">经典使用系统自带的边缘回弹；iOS 模拟橡皮筋阻尼与弹簧回弹；自定义可分别调整阻尼、最大回弹距离、回弹速度和惯性回弹力度。</string>
+    <string name="display_group">屏幕刷新率</string>
+    <string name="high_refresh_rate">自动使用最高刷新率</string>
+    <string name="high_refresh_rate_summary">优先使用屏幕支持的最高刷新率（如 120Hz / 144Hz），关闭后跟随系统设置</string>
+    <string name="high_refresh_rate_note">应用在前台时以屏幕支持的最高刷新率显示，滑动和动画会更顺滑，但耗电可能略有增加。</string>
+
+    <!-- GitHub / APKMirror 源选项 -->
+    <string name="source_github_summary">同时支持正式发行版与 Actions 自动构建产物</string>
+    <string name="source_apkmirror_summary">海外第三方应用库，默认优先直链下载，遇到人机认证时在应用内验证并继续</string>
+    <string name="github_settings_group">GitHub 源选项</string>
+    <string name="github_use_releases">发行版（Releases）</string>
+    <string name="github_use_releases_summary">优先获取仓库正式发布的版本与安装包</string>
+    <string name="github_use_workflows">工作流构建（Actions）</string>
+    <string name="github_use_workflows_summary">获取最新的自动构建产物；没有可用发行版更新时使用</string>
+    <string name="github_channels_note">启用 GitHub 源后默认同时开启两个渠道：先检查发行版，没有可用更新时再尝试工作流构建；也可以分别关闭。</string>
+    <string name="github_channels_disabled_note">两个渠道都已关闭，GitHub 源将不会返回任何结果。</string>
+    <string name="github_token_title">访问令牌（Token）</string>
+    <string name="github_token_summary">可选的 GitHub 个人访问令牌，用于提高 API 限额；留空则保持匿名访问。</string>
+    <string name="github_token_hint">github_pat_… 或 ghp_…</string>
+    <string name="github_token_save">保存令牌</string>
+    <string name="github_token_clear">清除</string>
+    <string name="github_auth_note">令牌只会发送给 api.github.com，不会写入日志。</string>
+    <string name="apkmirror_settings_group">APKMirror 源选项</string>
+    <string name="apkmirror_mode">下载方式</string>
+    <string name="apkmirror_mode_summary">选择获取 APKMirror 安装包的方式</string>
+    <string name="apkmirror_mode_direct_fallback">优先直链，认证时应用内验证（默认）</string>
+    <string name="apkmirror_mode_direct_only">仅直链下载</string>
+    <string name="apkmirror_mode_web">始终打开网页</string>
+    <string name="apkmirror_mode_note">「优先直链」会先在后台解析下载页并直接下载安装包，遇到 Cloudflare 人机认证时在应用内打开验证页，通过后自动继续下载（取消验证则回退浏览器）；「仅直链下载」在认证时直接提示失败；「始终打开网页」保持传统浏览器下载。</string>
+    <string name="apkmirror_opening_web">遇到人机认证，已在浏览器打开下载页</string>
+    <string name="apkmirror_cloudflare_blocked">APKMirror 触发了人机认证，直链下载失败；可改用「优先直链，认证时应用内验证」</string>
+    <string name="apkmirror_resolve_failed">无法解析 APKMirror 直链下载地址，请稍后重试或改用网页下载</string>
+    <string name="cloudflare_verify_title">正在验证 APKMirror</string>
+
+    <!-- 搜索来源 -->
+    <string name="search_sources_title">搜索来源</string>
+    <string name="search_sources_summary">已开启 %1$d / %2$d 个搜索源</string>
+    <string name="search_enabled">在线搜索</string>
+    <string name="search_enabled_summary">搜索源总开关；关闭后不再向任何来源发起在线查询</string>
+    <string name="search_sources_group_domestic">国内搜索来源</string>
+    <string name="search_sources_group_global">国外搜索来源</string>
+    <string name="search_filter_group">搜索过滤</string>
+    <string name="search_filter_ads">过滤广告结果</string>
+    <string name="search_filter_ads_summary">移除应用商店返回的推广、广告位条目</string>
+    <string name="search_filter_quick_games">过滤快游戏与云游戏</string>
+    <string name="search_filter_quick_games_summary">隐藏无法作为普通 APK 安装的快游戏、云游戏条目</string>
+    <string name="search_filter_reservation">过滤预约应用</string>
+    <string name="search_filter_reservation_summary">隐藏尚未开放下载的预约应用</string>
+    <string name="search_sources_note">搜索来源与更新来源相互独立，可分别开关；修改后在下一次搜索生效。</string>
+    <string name="cloudflare_verify_hint">请完成 Cloudflare 人机验证，通过后会自动继续下载</string>
+    <string name="cloudflare_verify_waiting">等待验证通过…</string>
+    <string name="cloudflare_verify_success">验证通过，正在继续下载…</string>
+    <string name="cloudflare_verify_error">页面加载失败，请检查网络后重试</string>
+    <string name="cloudflare_verify_cancel">取消</string>
+    <string name="github_artifact_download_failed">GitHub Actions 构建产物下载失败，可能已过期或需要登录 GitHub</string>
+    <string name="github_artifact_no_apk">GitHub Actions 构建产物中没有可安装的 APK</string>
+
+    <!-- 下拉刷新（通用） -->
+    <string name="refresh_pull">下拉刷新</string>
+    <string name="refresh_release">松开刷新</string>
+    <string name="refresh_done">刷新完成</string>
+    <string name="refresh_done_subtitle">已获取最新内容</string>
+    <string name="refresh_updates_subtitle">多源并行扫描中</string>
+    <string name="refresh_apps_subtitle">正在重新扫描已安装应用</string>
 
     <!-- 开发者诊断 -->
     <string name="developer_display_refresh_rate">显示刷新率</string>

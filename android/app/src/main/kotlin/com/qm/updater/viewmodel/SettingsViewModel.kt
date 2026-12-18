@@ -121,7 +121,21 @@ class SettingsViewModel(
 	}
 
 	fun setUseApkMirror(v: Boolean) = put { prefs.useApkMirror.put(v) }
+	fun setApkMirrorMode(v: Int) = put { prefs.apkMirrorMode.put(v.coerceIn(0, 2)) }
 	fun setUseGitHub(v: Boolean) = put { prefs.useGitHub.put(v) }
+	fun setGithubToken(v: String) = put { prefs.githubToken.put(v.trim()) }
+	fun setGithubUseReleases(v: Boolean) = put { prefs.githubUseReleases.put(v) }
+	fun setGithubUseWorkflows(v: Boolean) = put { prefs.githubUseWorkflows.put(v) }
+
+	// ---------------- 搜索源 ----------------
+
+	fun setSearchEnabled(v: Boolean) = put { prefs.searchEnabled.put(v) }
+	fun setSearchSourceEnabled(source: BuiltInSource, enabled: Boolean) = put {
+		source.setSearchEnabled(prefs, enabled)
+	}
+	fun setSearchFilterAds(v: Boolean) = put { prefs.searchFilterAds.put(v) }
+	fun setSearchFilterQuickGames(v: Boolean) = put { prefs.searchFilterQuickGames.put(v) }
+	fun setSearchFilterReservation(v: Boolean) = put { prefs.searchFilterReservation.put(v) }
 	fun setUseGitLab(v: Boolean) = put { prefs.useGitLab.put(v) }
 	fun setUseFdroid(v: Boolean) = put { prefs.useFdroid.put(v) }
 	fun setUseIzzy(v: Boolean) = put { prefs.useIzzy.put(v) }
@@ -840,7 +854,11 @@ class SettingsViewModel(
 
 	private fun readSnapshot() = SettingsSnapshot(
 		useApkMirror = prefs.useApkMirror.get(),
+		apkMirrorMode = prefs.apkMirrorMode.get().coerceIn(0, 2),
 		useGitHub = prefs.useGitHub.get(),
+		githubToken = prefs.githubToken.get(),
+		githubUseReleases = prefs.githubUseReleases.get(),
+		githubUseWorkflows = prefs.githubUseWorkflows.get(),
 		useGitLab = prefs.useGitLab.get(),
 		useFdroid = prefs.useFdroid.get(),
 		useIzzy = prefs.useIzzy.get(),
@@ -852,6 +870,22 @@ class SettingsViewModel(
 		usePlay = prefs.usePlay.get(),
 		useOfficial = prefs.useOfficial.get(),
 		officialCustomSites = prefs.officialCustomSites.get(),
+		searchEnabled = prefs.searchEnabled.get(),
+		searchUseOfficial = prefs.searchUseOfficial.get(),
+		searchUseGitHub = prefs.searchUseGitHub.get(),
+		searchUseFdroid = prefs.searchUseFdroid.get(),
+		searchUseIzzy = prefs.searchUseIzzy.get(),
+		searchUseAptoide = prefs.searchUseAptoide.get(),
+		searchUseApkPure = prefs.searchUseApkPure.get(),
+		searchUseGitLab = prefs.searchUseGitLab.get(),
+		searchUseApkMirror = prefs.searchUseApkMirror.get(),
+		searchUsePlay = prefs.searchUsePlay.get(),
+		searchUseTencent = prefs.searchUseTencent.get(),
+		searchUseVivo = prefs.searchUseVivo.get(),
+		searchUseXiaomi = prefs.searchUseXiaomi.get(),
+		searchFilterAds = prefs.searchFilterAds.get(),
+		searchFilterQuickGames = prefs.searchFilterQuickGames.get(),
+		searchFilterReservation = prefs.searchFilterReservation.get(),
 		ignoreAlpha = prefs.ignoreAlpha.get(),
 		ignoreBeta = prefs.ignoreBeta.get(),
 		ignorePreRelease = prefs.ignorePreRelease.get(),

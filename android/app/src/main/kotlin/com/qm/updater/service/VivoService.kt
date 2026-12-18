@@ -1,10 +1,12 @@
 package com.qm.updater.service
 
+import com.google.gson.JsonObject
 import com.qm.updater.data.vivo.VivoUpdateResponse
 import retrofit2.http.FieldMap
 import retrofit2.http.FormUrlEncoded
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.Url
 
 interface VivoService {
 
@@ -20,4 +22,13 @@ interface VivoService {
         @Header("User-Agent") userAgent: String,
         @FieldMap fields: Map<String, String>
     ): VivoUpdateResponse
+
+    /** vivo 关键词搜索（main.appstore.vivo.com.cn/port/packages/），响应结构动态，直接返回 JsonObject。 */
+    @FormUrlEncoded
+    @POST
+    suspend fun search(
+        @Url url: String,
+        @Header("User-Agent") userAgent: String,
+        @FieldMap fields: Map<String, String>
+    ): JsonObject
 }

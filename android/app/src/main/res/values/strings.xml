@@ -25,9 +25,9 @@
 
     // Settings
     <string name="settings_experimental_installer">Use Experimental New Installer</string>
-    <string name="play_text_animations">Play Text Animations</string>
+    <string name="play_text_animations">Text motion</string>
     <string name="settings_sources">Sources</string>
-    <string name="settings_ui">UI</string>
+    <string name="settings_ui">Appearance</string>
     <string name="settings_alarm">Alarm</string>
     <string name="settings_options">Options</string>
     <string name="settings_utils">Utils</string>
@@ -51,14 +51,14 @@
     <string name="source_play" translatable="false">Play</string>
     <string name="about">About</string>
     <string name="frequency">Frequency</string>
-    <string name="theme">Theme</string>
-    <string name="theme_system">System</string>
-    <string name="accent_source_title">Color source</string>
-    <string name="accent_source_summary">App background follows your dynamic wallpaper, solid color or custom image.</string>
-    <string name="accent_source_background">Current app background</string>
-    <string name="accent_source_system">System wallpaper (Material You)</string>
-    <string name="accent_source_custom">Custom accent color</string>
-    <string name="accent_source_note">Dynamic color is an independent setting and defaults to the current app background. System wallpaper color requires Android 12+ and falls back to the app background below that.</string>
+    <string name="theme">Light / dark mode</string>
+    <string name="theme_system">Follow system</string>
+    <string name="accent_source_title">Accent color</string>
+    <string name="accent_source_summary">Source color for buttons, switches and highlights, picked from the app background or system wallpaper.</string>
+    <string name="accent_source_background">Follow app background (default)</string>
+    <string name="accent_source_system">Follow system wallpaper</string>
+    <string name="accent_source_custom">Custom color</string>
+    <string name="accent_source_note">Follow app background extracts a color from the current wallpaper, solid color or background image; follow system wallpaper requires Android 12+ and falls back to the app background on older versions.</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
     <string name="about_github">View source, report issues, or help translate.</string>
@@ -294,6 +294,11 @@
     <!-- App list and refresh states -->
     <string name="refreshing_apps">Refreshing installed apps…</string>
     <string name="refreshing_updates">Checking for updates…</string>
+    <string name="updates_refresh_pull">Pull to refresh</string>
+    <string name="updates_refresh_release">Release to refresh</string>
+    <string name="updates_refresh_scanning">Scanning all enabled sources</string>
+    <string name="updates_refresh_done">Refresh complete</string>
+    <string name="updates_refresh_done_subtitle">Everything is up to date</string>
     <string name="app_version_line">Version %1$s</string>
     <string name="app_tag_system">System</string>
     <string name="ignore_confirm_title">Ignore this app?</string>
@@ -371,7 +376,7 @@
     <string name="ui_frontend_glass_summary">Liquid glass material with live refraction; requires Android 12+</string>
     <string name="ui_frontend_unsupported">Android 12 or newer is required for Liquid Glass; Miuix is used on this device.</string>
     <string name="ui_frontend_current">In use</string>
-    <string name="ui_group_style">Theme and typography</string>
+    <string name="ui_group_style">Color &amp; display</string>
 
     <!-- About: open-source references -->
     <string name="about_refs_ui">UI and design</string>
@@ -381,9 +386,9 @@
     <string name="about_refs_upstream">References and credits</string>
 
     <!-- GPU acceleration (Haze blur dock + RenderEffect wallpaper) -->
-    <string name="gpu_acceleration">GPU acceleration</string>
-    <string name="gpu_acceleration_summary">Hardware-accelerated blur dock and soft wallpaper effects (Android 12+)</string>
-    <string name="gpu_acceleration_unsupported">This device is below Android 12, so GPU effects are unavailable; normal rendering is used.</string>
+    <string name="gpu_acceleration">Visual effects acceleration</string>
+    <string name="gpu_acceleration_summary">Hardware acceleration for smoother blurred bars and wallpaper softening (Android 12+)</string>
+    <string name="gpu_acceleration_unsupported">This device is below Android 12, so visual effect acceleration is unavailable; normal drawing is used.</string>
 
     <!-- Package name & signature details -->
     <string name="app_signature_line">Signature %1$s…</string>
@@ -473,7 +478,7 @@
     <string name="appearance_font_scale">Font scale</string>
     <string name="appearance_icon_corner">App icon corner radius</string>
     <string name="appearance_percent_value">%1$d%%</string>
-    <string name="ui_group_blur">Blur and tint</string>
+    <string name="ui_group_blur">Background blur</string>
     <string name="blur_top_bar_radius">Top bar blur radius</string>
     <string name="blur_dock_radius">Bottom bar blur radius</string>
     <string name="blur_radius_value">%1$d dp</string>
@@ -483,7 +488,7 @@
     <string name="blur_quality_balanced">Balanced</string>
     <string name="blur_quality_high">High quality</string>
     <string name="blur_note">Applies to the Miuix frontend’s blurred top and bottom bars. Higher blur quality uses more GPU.</string>
-    <string name="ui_group_glass">Liquid Glass</string>
+    <string name="ui_group_glass">Glass card effects</string>
     <string name="glass_card_intensity">Glass card tint density</string>
     <string name="wallpaper_intensity">Dynamic wallpaper intensity</string>
     <string name="wallpaper_blur_radius">Dynamic wallpaper softening</string>
@@ -920,6 +925,65 @@
     <string name="high_refresh_rate">High refresh rate mode</string>
     <string name="high_refresh_rate_summary">Automatically picks the highest refresh rate supported by the screen</string>
     <string name="high_refresh_rate_note">Uses the highest supported display mode while the app is in the foreground; may increase power consumption.</string>
+
+    <!-- GitHub / APKMirror source options -->
+    <string name="source_github_summary">Supports both official releases and Actions workflow builds</string>
+    <string name="source_apkmirror_summary">Third-party app archive; tries direct download first and verifies in-app on a challenge</string>
+    <string name="github_settings_group">GitHub source options</string>
+    <string name="github_use_releases">Releases</string>
+    <string name="github_use_releases_summary">Prefer official published releases and APK assets</string>
+    <string name="github_use_workflows">Workflow builds (Actions)</string>
+    <string name="github_use_workflows_summary">Use the latest workflow artifact when no release update is available</string>
+    <string name="github_channels_note">When GitHub is enabled, both channels are on by default: releases are checked first, and workflow builds are used as a fallback. You can turn either channel off.</string>
+    <string name="github_channels_disabled_note">Both channels are off, so the GitHub source will not return any results.</string>
+    <string name="github_token_title">Access token</string>
+    <string name="github_token_summary">Optional GitHub Personal Access Token. Raises API rate limits; leave empty for anonymous access.</string>
+    <string name="github_token_hint">github_pat_... or ghp_...</string>
+    <string name="github_token_save">Save token</string>
+    <string name="github_token_clear">Clear</string>
+    <string name="github_auth_note">The token is sent only to api.github.com and is never written to logs.</string>
+    <string name="apkmirror_settings_group">APKMirror source options</string>
+    <string name="apkmirror_mode">Download method</string>
+    <string name="apkmirror_mode_summary">Choose how APKMirror packages are obtained</string>
+    <string name="apkmirror_mode_direct_fallback">Direct link first, verify in-app on challenge (default)</string>
+    <string name="apkmirror_mode_direct_only">Direct link only</string>
+    <string name="apkmirror_mode_web">Always open web page</string>
+    <string name="apkmirror_mode_note">Direct first resolves the download page in the background and downloads the APK directly; on a Cloudflare challenge it opens an in-app verification page and continues automatically once passed (cancelling falls back to the browser). Direct only reports a failure on a challenge. Always open web page keeps the classic browser flow.</string>
+    <string name="apkmirror_opening_web">Human verification required; opened the download page in your browser</string>
+    <string name="apkmirror_cloudflare_blocked">APKMirror required human verification, so the direct download failed. Try "Direct link first, verify in-app on challenge".</string>
+    <string name="apkmirror_resolve_failed">Could not resolve the APKMirror direct link. Try again later or use the web page.</string>
+    <string name="cloudflare_verify_title">Verifying APKMirror</string>
+
+    <!-- Search sources -->
+    <string name="search_sources_title">Search sources</string>
+    <string name="search_sources_summary">%1$d of %2$d search sources enabled</string>
+    <string name="search_enabled">Online search</string>
+    <string name="search_enabled_summary">Master switch for search sources; when off, no online source is queried</string>
+    <string name="search_sources_group_domestic">Domestic search sources</string>
+    <string name="search_sources_group_global">Global search sources</string>
+    <string name="search_filter_group">Search filters</string>
+    <string name="search_filter_ads">Filter sponsored results</string>
+    <string name="search_filter_ads_summary">Remove promoted placements returned by app stores</string>
+    <string name="search_filter_quick_games">Filter quick and cloud games</string>
+    <string name="search_filter_quick_games_summary">Hide quick games and cloud games that cannot be installed as normal APKs</string>
+    <string name="search_filter_reservation">Filter pre-registration apps</string>
+    <string name="search_filter_reservation_summary">Hide apps that are not yet released for download</string>
+    <string name="search_sources_note">Search sources are independent from update sources and can be toggled separately. Changes apply to the next search.</string>
+    <string name="cloudflare_verify_hint">Complete the Cloudflare verification to continue downloading automatically</string>
+    <string name="cloudflare_verify_waiting">Waiting for verification…</string>
+    <string name="cloudflare_verify_success">Verification passed, continuing download…</string>
+    <string name="cloudflare_verify_error">Page failed to load; check your network and try again</string>
+    <string name="cloudflare_verify_cancel">Cancel</string>
+    <string name="github_artifact_download_failed">Failed to download the GitHub Actions artifact; it may have expired or require signing in to GitHub.</string>
+    <string name="github_artifact_no_apk">The GitHub Actions artifact does not contain an installable APK.</string>
+
+    <!-- Shared pull-to-refresh copy -->
+    <string name="refresh_pull">Pull to refresh</string>
+    <string name="refresh_release">Release to refresh</string>
+    <string name="refresh_done">Refresh complete</string>
+    <string name="refresh_done_subtitle">Everything is up to date</string>
+    <string name="refresh_updates_subtitle">Scanning all enabled sources</string>
+    <string name="refresh_apps_subtitle">Rescanning installed apps</string>
 
     <!-- Developer diagnostics -->
     <string name="developer_display_refresh_rate">Display refresh rate</string>

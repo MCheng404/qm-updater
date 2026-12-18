@@ -9,8 +9,11 @@ import com.qm.updater.R
 import com.qm.updater.application.App
 import com.qm.updater.data.github.GitHubApp
 import com.qm.updater.data.github.GitHubApps
+import com.qm.updater.data.github.GitHubArtifactUrl
 import com.qm.updater.data.github.GitHubRelease
 import com.qm.updater.data.github.GitHubReleaseAsset
+import com.qm.updater.data.github.GitHubWorkflowArtifact
+import com.qm.updater.data.github.GitHubWorkflowSelector
 import com.qm.updater.data.ui.AppInstalled
 import com.qm.updater.data.ui.AppUpdate
 import com.qm.updater.data.ui.GitHubSource
@@ -77,6 +80,10 @@ class GitHubRepository(
      * 改为并发 + 槽位增量 emit + 单仓库硬超时：某个仓库出问题只影响它自己。
      */
     suspend fun updates(apps: List<AppInstalled>) = flow {
+        if (!prefs.githubUseReleases.get() && !prefs.githubUseWorkflows.get()) {
+            emit(emptyList())
+            return@flow
+        }
         val checks = mutableListOf(selfCheck())
 
         GitHubApps.forEach { app ->
@@ -195,10 +202,12 @@ class GitHubRepository(
 
     /** 更新扫描流程中的自身条目检查（把自身更新并入更新页列表，异常静默为空）。 */
     private fun selfCheck() = flow {
-        val releases = fetchReleases(SELF_REPO_OWNER, SELF_REPO_NAME)
-            .filter { isSelfTag(it.tag_name) }
-            .filter { filterPreRelease(it) }
-            .filter { findApkAsset(it.assets).isNotEmpty() }
+        val releases = if (!prefs.githubUseReleases.get()) emptyList() else {
+            fetchReleases(SELF_REPO_OWNER, SELF_REPO_NAME)
+                .filter { isSelfTag(it.tag_name) }
+                .filter { filterPreRelease(it) }
+                .filter { findApkAsset(it.assets).isNotEmpty() }
+        }
 
         val latest = releases
             .maxByOrNull { parseSelfVersion(it.tag_name) ?: Version("0.0.0") }
@@ -246,37 +255,128 @@ class GitHubRepository(
         currentVersion: String,
         extra: Regex?
     ) = flow {
-        val r = fetchReleases(user, repo)
-        val releases = r.filter { filterPreRelease(it) }.filter { findApkAsset(it.assets).isNotEmpty() }
+        val app = apps?.getApp(packageName)
+        var emitted = false
 
-        Log.i(
-            TAG,
-            "检查 $packageName: 候选 release " + releases.size +
-                (if (releases.isEmpty()) "" else "，最新 tag=" + releases[0].tag_name +
-                    "，本机=" + currentVersion +
-                    "，判定=" + (Version(filterVersionTag(releases[0].tag_name)) > Version(currentVersion)))
-        )
+        // 渠道 1：发行版（Releases）。存在可用的新发行版时，不再请求工作流渠道。
+        if (prefs.githubUseReleases.get()) {
+            val releases = try {
+                fetchReleases(user, repo)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "获取 $user/$repo Releases 失败，尝试工作流渠道。", e)
+                emptyList()
+            }
+                .filter { filterPreRelease(it) }
+                .filter { findApkAsset(it.assets).isNotEmpty() }
 
-        if (releases.isNotEmpty() && Version(filterVersionTag(releases[0].tag_name)) > Version(currentVersion)) {
-            val app = apps?.getApp(packageName)
-            emit(listOf(AppUpdate(
-                name = repo,
-                packageName = packageName,
-                version = releases[0].tag_name,
-                oldVersion = app?.version ?: "?",
-                versionCode = 0L,
-                oldVersionCode = app?.versionCode ?: 0L,
-                source = GitHubSource,
-                link = findApkAssetArch(releases[0].assets, extra).let { Link.Url(it.browser_download_url, it.size) },
-                whatsNew = releases[0].body,
-                iconUri = if (apps == null) releases[0].author.avatar_url.toUri() else Uri.EMPTY
-            )))
-        } else {
-            emit(emptyList())
+            val latest = releases.maxByOrNull { release ->
+                runCatching { Version(filterVersionTag(release.tag_name)) }.getOrDefault(Version("0.0.0"))
+            }
+            val latestVersion = latest?.let { runCatching { Version(filterVersionTag(it.tag_name)) }.getOrNull() }
+
+            Log.i(
+                TAG,
+                "检查 $packageName: 候选 release " + releases.size +
+                    (if (latest == null) "" else "，最新 tag=" + latest.tag_name +
+                        "，本机=" + currentVersion + "，判定=" + (latestVersion != null && latestVersion > Version(currentVersion)))
+            )
+
+            if (latest != null) {
+                val newer = if (apps == null) {
+                    true
+                } else {
+                    latestVersion != null && runCatching { latestVersion > Version(currentVersion) }.getOrDefault(false)
+                }
+                if (newer) {
+                    emit(listOf(AppUpdate(
+                        name = repo,
+                        packageName = packageName,
+                        version = latest.tag_name,
+                        oldVersion = app?.version ?: "?",
+                        versionCode = 0L,
+                        oldVersionCode = app?.versionCode ?: 0L,
+                        source = GitHubSource,
+                        link = findApkAssetArch(latest.assets, extra).let { Link.Url(it.browser_download_url, it.size) },
+                        whatsNew = latest.body,
+                        iconUri = if (apps == null) latest.author.avatar_url.toUri() else Uri.EMPTY
+                    )))
+                    emitted = true
+                }
+            }
         }
+
+        // 渠道 2：Actions 工作流构建产物。没有可用的新发行版时才尝试。
+        if (!emitted && prefs.githubUseWorkflows.get()) {
+            val artifact = fetchWorkflowArtifact(user, repo)
+            if (artifact != null) {
+                val run = artifact.workflow_run
+                if (run != null) {
+                    val releaseVersion = GitHubWorkflowSelector.releaseVersion(artifact)
+                    val newer = when {
+                        apps == null -> true
+                        releaseVersion != null -> runCatching { Version(releaseVersion) > Version(currentVersion) }
+                            .getOrDefault(false)
+                        else -> !prefs.isGithubWorkflowArtifactInstalled(packageName, artifact.id)
+                    }
+                    if (newer) {
+                        val label = GitHubWorkflowSelector.versionLabel(artifact)
+                        val branch = run.head_branch.takeIf { it.isNotBlank() } ?: "HEAD"
+                        val sha7 = run.head_sha.take(7)
+                        val suiteId = fetchCheckSuiteId(user, repo, run.id)?.takeIf { it > 0L }
+                        emit(listOf(AppUpdate(
+                            name = repo,
+                            packageName = packageName,
+                            version = label,
+                            oldVersion = app?.version ?: "?",
+                            versionCode = 0L,
+                            oldVersionCode = app?.versionCode ?: 0L,
+                            source = GitHubSource,
+                            link = Link.Url(
+                                GitHubArtifactUrl.build(user, repo, artifact.id, run.id, suiteId),
+                                artifact.size_in_bytes
+                            ),
+                            whatsNew = "GitHub Actions build · $branch · $sha7",
+                            iconUri = Uri.EMPTY
+                        )))
+                        emitted = true
+                    }
+                }
+            }
+        }
+
+        if (!emitted) emit(emptyList())
     }.catch {
         emit(emptyList())
         Log.e(TAG, "检查 $packageName 失败。", it)
+    }
+
+    /** 获取仓库最新未过期的安卓工作流产物；接口失败或仓库没有 Actions 产物时静默返回 null。 */
+    private suspend fun fetchWorkflowArtifact(user: String, repo: String): GitHubWorkflowArtifact? {
+        return try {
+            val response = service.getArtifacts(user, repo, perPage = 50)
+            GitHubWorkflowSelector.selectArtifact(response.artifacts)?.also {
+                Log.i(TAG, "工作流产物：$user/$repo 选中 ${it.name} (#${it.id})")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "获取 $user/$repo Actions 产物失败：${e.message ?: e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    /** 读取工作流运行的 check suite ID；失败时返回 null，由下载器回退到 run 形式地址。 */
+    private suspend fun fetchCheckSuiteId(user: String, repo: String, runId: Long): Long? {
+        return try {
+            service.getWorkflowRun(user, repo, runId).check_suite_id.takeIf { it > 0L }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "获取 $user/$repo 运行 #$runId 详情失败：${e.message ?: e.javaClass.simpleName}")
+            null
+        }
     }
 
     /**

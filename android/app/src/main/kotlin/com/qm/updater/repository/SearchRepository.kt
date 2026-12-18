@@ -41,6 +41,9 @@ class SearchRepository(
 	private val apkPureRepository: ApkPureRepository,
 	private val gitLabRepository: GitLabRepository,
 	private val playRepository: PlayRepository,
+	private val tencentRepository: TencentRepository,
+	private val vivoRepository: VivoRepository,
+	private val xiaomiRepository: XiaomiRepository,
 	private val officialSiteRepository: OfficialSiteRepository,
 	private val prefs: Prefs,
 	private val extensionRepository: SourceExtensionRepository,
@@ -76,22 +79,31 @@ class SearchRepository(
 		// 避免把整段网址丢给各商店导致全部无结果。
 		val query = parsed.storePackage?.let { SearchQuery.parse(it) } ?: parsed
 
+		// 搜索源总开关：关闭后不发起任何在线查询（含扩展源）。
+		if (!prefs.searchEnabled.get()) {
+			send(Result.success(emptyList()))
+			return@channelFlow
+		}
+
 		val tasks = buildList {
 			if (query.intent == SearchIntent.URL) {
 				// 网址/域名：只有官网源能解析页面直链；扩展源仍允许自行处理任意输入。
-				if (prefs.useOfficial.get()) {
+				if (prefs.searchUseOfficial.get()) {
 					add(SourceTask("Official", officialSiteRepository.search(query.raw)))
 				}
 			} else {
-				if (prefs.useApkMirror.get()) add(SourceTask("ApkMirror", apkMirrorRepository.search(query.raw)))
-				if (prefs.useFdroid.get()) add(SourceTask("F-Droid", fdroidRepository.search(query.raw)))
-				if (prefs.useIzzy.get()) add(SourceTask("IzzyOnDroid", izzyRepository.search(query.raw)))
-				if (prefs.useAptoide.get()) add(SourceTask("Aptoide", aptoideRepository.search(query.raw)))
-				if (prefs.useGitHub.get()) add(SourceTask("GitHub", gitHubRepository.search(query.raw)))
-				if (prefs.useApkPure.get()) add(SourceTask("APKPure", apkPureRepository.search(query.raw)))
-				if (prefs.useGitLab.get()) add(SourceTask("GitLab", gitLabRepository.search(query.raw)))
-				if (prefs.usePlay.get()) add(SourceTask("Play", playRepository.search(query.raw)))
-				if (prefs.useOfficial.get()) add(SourceTask("Official", officialSiteRepository.search(query.raw)))
+				if (prefs.searchUseApkMirror.get()) add(SourceTask("ApkMirror", apkMirrorRepository.search(query.raw)))
+				if (prefs.searchUseFdroid.get()) add(SourceTask("F-Droid", fdroidRepository.search(query.raw)))
+				if (prefs.searchUseIzzy.get()) add(SourceTask("IzzyOnDroid", izzyRepository.search(query.raw)))
+				if (prefs.searchUseAptoide.get()) add(SourceTask("Aptoide", aptoideRepository.search(query.raw)))
+				if (prefs.searchUseGitHub.get()) add(SourceTask("GitHub", gitHubRepository.search(query.raw)))
+				if (prefs.searchUseApkPure.get()) add(SourceTask("APKPure", apkPureRepository.search(query.raw)))
+				if (prefs.searchUseGitLab.get()) add(SourceTask("GitLab", gitLabRepository.search(query.raw)))
+				if (prefs.searchUsePlay.get()) add(SourceTask("Play", playRepository.search(query.raw)))
+				if (prefs.searchUseTencent.get()) add(SourceTask("Tencent", tencentRepository.search(query.raw)))
+				if (prefs.searchUseVivo.get()) add(SourceTask("Vivo", vivoRepository.search(query.raw)))
+				if (prefs.searchUseXiaomi.get()) add(SourceTask("Xiaomi", xiaomiRepository.search(query.raw)))
+				if (prefs.searchUseOfficial.get()) add(SourceTask("Official", officialSiteRepository.search(query.raw)))
 			}
 			// 扩展源结果同样并行参与搜索；任务名带 updatedAt，刷新扩展后自动错开缓存。
 			extensionRepository.extensions().value

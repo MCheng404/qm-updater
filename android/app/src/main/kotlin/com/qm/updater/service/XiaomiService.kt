@@ -39,6 +39,9 @@ interface XiaomiService {
     @GET
     suspend fun downloadMeta(@Url url: String): com.google.gson.JsonObject
 
+    @GET
+    suspend fun search(@Url url: String): com.google.gson.JsonObject
+
     @FormUrlEncoded
     @POST("apm/updateinfo/v2")
     suspend fun checkUpdates(@FieldMap fields: Map<String, String>): XiaomiUpdateResponse

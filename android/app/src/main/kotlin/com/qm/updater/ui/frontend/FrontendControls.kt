@@ -27,7 +27,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.neoruaa.glasmio.core.LocalGlassColors
-import io.github.neoruaa.glasmio.scaffold.GlasmioPullToRefreshBox
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioCard
@@ -56,7 +54,6 @@ import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
-import top.yukonga.miuix.kmp.basic.PullToRefresh as MiuixPullToRefresh
 import top.yukonga.miuix.kmp.basic.Slider as MiuixSlider
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -448,29 +445,6 @@ fun UiDialog(
 	}
 }
 
-@Composable
-fun UiPullToRefresh(
-	isRefreshing: Boolean,
-	onRefresh: () -> Unit,
-	modifier: Modifier = Modifier,
-	indicatorPadding: PaddingValues = PaddingValues(0.dp),
-	content: @Composable () -> Unit
-) {
-	when (LocalUiFrontend.current) {
-		UiFrontend.MIUIX -> MiuixPullToRefresh(
-			isRefreshing = isRefreshing,
-			onRefresh = onRefresh,
-			modifier = modifier
-		) { content() }
-
-		UiFrontend.LIQUID_GLASS -> GlasmioPullToRefreshBox(
-			isRefreshing = isRefreshing,
-			onRefresh = onRefresh,
-			modifier = modifier,
-			indicatorPadding = indicatorPadding
-		) { content() }
-	}
-}
 
 /** 跨前端分段标签（用于状态角标 / 小胶囊文案）。 */
 @Composable

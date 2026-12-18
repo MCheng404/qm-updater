@@ -53,15 +53,14 @@ import com.qm.updater.ui.component.ErrorState
 import com.qm.updater.ui.component.IgnoreConfirmDialog
 import com.qm.updater.ui.component.LoadingList
 import com.qm.updater.ui.component.PackageSignatureDialog
-import com.qm.updater.ui.component.RefreshingView
 import com.qm.updater.ui.component.UiSearchBar
 import com.qm.updater.ui.component.UpdateGroupCard
+import com.qm.updater.ui.component.QmPullRefreshBox
 import com.qm.updater.ui.component.groupByPackage
 import com.qm.updater.ui.frontend.ReportPageListState
 import com.qm.updater.ui.frontend.UiIcon
 import com.qm.updater.ui.frontend.UiIconButton
 import com.qm.updater.ui.frontend.UiPage
-import com.qm.updater.ui.frontend.UiPullToRefresh
 import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextStyle
 import com.qm.updater.ui.frontend.frontendColors
@@ -177,7 +176,7 @@ fun UpdatesScreen(
 					size = 22.dp
 				)
 			}
-			UiIconButton(onClick = { viewModel.refresh() }) {
+			UiIconButton(onClick = { viewModel.refresh(load = false) }) {
 				UiIcon(
 					imageVector = Icons.Rounded.Refresh,
 					contentDescription = stringResource(R.string.refresh_updates),
@@ -210,17 +209,20 @@ fun UpdatesScreen(
 			top = pad.calculateTopPadding() + 8.dp,
 			bottom = pad.calculateBottomPadding() + 8.dp
 		)
-		UiPullToRefresh(
+		QmPullRefreshBox(
 			modifier = Modifier.fillMaxSize(),
-			indicatorPadding = PaddingValues(top = pad.calculateTopPadding()),
+			indicatorTopPadding = pad.calculateTopPadding(),
 			isRefreshing = refreshing,
-			// 下拉刷新不显示骨架屏，避免列表整体闪一下
+			pullText = stringResource(R.string.refresh_pull),
+			releaseText = stringResource(R.string.refresh_release),
+			refreshingText = stringResource(R.string.refreshing_updates),
+			refreshingSubtitle = stringResource(R.string.refresh_updates_subtitle),
+			doneText = stringResource(R.string.refresh_done),
+			doneSubtitle = stringResource(R.string.refresh_done_subtitle),
+			// 下拉刷新与顶栏刷新按钮共用同一个自定义刷新胶囊；保留旧列表避免整页闪烁。
 			onRefresh = { viewModel.refresh(load = false) }
 		) {
-			// 刷新中：只显示居中文字与动效，不铺列表
-			if (refreshing) {
-				RefreshingView(stringResource(R.string.refreshing_updates))
-			} else when (state) {
+			when (state) {
 				UpdatesUiState.Loading -> LoadingList(contentPadding = listPadding)
 
 				UpdatesUiState.Error -> ErrorState()

@@ -25,7 +25,7 @@
     // Settings
     <string name="play_text_animations">播放文字動畫</string>
     <string name="settings_sources">來源</string>
-    <string name="settings_ui">使用者介面</string>
+    <string name="settings_ui">介面與外觀</string>
     <string name="settings_alarm">鬧鐘</string>
     <string name="settings_options">選項</string>
     <string name="settings_utils">工具</string>
@@ -230,7 +230,7 @@
     <string name="developer_logs_empty">尚無日誌</string>
 
     <!-- 進階外觀：強調色、字體、模糊、玻璃 -->
-    <string name="ui_group_style">主題與字體</string>
+    <string name="ui_group_style">顏色與顯示</string>
     <string name="appearance_accent_color_title">自訂強調色</string>
     <string name="theme_dynamic_fallback_note">系統動態取色需要 Android 12 以上；目前系統版本會回落為應用背景取色。</string>
     <string name="appearance_font_scale">字體縮放</string>
@@ -425,4 +425,62 @@
     <string name="extensions_wiki_title">開啟擴充編寫指南（GitHub Wiki）</string>
     <string name="extensions_wiki_summary">清單格式、佔位符與範例</string>
     <string name="extensions_advanced_note">擴充與內建來源共用網路設定。請只安裝或拉取你信任的清單。</string>
+    <!-- GitHub / APKMirror 來源選項 -->
+    <string name="source_github_summary">同時支援正式發行版與 Actions 自動建置產物</string>
+    <string name="source_apkmirror_summary">海外第三方應用庫，預設優先直鏈下載，遇到人機驗證時在應用內驗證並繼續</string>
+    <string name="github_settings_group">GitHub 來源選項</string>
+    <string name="github_use_releases">發行版（Releases）</string>
+    <string name="github_use_releases_summary">優先取得倉庫正式發布的版本與安裝包</string>
+    <string name="github_use_workflows">工作流建置（Actions）</string>
+    <string name="github_use_workflows_summary">取得最新自動建置產物；沒有可用發行版更新時使用</string>
+    <string name="github_channels_note">啟用 GitHub 來源後預設同時開啟兩個管道：先檢查發行版，沒有可用更新時再嘗試工作流建置；也可以分別關閉。</string>
+    <string name="github_channels_disabled_note">兩個管道都已關閉，GitHub 來源將不會回傳任何結果。</string>
+    <string name="github_token_title">存取權杖（Token）</string>
+    <string name="github_token_summary">可選的 GitHub 個人存取權杖，用於提高 API 限額；留空則維持匿名存取。</string>
+    <string name="github_token_hint">github_pat_… 或 ghp_…</string>
+    <string name="github_token_save">儲存權杖</string>
+    <string name="github_token_clear">清除</string>
+    <string name="github_auth_note">權杖只會傳送給 api.github.com，不會寫入日誌。</string>
+    <string name="apkmirror_settings_group">APKMirror 來源選項</string>
+    <string name="apkmirror_mode">下載方式</string>
+    <string name="apkmirror_mode_summary">選擇取得 APKMirror 安裝包的方式</string>
+    <string name="apkmirror_mode_direct_fallback">優先直鏈，驗證時應用內驗證（預設）</string>
+    <string name="apkmirror_mode_direct_only">僅直鏈下載</string>
+    <string name="apkmirror_mode_web">始終開啟網頁</string>
+    <string name="apkmirror_mode_note">「優先直鏈」會先在背景解析下載頁並直接下載安裝包，遇到 Cloudflare 人機驗證時在應用內開啟驗證頁，通過後自動繼續下載（取消驗證則回退瀏覽器）；「僅直鏈下載」在驗證時直接提示失敗；「始終開啟網頁」維持傳統瀏覽器下載。</string>
+    <string name="apkmirror_opening_web">遇到人機驗證，已在瀏覽器開啟下載頁</string>
+    <string name="apkmirror_cloudflare_blocked">APKMirror 觸發了人機驗證，直鏈下載失敗；可改用「優先直鏈，驗證時應用內驗證」</string>
+    <string name="apkmirror_resolve_failed">無法解析 APKMirror 直鏈下載地址，請稍後重試或改用網頁下載</string>
+    <string name="cloudflare_verify_title">正在驗證 APKMirror</string>
+
+    <!-- 搜尋來源 -->
+    <string name="search_sources_title">搜尋來源</string>
+    <string name="search_sources_summary">已開啟 %1$d / %2$d 個搜尋來源</string>
+    <string name="search_enabled">線上搜尋</string>
+    <string name="search_enabled_summary">搜尋來源總開關；關閉後不再向任何來源發起線上查詢</string>
+    <string name="search_sources_group_domestic">國內搜尋來源</string>
+    <string name="search_sources_group_global">國外搜尋來源</string>
+    <string name="search_filter_group">搜尋過濾</string>
+    <string name="search_filter_ads">過濾廣告結果</string>
+    <string name="search_filter_ads_summary">移除應用商店回傳的推廣、廣告位條目</string>
+    <string name="search_filter_quick_games">過濾快遊戲與雲遊戲</string>
+    <string name="search_filter_quick_games_summary">隱藏無法作為一般 APK 安裝的快遊戲、雲遊戲條目</string>
+    <string name="search_filter_reservation">過濾預約應用</string>
+    <string name="search_filter_reservation_summary">隱藏尚未開放下載的預約應用</string>
+    <string name="search_sources_note">搜尋來源與更新來源相互獨立，可分別開關；修改後於下一次搜尋生效。</string>
+    <string name="cloudflare_verify_hint">請完成 Cloudflare 人機驗證，通過後會自動繼續下載</string>
+    <string name="cloudflare_verify_waiting">等待驗證通過…</string>
+    <string name="cloudflare_verify_success">驗證通過，正在繼續下載…</string>
+    <string name="cloudflare_verify_error">頁面載入失敗，請檢查網路後重試</string>
+    <string name="cloudflare_verify_cancel">取消</string>
+    <string name="github_artifact_download_failed">GitHub Actions 建置產物下載失敗，可能已過期或需要登入 GitHub</string>
+    <string name="github_artifact_no_apk">GitHub Actions 建置產物中沒有可安裝的 APK</string>
+
+    <!-- 下拉重新整理（通用） -->
+    <string name="refresh_pull">下拉重新整理</string>
+    <string name="refresh_release">鬆開重新整理</string>
+    <string name="refresh_done">重新整理完成</string>
+    <string name="refresh_done_subtitle">已取得最新內容</string>
+    <string name="refresh_updates_subtitle">多來源平行掃描中</string>
+    <string name="refresh_apps_subtitle">正在重新掃描已安裝應用</string>
 </resources>

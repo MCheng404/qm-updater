@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.HelpOutline
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -209,34 +208,3 @@ fun LoadingIndicator(modifier: Modifier = Modifier) {
 	}
 }
 
-/**
- * 刷新态：居中文字 + 循环动效，**不显示列表**。
- *
- * 之前刷新时列表照常铺在下面，只有顶栏一个小转圈，
- * 既看不清「正在刷新」，又会让人对着半截旧数据反复滚动。
- */
-@Composable
-fun RefreshingView(
-	text: String,
-	modifier: Modifier = Modifier
-) = Box(
-	modifier = modifier.fillMaxSize(),
-	contentAlignment = Alignment.Center
-) {
-	val colors = frontendColors()
-	Column(
-		horizontalAlignment = Alignment.CenterHorizontally,
-		verticalArrangement = Arrangement.spacedBy(14.dp)
-	) {
-		CircularProgressIndicator(
-			modifier = Modifier.size(34.dp),
-			color = colors.primary,
-			trackColor = colors.divider
-		)
-		UiText(
-			text = text,
-			style = UiTextStyle.Caption,
-			color = colors.secondaryText
-		)
-	}
-}

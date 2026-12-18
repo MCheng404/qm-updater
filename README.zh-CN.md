@@ -1,117 +1,210 @@
+<div align="center">
+
+<img src="docs/assets/logo.png" width="112" alt="QM Updater 图标" />
+
 # QM Updater
 
-[![GitHub release](https://img.shields.io/github/v/release/MCheng404/qm-updater)](https://github.com/MCheng404/qm-updater/releases)
-[![GitHub license](https://img.shields.io/github/license/MCheng404/qm-updater)](https://github.com/MCheng404/qm-updater/blob/main/LICENSE)
-[![GitHub downloads](https://img.shields.io/github/downloads/MCheng404/qm-updater/total)](https://github.com/MCheng404/qm-updater/releases)
-[![Codeberg](https://img.shields.io/badge/Codeberg-MCheng404%2Fqm--updater-2185D0?logo=codeberg&logoColor=white)](https://codeberg.org/MCheng404/qm-updater)
+**轻量、现代的 Windows 与 Android 双端统一更新中心。**
+一个仓库 · 一个版本号 · 双端同步发布。
 
-**简体中文 | [繁體中文](README.zh-TW.md) | [English](README.md)**
+[![Release](https://img.shields.io/github/v/release/MCheng404/qm-updater?style=flat-square)](https://github.com/MCheng404/qm-updater/releases)
+[![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square)](LICENSE)
+[![Platforms](https://img.shields.io/badge/Platform-Windows%20%7C%20Android-0ea5e9?style=flat-square)](#安装)
+[![Downloads](https://img.shields.io/github/downloads/MCheng404/qm-updater/total?style=flat-square)](https://github.com/MCheng404/qm-updater/releases)
+[![Stars](https://img.shields.io/github/stars/MCheng404/qm-updater?style=flat-square)](https://github.com/MCheng404/qm-updater/stargazers)
+[![Codeberg](https://img.shields.io/badge/Codeberg-MCheng404%2Fqm--updater-2185D0?style=flat-square&logo=codeberg&logoColor=white)](https://codeberg.org/MCheng404/qm-updater)
+[![Coolapk](https://img.shields.io/badge/Coolapk-MCheng404-ff7a00?style=flat-square)](https://www.coolapk.com/u/22414815)
 
-一个仓库、双端覆盖：统一的软件更新工具，同时服务 **Windows 桌面端** 与 **Android 移动端**。
+[English](README.md) · **简体中文** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md)
 
-- **桌面端**（Tauri 2 + Rust + TypeScript）：统一检查 npm / winget / pip / OpenClaw 四源软件更新。
-- **安卓端**（Kotlin + Compose，位于 `android/` 子目录）：多源应用更新，支持 Root / Shizuku 静默安装。
+</div>
 
-双端版本号同源：打一个 Git tag（`vX.Y.Z`），一次发布同时产出桌面端与安卓端产物。源码同步镜像在 [Codeberg](https://codeberg.org/MCheng404/qm-updater)。
+QM Updater 把软件更新集中到一个地方。**Windows 端**统一检查 npm、winget、pip 与 OpenClaw；**Android 端**聚合应用商店、官网直链与可扩展来源，提供现代化搜索、多线程下载与静默安装。双端版本号同源，一次 GitHub Release 同时发布。
 
-## 功能特性
+## 界面展示
 
-### 桌面端（Windows）
+### Windows 桌面端
 
-- 🔄 **四源统一更新检查** — 同时检查 npm 全局包、winget 软件、pip Python 包、OpenClaw
-- 📢 **双模式通知** — 应用内浮层通知 + Windows 系统通知，可自选位置和时长
-- 🎨 **主题定制** — 浅色 / 深色 / 跟随系统，6 种配色预设，自定义强调色/文字色/背景浓度/圆角
-- 🌍 **多语言支持** — 简体中文 / English，设置中一键切换
-- 🚫 **忽略管理** — 忽略此版本（版本更新后自动恢复）/ 永久忽略（黑名单可移除）
-- ⚡ **开机自启动** — 可选开机自启动 + 启动时自动检查更新，支持自定义延迟（适应校园网认证等慢网络环境）
-- 🖋️ **字体自定义** — 内置霞鹜新晰黑 / Inter / JetBrains Mono，可从系统字体列表、指定目录或单个字体文件更换界面字体
-- 📄 **运行日志** — 每日日志自动落盘，设置中一键打开
-- 🪟 **关于窗口** — 软件介绍、GitHub / 酷安 / Codeberg 链接、检查更新
-- 🖥️ **双架构支持** — x64 和 ARM64 独立构建版本
+| 更新中心 | 关于与检查更新 |
+| :---: | :---: |
+| <img src="docs/assets/screenshots/desktop-updates.jpg" width="480" alt="桌面端更新列表" /> | <img src="docs/assets/screenshots/desktop-about.jpg" width="480" alt="桌面端关于窗口" /> |
+| 四源统一更新列表与实时运行日志 | 关于页、链接入口与内置更新检查 |
 
-### 安卓端（`android/`）
+### Android 端
 
-- 🔍 **多源更新** — 应用宝 / 官网直链 / vivo / 小米 / GitHub / GitLab / F-Droid / IzzyOnDroid / Aptoide / APKPure / APKMirror / Google Play 聚合，批量检查更新
-- 🌐 **官网直链源（默认开启）** — 直接从软件官网页面/官方接口解析最新 APK：内置 12 个常用应用主动适配（微信、哔哩哔哩、QQ、QQ 音乐、网易云音乐、腾讯视频、爱奇艺、百度地图、支付宝、斗鱼、WPS Office、迅雷），支持解析版本号、versionCode 与 ABI 分流（微信 arm64 / QQ x64、B 站 android64、爱奇艺/斗鱼/WPS 等排除 TV、HD、极速版等变体）；通用解析器扫描页面/内联脚本/同域下载页并跟随跳转；支持添加自定义官网，搜索框可直接输入官网地址或域名；下载前拿不到包名/版本/签名时显示「待下载识别」，下载后自动解析真实元数据并校验包名、回填缓存用于后续更新扫描；前台/后台（MCP）安装均接入
-- 🎨 **双前端架构（运行时切换）** — 「设置 → 外观 → 界面风格」一键切换 **Miuix**（HyperOS 风格，全部机型）与 **Liquid Glass**（Glasmio + AndroidLiquidGlass/backdrop 液态玻璃材质 + androidx graphics-shapes 连续曲率圆角/形变，要求 Android 12+，低版本自动回落 Miuix），切换即时生效并持久化
-- 🧾 **开源引用透明** — 关于页逐项列出全部界面库与依赖（Miuix、Glasmio、AndroidLiquidGlass、androidx graphics-shapes、Haze、ProfileInstaller、compose-shimmer、multiplatform-markdown-renderer、pinyin4j、java-string-similarity、AppMarket 等）及可点击的仓库链接，分「界面与设计 / 搜索与文本 / 构建与运行时 / 系统接口 / 参考项目与致谢」五组；仓库描述进入关于页时从项目仓库拉取原始 description（24 小时缓存，不翻译、保持原文），上游 ApkUpdater 归入引用与致谢
-- ⚡ **GPU 加速与流畅度** — Haze 2.3.0 让 Miuix 前端底栏对滚动内容做 GPU 硬件模糊（Android 12+ RenderEffect）；自研 `Modifier.gpuBlur()` 用 RenderEffect 柔化 Liquid Glass 壁纸；设置 → 外观可开关「GPU 加速」；列表 `contentType` / `@Immutable` 模型 / Baseline Profile 安装器（`androidx.profileinstaller`）减少掉帧
-- 🧪 **本地 WSL 模拟 CI** — `bash scripts/wsl-android-ci.sh` 在 WSL 复刻 `release.yml` / `test-build.yml` 的 Android job（JDK 17、版本号注入、release APK 收集与 SHA256 校验）
-- ✅ **下载校验** — 应用宝 / F-Droid 更新按远端 SHA-256 校验下载文件；应用宝校验 APK 签名与下架状态，F-Droid 严格比对已装签名，小米通道合并 listApp/miuiApp 重复候选
-- 🚀 **多线程下载加速** — 自研下载引擎（OkHttp + 协程 + HTTP Range 并行分段）：先探测服务器能力，支持则按 ≥2 MiB 段长并行下载并逐段落盘，重试/重启可按段续传；不支持时回退单流续传；3 次指数退避重试、磁盘空间预检、SHA-256 与长度校验；默认开启 4 线程（设置 → 安装可在 2–8 调整），下载使用独立 Dispatcher 不与接口请求抢配额，安装后自动清理缓存文件
-- 🔎 **搜索现代化重写** — 查询规范化（NFKC / 大小写 / 分词 / 包名）；各来源独立协程并行 + 单独超时；增量聚合先到先展示；精确包名/名称/前缀/分段/包含/多词/子序列逐级相关度排序；**pinyin4j 中文全拼/首字母检索**（含多音字，如「重庆」支持 chongqing / zhongqing）与 **java-string-similarity Jaro-Winkler 拼写容错**（字母顺序写错也能命中）；同包名按版本号 → 摘要 → 来源可信度去重；LRU 秒出缓存；400ms 防抖 + 键盘搜索键立即刷新，新查询取消旧请求
-- ✨ **动效与更新说明** — 应用/更新列表加载骨架屏接入 **compose-shimmer** 流光动效；包名与签名弹窗使用 **multiplatform-markdown-renderer** 将 GitHub / GitLab Release 的更新说明按 Markdown 原生排版展示（与双前端字体/配色一致）
-- 🖼️ **自定义界面背景与透明度** — 设置 → 外观：默认壁纸 / 纯色（预设色板 + `#RRGGBB` 自定义）/ 自定义图片（系统选择器 + 持久化权限 + 遮罩浓度）；卡片与面板不透明度 30–100%，两套前端通用、即时生效
-- 🏠 **启动默认界面** — 设置 → 外观：可选上次停留界面 / 应用 / 搜索 / 更新 / 设置作为冷启动默认页
-- 🪪 **包名与签名** — 点击应用卡片查看包名、本机已安装版本、签名证书 SHA-256 / SHA-1 与更新候选来源版本 / 安装包 SHA-256（点击复制）；已安装卡片显示签名前缀；关于页展示本应用签名指纹
-- 🔐 **静默安装** — Root / Shizuku / 无线调试 ADB 三种静默通道免确认直接安装；分卷（xapk/apks）包在无静默通道时自动走系统安装会话（base.apk 优先、带应用名，安装器不再显示 N/A）
-- 🛡️ **伪装 Google Play 安装来源** — 静默安装时将安装来源记录为 `com.android.vending`，绕开「请在 Google Play 安装/更新」的来源校验（可关闭；不绕过 Play Integrity）
-- 🔔 **进度通知** — 下载/安装进度显示在通知栏，失败原因也会出现在通知里
-- 📶 **无线调试 ADB（免 root 免确认）** — 设置 → 安装 → 无线调试 ADB：以 Shizuku 作为 ADB 客户端，走系统「无线调试 + 配对码」流程拿到 shell（uid 2000）权限；页面展示开发者选项 / 无线调试 / Shizuku / ADB 授权四行状态，能直达无线调试页就直达（AOSP），厂商 ROM 没有独立页面则退到开发者选项并提示点哪一行；六步流程写清「配对码要填进 Shizuku 的通知栏」，安装方式可直选「无线 ADB」，未连接时给出明确提示而不静默回退 root
-- ⚡ **点击即响应** — 点下载的瞬间就点亮状态：按钮立刻变转圈、底栏出现「正在更新 xxx」的全局进度，不再等 IO 线程；同一应用重复点击直接回「正在下载或安装中」，不会排第二个任务。下载前先做预检：无下载链接、静默通道（ADB / Root）未连接、缺安装权限都会立即报错，不会等整包下完才失败
-- 🧭 **引导页排版修复** — 步骤内容改为单列纵向排布，标题 / 分组 / 说明不再叠在一起；步骤切换只让新页滑入、旧页快速淡出
-- ⚡ **点击即响应** — 点下载的瞬间就点亮状态：按钮立刻变转圈、底栏出现「正在更新 xxx」的全局进度，不再等 IO 线程；同一应用重复点击直接回「正在下载或安装中」，不会排第二个任务。下载前先做预检：无下载链接、静默通道（ADB / Root）未连接、缺安装权限都会立即报错，不会等整包下完才失败
-- 🧭 **引导页排版修复** — 步骤内容改为单列纵向排布，标题 / 分组 / 说明不再叠在一起；步骤切换只让新页滑入、旧页快速淡出
-- 🩺 **安装与引导体验修复** — 系统安装器安装分卷包时显示 N/A 的问题修复（`SessionParams.setAppLabel` + 写入条目带 `.apk` 后缀）；「忽略此版本」在应用页/更新页都会真正二次确认（此前点击读到的可能是旧状态、更新页则完全没有确认）；首次引导新增「必要权限」步骤：通知权限、安装未知应用、忽略电池优化、无线调试 ADB 四项状态实时检测，返回页面即刷新
-- 💾 **安装包缓存** — 下载完成的包落 `filesDir/apk-cache`（默认上限 1 GB，设置 → 安装可调 256 MB–4 GB）：安装中误关应用、进程被回收、系统安装器等待确认期间包都不会丢，下次直接从缓存复用跳过下载；超限按「最久未使用」淘汰，设置页显示占用并可一键清理；分卷包按文件数量校验，切分不同则自动重下
-- 🩺 **安装与引导体验修复** — 系统安装器安装分卷包时显示 N/A 的问题修复（`SessionParams.setAppLabel` + 写入条目带 `.apk` 后缀）；「忽略此版本」在应用页/更新页都会真正二次确认（此前点击读到的可能是旧状态、更新页则完全没有确认）；首次引导新增「必要权限」步骤：通知权限、安装未知应用、忽略电池优化、无线调试 ADB 五项状态实时检测，返回页面即刷新
+| Miuix · 应用 | Miuix · 关于 | Liquid Glass · 应用 |
+| :---: | :---: | :---: |
+| <img src="docs/assets/screenshots/android-miui-apps.jpg" width="220" alt="Miuix 应用列表" /> | <img src="docs/assets/screenshots/android-miui-about.jpg" width="220" alt="Miuix 关于页" /> | <img src="docs/assets/screenshots/android-liquid-apps.jpg" width="220" alt="Liquid Glass 应用列表" /> |
+| 已安装应用、包名与签名概览 | 版本信息、链接与自更新 | 悬浮控件与玻璃质感界面 |
+
+| Liquid Glass · 更新 | Liquid Glass · 关于 | ApkMirror · 更新 |
+| :---: | :---: | :---: |
+| <img src="docs/assets/screenshots/android-liquid-updates.jpg" width="220" alt="Liquid Glass 更新列表" /> | <img src="docs/assets/screenshots/android-liquid-about.jpg" width="220" alt="Liquid Glass 关于页" /> | <img src="docs/assets/screenshots/android-apkmirror-updates.jpg" width="220" alt="ApkMirror 更新列表" /> |
+| 多来源更新与逐应用下载操作 | Liquid Glass 主题与动态壁纸 | 深色主题下的 ApkMirror 候选 |
+
+## 项目亮点
+
+| | |
+| --- | --- |
+| 🪟 **双端同源发布** | Windows 桌面端（Tauri 2 + Rust + Vue 3）与 Android 端（Kotlin + Jetpack Compose）共享版本号与 Release 页面。 |
+| 🔄 **丰富的更新来源** | 桌面端 4 大软件生态；Android 端 12 个内置更新来源，并支持声明式 JSON 扩展源。 |
+| 🎨 **Android 双前端** | 运行时切换 **Miuix**（HyperOS 风格）与 **Liquid Glass**（Glasmio + backdrop 液态玻璃）。 |
+| 🔐 **多种安装方式** | 系统安装器、Root、Shizuku 与自研 ADB / 无线调试配对，支持分卷安装。 |
+| ⚡ **高性能与原生体验** | GPU 模糊、预测性返回、iOS 风格滑动、多线程分段下载与按核心调度。 |
+| 🌍 **多语言文档** | 应用内支持简体中文 / 繁体中文 / 英文；仓库文档提供英文、中文与日文。 |
+
+## Windows 桌面端
+
+- **四源统一更新检查** — 集中检查 npm 全局包、winget 软件、pip Python 包与 OpenClaw。
+- **双模式通知** — 应用内亚克力通知与 Windows 系统通知，位置与时长可自定义。
+- **主题定制** — 浅色 / 深色 / 跟随系统，6 种配色预设，可自定义强调色、文字色、背景浓度与圆角。
+- **多语言** — 简体中文与 English，设置中一键切换。
+- **忽略管理** — 忽略此版本（出现新版本后自动恢复）或永久忽略（黑名单可移除）。
+- **启动行为** — 可选开机自启动与启动时自动检查更新，可设置延迟以适配需要先认证的校园网等网络环境。
+- **字体自定义** — 内置霞鹜新晰黑 Plus、Inter 与 JetBrains Mono，也可从系统字体列表、目录或单个字体文件选择。
+- **每日日志与关于窗口** — 日志按天落盘、一键打开；关于页提供 GitHub、酷安与 Codeberg 快捷链接。
+- **双架构构建** — x64 与 ARM64 独立构建产物。
+
+## Android 端
+
+### 更新来源
+
+- **12 个内置来源**
+  - 国内：官网直链、应用宝、vivo 应用商店、小米应用商店。
+  - 国外：GitHub、F-Droid、IzzyOnDroid、GitLab、Aptoide、APKPure、APKMirror、Google Play。
+- **官网直链源（默认开启）** — 内置 12 个常用应用主动适配（微信、哔哩哔哩、QQ、QQ 音乐、网易云音乐、腾讯视频、爱奇艺、百度地图、支付宝、斗鱼、WPS Office、迅雷），支持通用页面/脚本解析、自定义官网、按 ABI 选包；下载后解析 APK 真实元数据并校验包名。
+- **GitHub 源** — 可分别开启 Releases 与 Actions 工作流产物渠道；匿名 API 触发限额时 Actions 产物自动回退到 nightly.link suite 地址。支持可选个人访问令牌（Token）：留空保持匿名逻辑，填写后提高 API 限额；令牌只会发送给 `api.github.com`，镜像地址会自动移除。
+- **APKMirror 源** — 优先解析直链下载；出现 Cloudflare Turnstile 时可在应用内 WebView 完成验证并复用 `cf_clearance`，也可回退到外部浏览器。默认模式与自定义模式均可配置。
+- **Play 源** — 支持地区选择、安全校验与元数据获取。
+- **下载校验** — SHA-256 与文件长度校验、签名比对、应用宝签名/下架校验、F-Droid 严格签名匹配以及小米候选去重。
+- **忽略列表** — 独立的忽略应用管理页，可随时恢复被忽略的应用。
+
+### 搜索
+
+- **现代化多源搜索** — 各来源独立协程并行 + 单独超时，先到先展示；支持查询规范化（NFKC、分词、包名）、相关度排序与 LRU 缓存。
+- **中文友好匹配** — pinyin4j 拼音全拼 / 首字母检索（含多音字），java-string-similarity Jaro-Winkler 拼写容错。
+- **跟进 AppMarket 搜索源** — 新增应用宝、vivo 应用商店、小米应用商店搜索，并保留 APKMirror、F-Droid、IzzyOnDroid、GitHub、GitLab、APKPure、Aptoide、Google Play 与官网直链搜索。
+- **搜索来源设置** — 独立二级页：在线搜索总开关、与更新来源解耦的各来源独立开关，以及广告结果、快游戏/云游戏与预约应用过滤。
+- **已安装版本联动** — 在线结果按包名匹配本机已安装应用，尽可能显示真实本地版本而不是 `?`。
+
+### 下载与安装
+
+- **现代化下载引擎** — OkHttp + 协程 + HTTP Range 并行分段（2–8 连接，默认 4）；支持暂停 / 继续 / 取消、指数退避重试、磁盘空间预检、断点续传与长度 / SHA-256 校验。
+- **安装包缓存** — 下载完成的包保存在 `filesDir/apk-cache`，误关应用或等待系统安装器确认时无需重新下载；容量 256 MB–4 GB 可调（默认 1 GB），超限按 LRU 淘汰，可一键清理。
+- **静默安装** — 支持 Root、Shizuku 与自研 ADB 客户端；无线调试配对流程提供配对码输入引导；当 Shizuku 可用时自动隐藏 ADB 设置并移动到开发者设置中。
+- **分卷安装与系统安装器修复** — 支持 xapk/apks，base.apk 优先、设置应用标签并为条目追加 `.apk` 后缀，系统安装器不再显示 N/A。
+- **安装来源控制** — 静默安装可选伪装 Google Play 安装来源（`com.android.vending`，不绕过 Play Integrity）。
+- **点击即响应与预检** — 点击下载立即更新卡片与全局进度；重复点击直接提示正在运行；缺少链接、静默通道未连接或缺少权限会在下载前立即报错。
+- **下载卡片形态** — 下载中切换为应用名称 + 进度条 + 状态提示 + 目标版本 + 操作按钮的专注布局。
+- **进度通知** — 通知栏展示下载/安装进度与失败原因，悬浮进度条位置可选顶部或底部。
+
+### 界面与体验
+
+- **双前端架构** — Miuix 与 Liquid Glass 即时切换；Liquid Glass 需要 Android 12+，低版本自动回落 Miuix。
+- **主题与强调色** — 浅色 / 深色 / 跟随系统；强调色可跟随当前应用背景（默认）、系统壁纸取色（Material You，Android 12+）或自定义颜色。
+- **动态壁纸** — 5 种代码实时绘制的动态壁纸默认启用，另支持纯色与自定义图片及不透明度调节。
+- **GPU 与动效** — Haze 2.3.0 GPU 模糊顶栏/底栏、自研 GPU 壁纸模糊、可选 GPU 加速开关、双风格下拉刷新、Miuix 悬浮胶囊顶栏与更柔和的界面过渡动画。
+- **交互调优** — 预测性返回预设在各风格下的适配及退出方向设置、iOS 风格滑动（默认）与经典/自定义模式、高刷新率优化、字体缩放断触修复，以及基于 JNI 的大小核线程调度。
+- **应用信息** — 应用图标、包名、已安装版本、签名 SHA-256 / SHA-1、候选来源与版本、安装包 SHA-256，支持点击复制；图标缓存避免重复加载卡顿。
+- **首次引导** — 必要权限步骤（通知、安装未知应用、电池优化、无线调试 ADB）、页面切换动画与单列排版。
+- **应用内更新** — 关于页检查版本 / 更新版本，悬浮更新弹窗展示更新日志，适配双前端风格。
+- **开发者模式** — 关于页开关解锁开发者设置，可自定义源请求设备信息与调试选项。
+- **扩展与网盘** — 纯声明式 JSON 扩展源（不执行代码），内置 gndown 与 osssr 示例（默认关闭、可删除与恢复），内置蓝奏云、夸克、123 云盘、城通、百度网盘直链解析。
+- **MCP 服务** — 内置 MCP 服务页面，展示端点/令牌、局域网徽标，可复制 ADB 端口转发命令与工具说明，双前端风格适配。
 
 ## 安装
 
-前往 [Releases](https://github.com/MCheng404/qm-updater/releases) 页面，每个 Release 同时包含双端产物：
+前往 [Releases](https://github.com/MCheng404/qm-updater/releases) 下载最新版本。每个 Release 同时包含双端产物：
 
-| 平台 | 文件 |
-|------|------|
-| Windows x64 | `qm-updater-<版本号>-x64-setup.exe`（安装包）/ `qm-updater-x64.exe`（绿色版） |
-| Windows ARM64 | `qm-updater-<版本号>-arm64-setup.exe`（安装包）/ `qm-updater-arm64.exe`（绿色版） |
-| Android | `qm-updater-<版本号>-universal.apk`（通用全 ABI），以及 `-arm64-v8a.apk` / `-armeabi-v7a.apk` / `-x86_64.apk` / `-x86.apk` 各架构独立包（minSdk 26；更新时自动按设备 ABI 选择） |
+| 平台 | 产物 |
+| --- | --- |
+| Windows x64 | `qm-updater-<version>-x64-setup.exe`（安装包）/ `qm-updater-x64.exe`（绿色版） |
+| Windows ARM64 | `qm-updater-<version>-arm64-setup.exe`（安装包）/ `qm-updater-arm64.exe`（绿色版） |
+| Android | `qm-updater-<version>-universal.apk`，以及 `-arm64-v8a.apk`、`-armeabi-v7a.apk`、`-x86_64.apk`、`-x86.apk` 各架构独立包（minSdk 26；自更新自动匹配 ABI） |
+
+- 发行说明默认附带 **设备安装指导** 表格，可直接点击下载对应产物。
+- `SHA256SUMS.txt` 覆盖全部发布产物；源码同步镜像于 [Codeberg](https://codeberg.org/MCheng404/qm-updater)。
 
 ## 从源码构建
 
+### 环境要求
+
+| 目标平台 | 要求 |
+| --- | --- |
+| 桌面端 | Node.js、npm、稳定版 Rust 工具链、Windows VS Build Tools（Windows 需 WebView2） |
+| Android | JDK 17、Android SDK Platform 37.2、NDK 27.2.12479018、CMake 3.22.1（已内置 Gradle Wrapper） |
+
 ```bash
-# ---- 桌面端（Windows，需 Rust + Node + VS Build Tools）----
+# ---- Windows 桌面端 ----
 npm install
 npm run tauri:dev          # 开发模式
 npm run tauri:build        # x64 发布版
 npm run tauri:build -- --target aarch64-pc-windows-msvc   # ARM64 发布版
 
-# ---- 安卓端（需 JDK 17 + Android SDK Platform 37.2，Gradle wrapper 已内置）----
+# ---- Android 端 ----
 cd android
-./gradlew :app:assembleDebug     # 调试包
-./gradlew :app:assembleRelease   # 发布包（versionName/versionCode 自动从仓库根 package.json 读取；CI 可用 BUILD_VERSION/BUILD_NUMBER 覆盖）
+./gradlew :app:testDebugUnitTest :app:assembleDebug     # 单元测试 + 调试包
+./gradlew :app:assembleRelease                          # 发布包（按 ABI 拆分）
 ```
 
-> 安卓端依赖 `io.github.neoruaa.glasmio:glasmio-ui`（minSdk 31）与 `io.github.kyant0:backdrop`，并通过 `androidx.graphics:graphics-shapes` 做形变与圆角；AAR 元数据要求 `compileSdk = 37.2`（`targetSdk` 仍为 37、`minSdk` 仍为 26，低版本设备运行时回落 Miuix 前端）。
+- Android 的 `versionName` / `versionCode` 自动从仓库根 `package.json` 与提交数推导；CI 可用 `BUILD_VERSION` / `BUILD_NUMBER` 覆盖。
+- Android 因 Glasmio 与 AndroidX Compose 的 AAR 元数据要求 `compileSdk = 37.2`；`targetSdk` 保持 37，`minSdk` 保持 26。
 
 ## 项目结构
 
-```
-├── src/                    # 桌面端前端（Vue 3）
-│   ├── views/             # MainView / SettingsView / AboutView / NotifyView
-│   ├── components/        # TitleBar / UpdateItem / ToastCard
-│   └── app/               # i18n / theme / font / settings / stores / icons
-├── src-tauri/             # 桌面端 Rust 后端（Tauri 2）
-│   └── src/
-│       ├── main.rs / lib.rs
-│       ├── font.rs / logfile.rs
-│       └── sources/       # npm.rs / winget.rs / pip.rs / openclaw.rs
-├── android/               # 安卓端（Kotlin + Compose，独立 Gradle 工程）
-│   ├── app/src/main/kotlin/com/qm/updater/
-│   │   ├── repository/    # 更新 / 搜索 / GitHub Release 检查（含签名与哈希校验）
-│   │   ├── viewmodel/     # 安装流程、通知
-│   │   ├── util/          # Downloader（SHA-256 校验） / RootInstaller / SessionInstaller
-│   │   └── ui/            # Compose 界面
-│   │       ├── frontend/  # 双前端套件（Miuix / Liquid Glass 组件与主题分叉）
-│   │       └── screen/    # 页面（Apps / Search / Updates / Settings 及二级页）
-│   └── gradle/            # Gradle wrapper 9.7.1（已配国内镜像）
-├── .github/workflows/     # auto-tag.yml：推送到发版分支自动打 tag；release.yml：tag → 双端同号一次发布
-└── scripts/               # 版本同步与发行说明生成工具
+```text
+.
+├── docs/
+│   ├── assets/                  # Logo 与 README 展示截图
+│   ├── releases/                # 人工维护的版本发行说明（vX.Y.Z.md）
+│   ├── wiki/                    # Wiki 源文件：扩展指南、示例与 FAQ
+│   └── Source-Extensions.md
+├── src/                         # 桌面端前端（Vue 3 + TypeScript）
+│   ├── views/                   # MainView / SettingsView / AboutView / NotifyView
+│   ├── components/              # TitleBar / UpdateItem / ToastCard
+│   └── app/                     # i18n / 主题 / 字体 / 设置 / 状态 / 图标
+├── src-tauri/                   # 桌面端后端（Rust + Tauri 2）
+│   └── src/sources/             # npm / winget / pip / openclaw
+├── android/                     # Android 端（Kotlin + Jetpack Compose）
+│   └── app/src/main/kotlin/com/qm/updater/
+│       ├── repository/          # 更新 / 搜索 / 各来源实现
+│       ├── download/            # APKMirror 解析与 Cloudflare 验证协调
+│       ├── service/             # Retrofit 服务与 GitHub 认证拦截器
+│       ├── viewmodel/           # 搜索、设置与安装流程
+│       ├── util/                # Downloader、安装器、小米签名、镜像
+│       └── ui/                  # Compose 页面、双前端与组件
+├── scripts/                     # 版本同步、发行说明、检查与 CI 辅助脚本
+└── .github/workflows/           # auto-tag.yml、release.yml、test-build.yml
 ```
 
-## CI / 发布
+## CI 与发布
 
-**推送即发版**：版本号唯一权威是 `package.json` 的 `version`。改动代码后 bump 版本号并推送 `refactor/vue-frontend` 分支，[auto-tag.yml](.github/workflows/auto-tag.yml) 自动打 `vX.Y.Z` tag（版本未变化时跳过）并触发 [release.yml](.github/workflows/release.yml) 并行构建桌面端安装包/绿色版（x64 + ARM64，可选 Authenticode 签名）与安卓端 release APK，最终在**同一个 Release** 下发布双端产物（同一版本号）。也可在 Actions 页面手动 `workflow_dispatch` 触发。Release 根目录的 `SHA256SUMS.txt` 覆盖全部 9 个产物；发行说明默认附带「设备安装指导」表格，表格链接可直接点击下载对应平台的安装包（测试版按实际产物生成对应表格）。
+- **唯一版本源**：仓库根 `package.json` 的 `version`。
+- **推送即发版**：bump 版本并推送到 `refactor/vue-frontend`，[`auto-tag.yml`](.github/workflows/auto-tag.yml) 在缺少 `vX.Y.Z` tag 时自动创建并触发 [`release.yml`](.github/workflows/release.yml)。
+- **一次发布双端产物**：`release.yml` 并行构建 Windows x64/ARM64 安装包与绿色版、Android 各 ABI release APK，随后发布到同一个 GitHub Release。
+- **发行说明**：优先读取 `docs/releases/vX.Y.Z.md`，并自动附带生成的设备安装指导表格。
+- **手动构建**：`release.yml` 与 `test-build.yml` 均支持 `workflow_dispatch`（正式 tag 已存在时，测试构建使用 `vX.Y.Z-build.<run>` tag 发布预发布版）。
+
+## 文档与社区
+
+- **Wiki 源文件**：[首页](docs/wiki/Home.md) · [扩展源编写指南](docs/wiki/Source-Extensions.md) · [扩展示例库](docs/wiki/Source-Extension-Examples.md) · [排错与 FAQ](docs/wiki/Source-Extensions-Troubleshooting.md)
+- **扩展清单示例**：[`docs/Source-Extensions.example.json`](docs/Source-Extensions.example.json)
+- **历史发行说明**：[`docs/releases/`](docs/releases)
+- **问题反馈**：[GitHub Issues](https://github.com/MCheng404/qm-updater/issues)
+- **镜像仓库**：[Codeberg](https://codeberg.org/MCheng404/qm-updater)
+- **作者**：[GitHub @MCheng404](https://github.com/MCheng404) · [酷安](https://www.coolapk.com/u/22414815) · [Codeberg](https://codeberg.org/MCheng404)
+
+## 致谢
+
+QM Updater 离不开众多开源项目的工作。应用内 **关于 → 开源引用** 页面列出了完整清单与原始仓库描述，主要参考包括：
+
+- **AppMarket** — 应用宝、vivo 与小米商店搜索实现及解析规则
+- **Miuix**、**Glasmio**、**Haze**、**AndroidLiquidGlass / backdrop**、**androidx graphics-shapes** — Android 界面体系与 GPU 效果
+- **Mihon** 与 **web-to-app** — 应用内 Cloudflare 验证与 Cookie 复用的参考实现
+- **ApkUpdater** 及其他上游项目 — 灵感与早期架构
+
+所有商标与应用名称归其各自所有者所有。
 
 ## 许可证
 
-MIT
+QM Updater 基于 **GNU General Public License v3.0** 开源，详见 [LICENSE](LICENSE)。

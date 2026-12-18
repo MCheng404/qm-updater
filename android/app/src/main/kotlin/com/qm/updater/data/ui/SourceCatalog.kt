@@ -26,13 +26,13 @@ enum class BuiltInSource(
 	TENCENT(TencentSource, SourceCategory.DOMESTIC, R.string.source_tencent),
 	VIVO(VivoSource, SourceCategory.DOMESTIC, R.string.source_vivo),
 	XIAOMI(XiaomiSource, SourceCategory.DOMESTIC, R.string.source_xiaomi),
-	GITHUB(GitHubSource, SourceCategory.GLOBAL, R.string.source_github),
+	GITHUB(GitHubSource, SourceCategory.GLOBAL, R.string.source_github, R.string.source_github_summary),
 	FDROID(FdroidSource, SourceCategory.GLOBAL, R.string.source_fdroid),
 	IZZY(IzzySource, SourceCategory.GLOBAL, R.string.source_izzy),
 	GITLAB(GitLabSource, SourceCategory.GLOBAL, R.string.source_gitlab),
 	APTOIDE(AptoideSource, SourceCategory.GLOBAL, R.string.source_aptoide),
 	APKPURE(ApkPureSource, SourceCategory.GLOBAL, R.string.source_apkpure),
-	APKMIRROR(ApkMirrorSource, SourceCategory.GLOBAL, R.string.source_apkmirror),
+	APKMIRROR(ApkMirrorSource, SourceCategory.GLOBAL, R.string.source_apkmirror, R.string.source_apkmirror_summary),
 	PLAY(PlaySource, SourceCategory.GLOBAL, R.string.source_play, R.string.source_play_summary);
 
 	fun isEnabled(prefs: Prefs): Boolean = when (this) {
@@ -80,6 +80,53 @@ enum class BuiltInSource(
 		APKPURE -> snapshot.useApkPure
 		APKMIRROR -> snapshot.useApkMirror
 		PLAY -> snapshot.usePlay
+	}
+
+	fun isSearchEnabled(prefs: Prefs): Boolean = when (this) {
+		OFFICIAL -> prefs.searchUseOfficial.get()
+		TENCENT -> prefs.searchUseTencent.get()
+		VIVO -> prefs.searchUseVivo.get()
+		XIAOMI -> prefs.searchUseXiaomi.get()
+		GITHUB -> prefs.searchUseGitHub.get()
+		FDROID -> prefs.searchUseFdroid.get()
+		IZZY -> prefs.searchUseIzzy.get()
+		GITLAB -> prefs.searchUseGitLab.get()
+		APTOIDE -> prefs.searchUseAptoide.get()
+		APKPURE -> prefs.searchUseApkPure.get()
+		APKMIRROR -> prefs.searchUseApkMirror.get()
+		PLAY -> prefs.searchUsePlay.get()
+	}
+
+	fun setSearchEnabled(prefs: Prefs, enabled: Boolean) {
+		when (this) {
+			OFFICIAL -> prefs.searchUseOfficial.put(enabled)
+			TENCENT -> prefs.searchUseTencent.put(enabled)
+			VIVO -> prefs.searchUseVivo.put(enabled)
+			XIAOMI -> prefs.searchUseXiaomi.put(enabled)
+			GITHUB -> prefs.searchUseGitHub.put(enabled)
+			FDROID -> prefs.searchUseFdroid.put(enabled)
+			IZZY -> prefs.searchUseIzzy.put(enabled)
+			GITLAB -> prefs.searchUseGitLab.put(enabled)
+			APTOIDE -> prefs.searchUseAptoide.put(enabled)
+			APKPURE -> prefs.searchUseApkPure.put(enabled)
+			APKMIRROR -> prefs.searchUseApkMirror.put(enabled)
+			PLAY -> prefs.searchUsePlay.put(enabled)
+		}
+	}
+
+	fun isSearchEnabled(snapshot: SettingsSnapshot): Boolean = when (this) {
+		OFFICIAL -> snapshot.searchUseOfficial
+		TENCENT -> snapshot.searchUseTencent
+		VIVO -> snapshot.searchUseVivo
+		XIAOMI -> snapshot.searchUseXiaomi
+		GITHUB -> snapshot.searchUseGitHub
+		FDROID -> snapshot.searchUseFdroid
+		IZZY -> snapshot.searchUseIzzy
+		GITLAB -> snapshot.searchUseGitLab
+		APTOIDE -> snapshot.searchUseAptoide
+		APKPURE -> snapshot.searchUseApkPure
+		APKMIRROR -> snapshot.searchUseApkMirror
+		PLAY -> snapshot.searchUsePlay
 	}
 
 	companion object {
