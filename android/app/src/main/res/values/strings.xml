@@ -95,14 +95,14 @@
     <string name="copied">Copied to clipboard</string>
     <string name="close">Close</string>
     <string name="settings_filter">Filtering</string>
-    <string name="source_play_summary">Experimental; requires Google sign-in</string>
+    <string name="source_play_summary">Anonymous Google Play access with no sign-in; validates regional availability to avoid account risk controls.</string>
     <string name="use_safe_stores_summary">Only trusted Aptoide stores</string>
     <string name="settings_install_mode">Install method</string>
     <string name="settings_install_mode_summary">Choose how downloaded apps are installed</string>
-    <string name="install_mode_auto">Automatic (silent with root)</string>
-    <string name="install_mode_session">System installer (confirm each time)</string>
-    <string name="install_mode_root">Root silent install (su)</string>
-    <string name="install_mode_note">Without root, Android asks for confirmation each time. Root or Shizuku enables silent installs. Split XAPK/APKS packages require root.</string>
+    <string name="install_mode_auto">Auto</string>
+    <string name="install_mode_session">System installer</string>
+    <string name="install_mode_root">Root silent</string>
+    <string name="install_mode_note">Without root, Android asks for confirmation each time. Root, Shizuku or the wireless-debugging ADB channel enables silent installs; split XAPK/APKS packages fall back to the system session when no silent channel exists.</string>
     <string name="root_status">Root status</string>
     <string name="root_granted">Root granted</string>
     <string name="root_denied">Root denied</string>
@@ -228,6 +228,8 @@
     <string name="about_version">Version</string>
     <string name="about_package">Package</string>
     <string name="about_project">Project home</string>
+    <string name="about_author_coolapk">Author on Coolapk</string>
+    <string name="about_codeberg">Codeberg profile</string>
     <string name="about_license">License</string>
     <string name="about_based_on">Independently maintained and modernized by QM Updater under the GPL-3.0 license.</string>
     <string name="about_brand" translatable="false">QM Updater</string>
@@ -239,8 +241,8 @@
     <string name="about_refs_summary">Third-party components, system APIs, and reference projects used by this app (%1$d total). Repository descriptions are shown verbatim; tap an item to open its page.</string>
 
     <!-- Shizuku -->
-    <string name="shizuku_enable">Use Shizuku for silent install</string>
-    <string name="shizuku_enable_summary">Without root, install silently via Shizuku (shell identity).</string>
+    <string name="shizuku_enable">Use silent install</string>
+    <string name="shizuku_enable_summary">Root and ADB only: run pm install as shell (uid 2000) or root without per-install confirmation.</string>
     <string name="shizuku_status">Shizuku</string>
     <string name="shizuku_running">Running · v%1$s</string>
     <string name="shizuku_not_running">Not running — tap to open Shizuku</string>
@@ -330,6 +332,12 @@
     <!-- Package name & signature details -->
     <string name="app_signature_line">Signature %1$s…</string>
     <string name="signature_dialog_summary">Package name &amp; signature</string>
+    <string name="signature_section_app">App info</string>
+    <string name="signature_section_signature">Signature verification</string>
+    <string name="signature_section_update">Update candidate</string>
+    <string name="signature_badge_installed">Installed %1$s (%2$d)</string>
+    <string name="signature_badge_candidate">Available %1$s</string>
+    <string name="signature_badge_not_installed">Not installed</string>
     <string name="signature_package">Package name</string>
     <string name="signature_installed_version">Installed version</string>
     <string name="signature_installed_sha256">Installed signature SHA-256</string>
@@ -359,7 +367,7 @@
     <string name="dock_search_button_summary">Show a separate search button on the right (iOS style); opens search in the current screen</string>
     <string name="dock_search_button_requires_floating">Only available with a floating bottom bar. Turn on Floating bottom bar first</string>
 
-    <!-- Download acceleration (Yukitoki multi-thread segmented downloads) -->
+    <!-- Download acceleration (HTTP Range multi-thread segmented downloads) -->
     <string name="settings_group_download">Downloads and acceleration</string>
     <string name="download_multithread">Multi-thread segmented downloads</string>
     <string name="download_multithread_summary">Segmented parallel download; falls back to single-stream when ranges are not supported</string>
@@ -531,6 +539,8 @@
     <string name="download_error_failed">Download failed: %1$s</string>
     <string name="download_error_truncated">Download truncated: %1$d/%2$d bytes</string>
     <string name="download_error_request_failed">Network request failed: %1$s (%2$s)</string>
+    <string name="download_error_http">Server returned HTTP %1$d (%2$s)</string>
+    <string name="download_error_checksum">File checksum mismatch (SHA-256 differs from source)</string>
     <string name="download_error_unknown_reason">unknown reason</string>
     <string name="install_error_cancelled_or_failed">Install cancelled or failed</string>
     <string name="install_error_no_confirm_intent">System did not return an install confirmation prompt</string>
@@ -596,6 +606,8 @@
     <string name="developer_mode_summary">Show developer settings for custom-source debugging, request device info and diagnostics.</string>
     <string name="developer_settings_summary">Custom sources, request device info, logs and debugging tools</string>
     <string name="developer_mode_active">Developer mode is on. These tools expose debugging information and change request behavior; use them only while troubleshooting.</string>
+    <string name="developer_section_adb">Wireless debugging ADB (built-in)</string>
+    <string name="developer_adb_note">The app ships its own full ADB client (TLS 1.3, SPAKE2 pairing, AES-128-GCM, sync push) and does not depend on Shizuku. When Shizuku is available, the install settings page hides this entry automatically and keeps it here only.</string>
     <string name="developer_section_custom_sources">Custom sources</string>
     <string name="developer_custom_source_manage">Manage custom sources</string>
     <string name="developer_custom_source_manage_summary">Install, refresh or remove declarative JSON extensions</string>
@@ -623,4 +635,203 @@
     <string name="developer_logs_copy">Copy logs</string>
     <string name="developer_logs_clear">Clear logs</string>
     <string name="developer_logs_empty">No logs yet</string>
+    <!-- 安装方式：ADB（无线调试） -->
+    <string name="install_mode_adb">Wireless ADB</string>
+    <string name="install_error_no_adb">Wireless ADB is not connected. Pair and discover the connect port under Settings → Developer settings → Wireless debugging ADB first.</string>
+    <string name="wireless_adb_title">Wireless debugging ADB</string>
+    <string name="wireless_adb_settings_summary">Built-in ADB protocol: pair with a code, connect and install silently</string>
+    <string name="wireless_adb_self_title">Built-in wireless ADB</string>
+    <string name="wireless_adb_paired_at">Paired · %1$s:%2$d</string>
+    <string name="wireless_adb_unpaired">Not paired</string>
+    <string name="wireless_adb_self_note">The built-in ADB stack is fully independent of Shizuku: it uses the app\'s own key for pairing, TLS connection and install commands; it runs as shell (uid 2000), so it can install/uninstall apps but cannot modify system partitions.</string>
+    <string name="wireless_adb_pair_section">Step 1: Pair device</string>
+    <string name="wireless_adb_pair_host">Pairing address (IP)</string>
+    <string name="wireless_adb_pair_port">Pairing port</string>
+    <string name="wireless_adb_pair_code">Pairing code (6 digits)</string>
+    <string name="wireless_adb_discovered">Found %1$s</string>
+    <string name="wireless_adb_not_discovered">No service found yet. Enable wireless debugging and retry.</string>
+    <string name="wireless_adb_busy">Working…</string>
+    <string name="wireless_adb_pair_action">Start pairing</string>
+    <string name="wireless_adb_pair_invalid">Enter a valid pairing address and port</string>
+    <string name="wireless_adb_pair_code_missing">Enter the pairing code</string>
+    <string name="wireless_adb_pair_success">Paired. Waiting for the connect port…</string>
+    <string name="wireless_adb_pair_fail">Pairing failed: %1$s</string>
+    <string name="wireless_adb_pairing_hint">Recommended: tap “Pair from notification” above, open “Pair device with pairing code” in system Wireless debugging, then type the 6-digit code in the notification. You can also fill in the address, port and code below and tap “Start pairing”.</string>
+    <string name="wireless_adb_connect_section">Step 2: Connect and verify</string>
+    <string name="wireless_adb_connect_endpoint">Connect port (mDNS)</string>
+    <string name="wireless_adb_test_summary">Run id / getprop to verify the channel</string>
+    <string name="wireless_adb_forget">Forget saved pairing</string>
+    <string name="wireless_adb_forget_summary">Clear the saved connect endpoint and device GUID</string>
+    <string name="wireless_adb_forgotten">Saved pairing cleared</string>
+    <string name="wireless_adb_connect_note">Pairing is needed only once. The connect port changes after a reboot or Wi-Fi switch; this page rediscovers and updates it while in the foreground.</string>
+    <string name="wireless_adb_self_step_1">Enable Developer options and the Wireless debugging switch (Wi-Fi required).</string>
+    <string name="wireless_adb_self_step_2">Tap “Pair device with pairing code” and keep the dialog open.</string>
+    <string name="wireless_adb_self_step_3">Return here: confirm the pairing address/port were filled automatically, enter the 6-digit code and tap Start pairing.</string>
+    <string name="wireless_adb_self_step_4">Wait for the connect port, then tap Test connection. A uid=2000 result means the channel works; select Wireless ADB (or keep Auto) as the install mode.</string>
+
+    <!-- 无线调试 ADB -->
+    <string name="wireless_adb_status_title">Status</string>
+    <string name="wireless_adb_not_installed">Shizuku is not installed</string>
+    <string name="wireless_adb_running">Service is running</string>
+    <string name="wireless_adb_not_running">Service is not running</string>
+    <string name="wireless_adb_permission">ADB permission</string>
+    <string name="wireless_adb_granted">Granted</string>
+    <string name="wireless_adb_not_granted">Not granted</string>
+    <string name="wireless_adb_request">Request permission</string>
+    <string name="wireless_adb_open_manager">Open Shizuku manager</string>
+    <string name="wireless_adb_open_dev">Open developer options</string>
+    <string name="wireless_adb_test">Test ADB permission</string>
+    <string name="wireless_adb_test_result">Result: %1$s</string>
+    <string name="wireless_adb_steps_title">Full flow</string>
+    <string name="wireless_adb_step_1">Enable Developer options: Settings → About phone (Xiaomi: My device → All specs) → tap Build number / OS version 7 times.</string>
+    <string name="wireless_adb_step_2">Open Wireless debugging and turn it on (Wi-Fi must be connected; on Xiaomi also enable USB debugging (Security settings)).</string>
+    <string name="wireless_adb_step_3">Tap "Pair device with pairing code"; the system shows a 6-digit code and IP:port. Keep that dialog open.</string>
+    <string name="wireless_adb_step_4">In Shizuku tap Pairing to start searching, then pull down the notification shade and type the 6-digit code into Shizuku\'s notification.</string>
+    <string name="wireless_adb_step_5">After pairing, return to Shizuku and tap Start until it reports the service is running.</string>
+    <string name="wireless_adb_step_6">Back here: Request permission → Test ADB permission, then set install mode to "ADB (wireless debugging)".</string>
+    <string name="wireless_adb_mode_hint">Not using the ADB channel · tap to switch</string>
+
+    <!-- 安装包缓存 -->
+    <string name="apk_cache_title">Install package cache</string>
+    <string name="apk_cache_enabled">Keep downloaded packages</string>
+    <string name="apk_cache_enabled_summary">Reuse the downloaded APK if the app was closed or the process was killed mid-install</string>
+    <string name="apk_cache_limit">Cache limit</string>
+    <string name="apk_cache_limit_value">%1$d MB</string>
+    <string name="apk_cache_usage">Used space</string>
+    <string name="apk_cache_clear_action">tap to clear</string>
+    <string name="apk_cache_note">Oldest entries are evicted first when the limit is exceeded. Clearing never affects installed apps.</string>
+    <string name="apk_cache_cleared">Cache cleared, %1$s freed</string>
+
+    <!-- 引导：权限 -->
+    <string name="onboarding_step_permissions_title">Permissions</string>
+    <string name="onboarding_step_permissions_summary">A few permissions make installing and background updates reliable</string>
+    <string name="onboarding_perm_notifications">Notifications</string>
+    <string name="onboarding_perm_notifications_summary">Progress and result of downloads / installs</string>
+    <string name="onboarding_perm_install">Install unknown apps</string>
+    <string name="onboarding_perm_install_summary">Required to hand packages to the system installer</string>
+    <string name="onboarding_perm_battery">Ignore battery optimization</string>
+    <string name="onboarding_perm_battery_summary">Keeps long downloads alive when the screen is off</string>
+    <string name="onboarding_perm_adb">Wireless debugging ADB</string>
+    <string name="onboarding_perm_adb_summary">Optional: silent install without root, via Shizuku</string>
+    <string name="onboarding_perm_granted">Granted</string>
+    <string name="onboarding_perm_action">Grant</string>
+    <string name="onboarding_perm_open_adb">Open</string>
+    <string name="onboarding_perm_note">These switches act at the system level: notifications for progress, install-unknown-apps so the system installer can be launched, battery optimization so downloads survive screen-off. Wireless debugging ADB is optional and enables silent installs without root.</string>    <string name="wireless_adb_dev_options">Developer options</string>
+    <string name="wireless_adb_wireless_debugging">Wireless debugging</string>
+    <string name="wireless_adb_enabled">On</string>
+    <string name="wireless_adb_disabled">Off</string>
+    <string name="wireless_adb_check">Tap to check</string>
+    <string name="wireless_adb_open_wireless">Open wireless debugging settings</string>
+    <string name="wireless_adb_open_shizuku">Open Shizuku pairing</string>
+    <string name="wireless_adb_install_shizuku">Install Shizuku</string>
+    <string name="wireless_adb_open_result_wireless">Wireless debugging opened: switch it on, then "Pair device with pairing code"</string>
+    <string name="wireless_adb_open_result_developer">No standalone wireless debugging screen here; developer options opened — tap "Wireless debugging"</string>
+    <string name="wireless_adb_open_result_settings">System settings opened: go to Developer options → Wireless debugging</string>
+    <string name="wireless_adb_open_failed">No settings screen could be opened</string>
+    <string name="wireless_adb_miui_tip">Xiaomi / Redmi: set the notification style to "Native", otherwise the pairing code cannot be typed into Shizuku\'s notification.</string>
+    <string name="install_already_running">%1$s is already downloading or installing</string>
+    <string name="install_cancel">Cancel</string>
+    <string name="install_pause">Pause</string>
+    <string name="install_resume">Resume</string>
+    <string name="install_cancel_done">Cancelled %1$s</string>
+<!-- Wireless ADB notification pairing -->
+    <string name="wireless_adb_notify_title">Pair from notification (recommended)</string>
+    <string name="wireless_adb_notify_summary">Finds the pairing service automatically; open the system pairing dialog, pull down the notification shade and type the 6-digit code directly</string>
+    <string name="wireless_adb_notify_start">Start notification pairing</string>
+    <string name="wireless_adb_notify_permission">Notification permission is required to show the pairing input</string>
+    <string name="wireless_adb_local_network_denied">Local network permission is required to discover wireless debugging pairing services</string>
+    <string name="wireless_adb_notify_started">Searching for the pairing service. Open “Pair device with pairing code” in system settings</string>
+    <string name="adb_pairing_channel_name">Wireless ADB pairing</string>
+    <string name="adb_pairing_channel_desc">Pairing code input and pairing result notifications</string>
+    <string name="adb_pairing_searching_title">Searching for wireless debugging pairing service…</string>
+    <string name="adb_pairing_searching_text">Open Settings → Wireless debugging → Pair device with pairing code. This notification turns into an input field once the service appears</string>
+    <string name="adb_pairing_action_stop">Stop searching</string>
+    <string name="adb_pairing_found_title">Pairing service found — tap to enter code</string>
+    <string name="adb_pairing_found_text">Keep the system pairing dialog open: tap “Enter code” below, type the 6 digits shown in the dialog and send</string>
+    <string name="adb_pairing_input_label">6-digit pairing code</string>
+    <string name="adb_pairing_action_input">Enter code</string>
+    <string name="adb_pairing_input_invalid">The pairing code must be 6 digits, please try again</string>
+    <string name="adb_pairing_working_title">Pairing…</string>
+    <string name="adb_pairing_success_title">Paired successfully</string>
+    <string name="adb_pairing_success_text">Connect endpoint saved automatically. Return to QM Updater to test the connection or install silently</string>
+    <string name="adb_pairing_success_text_no_endpoint">Paired successfully. Return to QM Updater and wait for the connect port</string>
+    <string name="adb_pairing_fail_title">Pairing failed</string>
+    <string name="adb_pairing_fail_text">Wrong pairing code or the system pairing dialog was closed. Reopen the dialog and tap “Search again”</string>
+    <string name="adb_pairing_action_retry">Search again</string>
+    <string name="wireless_adb_note">The ADB channel runs as the shell user (uid 2000): it can install and uninstall packages, but cannot modify system partitions. Everything stays on-device. Pairing is one-time; after a reboot tap Start in Shizuku again.</string>
+    <string name="download_card_updating_version">Updating to version %1$s</string>
+    <string name="download_card_hint_downloading">Downloading %1$d%% · %2$s / %3$s</string>
+    <string name="download_card_hint_downloading_unknown">Downloading · %1$s downloaded</string>
+    <string name="download_card_hint_connecting">Connecting to download server…</string>
+    <string name="download_card_hint_paused">Paused at %1$d%% · Tap resume</string>
+    <string name="download_card_hint_paused_unknown">Paused · Tap resume</string>
+    <string name="download_card_hint_installing">Installing…</string>
+    <string name="download_card_hint_installing_pct">Installing %1$d%%</string>
+    <string name="diagnostics_progress">Probing %1$d / %2$d</string>
+    <string name="diagnostics_summary_usable">%1$d of %2$d routes usable</string>
+    <string name="diagnostics_elapsed">Finished in %1$d ms</string>
+    <string name="diagnostics_timeout">Timed out</string>
+    <string name="diagnostics_dns_error">DNS lookup failed</string>
+    <string name="diagnostics_connect_error">Connection failed</string>
+    <string name="diagnostics_tls_error">TLS handshake failed</string>
+    <string name="diagnostics_probe_failed">Request failed</string>
+    <string name="diagnostics_optimize_done_none">No faster route found; current settings kept</string><string name="install_banner_position">Download notification position</string>
+    <string name="install_banner_position_summary">Choose where the global downloading/installing progress card appears</string>
+    <string name="install_banner_position_bottom">Bottom (default)</string>
+    <string name="install_banner_position_top">Top</string>
+    <string name="install_banner_paused">Paused · %1$d%%</string>
+    <string name="install_banner_paused_unknown">Paused</string>
+<string name="ignored_apps_title">Ignored apps</string>
+    <string name="ignored_apps_entry_empty">None</string>
+    <string name="ignored_apps_entry_count">%1$d ignored</string>
+    <string name="ignored_apps_note">Ignored apps are skipped during update checks and batch updates. Tap Unignore to restore them.</string>
+    <string name="ignored_apps_empty">No ignored apps</string>
+    <string name="ignored_apps_not_installed">Not installed</string>
+    <string name="ignored_apps_unignore">Unignore</string>
+
+    <!-- Predictive back -->
+    <string name="predictive_back_group">Predictive back</string>
+    <string name="predictive_back_style">Animation style</string>
+    <string name="predictive_back_style_summary">Applies to in-app page back transitions</string>
+    <string name="predictive_back_style_follow">Follow style</string>
+    <string name="predictive_back_style_aosp">AOSP</string>
+    <string name="predictive_back_style_miuix">Miuix</string>
+    <string name="predictive_back_style_release">Release</string>
+    <string name="predictive_back_direction">Exit direction</string>
+    <string name="predictive_back_direction_summary">Direction pages slide out when going back</string>
+    <string name="predictive_back_direction_follow">Follow gesture</string>
+    <string name="predictive_back_direction_left">Always left</string>
+    <string name="predictive_back_direction_right">Always right</string>
+    <string name="predictive_back_intensity">Animation intensity</string>
+    <string name="predictive_back_note">Predictive back follows the system gesture progress; back-to-home on the root page is handled by the system. Follow style uses Miuix motion on the Miuix frontend and Release motion on Liquid Glass.</string>
+
+    <!-- Play source -->
+    <string name="play_settings_group">Play source settings</string>
+    <string name="play_region">Play store region</string>
+    <string name="play_region_summary">Sets the region used for Play requests; defaults to system</string>
+    <string name="play_region_auto">Follow system</string>
+    <string name="play_region_note">The Play source uses an anonymous session and never signs in to a Google account. Apps unavailable in the selected region are blocked with a list of available regions to avoid account risk controls triggered by cross-region downloads.</string>
+
+    <!-- Scroll feel & refresh rate -->
+    <string name="scroll_style_group">Scroll feel</string>
+    <string name="scroll_style">Scroll style</string>
+    <string name="scroll_style_summary">Rubber-band overscroll and rebound feel</string>
+    <string name="scroll_style_classic">Classic</string>
+    <string name="scroll_style_ios">iOS</string>
+    <string name="scroll_style_custom">Custom</string>
+    <string name="scroll_resistance">Edge resistance</string>
+    <string name="scroll_max_fraction">Maximum bounce</string>
+    <string name="scroll_stiffness">Rebound speed</string>
+    <string name="scroll_stiffness_value">%1$d</string>
+    <string name="scroll_fling_bounce">Fling bounce</string>
+    <string name="scroll_style_note">Classic uses the system overscroll effect. iOS uses rubber-band resistance with a tuned spring rebound; Custom lets you adjust resistance, maximum bounce, rebound speed and fling bounce.</string>
+    <string name="display_group">Display &amp; motion</string>
+    <string name="high_refresh_rate">High refresh rate mode</string>
+    <string name="high_refresh_rate_summary">Automatically picks the highest refresh rate supported by the screen</string>
+    <string name="high_refresh_rate_note">Uses the highest supported display mode while the app is in the foreground; may increase power consumption.</string>
+
+    <!-- Developer diagnostics -->
+    <string name="developer_display_refresh_rate">Display refresh rate</string>
+    <string name="developer_cpu_topology">CPU topology &amp; scheduling</string>
+    <string name="refresh_rate_summary_value">%1$s Hz now · %2$s Hz max · supported %3$s Hz</string>
 </resources>

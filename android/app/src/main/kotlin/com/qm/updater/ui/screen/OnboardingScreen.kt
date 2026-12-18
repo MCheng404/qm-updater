@@ -1,8 +1,22 @@
 package com.qm.updater.ui.screen
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,10 +50,16 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +71,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
 import com.qm.updater.data.ui.SettingsSnapshot
@@ -74,6 +97,7 @@ import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextStyle
 import com.qm.updater.ui.frontend.frontendColors
 import com.qm.updater.ui.theme.ThemePref
+import com.qm.updater.util.ShizukuShell
 import com.qm.updater.ui.theme.isDarkTheme
 import com.qm.updater.ui.theme.isPureBlackTheme
 import com.qm.updater.viewmodel.SettingsViewModel
@@ -84,8 +108,9 @@ private const val STEP_WELCOME = 0
 private const val STEP_UI = 1
 private const val STEP_SOURCES = 2
 private const val STEP_INSTALL = 3
-private const val STEP_DONE = 4
-private const val STEP_COUNT = 5
+private const val STEP_PERMISSIONS = 4
+private const val STEP_DONE = 5
+private const val STEP_COUNT = 6
 
 /**
  * 首次启动 / 设置页重新进入的引导设置向导。
@@ -144,22 +169,33 @@ fun OnboardingScreen(
 					targetState = step,
 					transitionSpec = {
 						val forward = targetState > initialState
-						(
-							slideInHorizontally(tween(280)) { width -> if (forward) width / 3 else -width / 3 } +
-								fadeIn(tween(220))
-							) togetherWith (
-							slideOutHorizontally(tween(220)) { width -> if (forward) -width / 4 else width / 4 } +
-								fadeOut(tween(180))
-							)
+						// 前进：新页从右侧推入并淡入，旧页向左侧轻微退出并快速淡出；
+						// 返回时方向取反。「新页位移 / 旧页位移 = 3:1」，形成推进-让位层次，
+						// 又不会因为两张卡片同时大幅位移而糊在一起。
+						val enter = slideInHorizontally(
+							animationSpec = tween(320, easing = FastOutSlowInEasing)
+						) { width -> if (forward) width / 4 else -width / 4 } +
+							fadeIn(animationSpec = tween(240, delayMillis = 20))
+						val exit = slideOutHorizontally(
+							animationSpec = tween(260, easing = FastOutSlowInEasing)
+						) { width -> if (forward) -width / 12 else width / 12 } +
+							fadeOut(animationSpec = tween(160))
+						(enter togetherWith exit).using(SizeTransform(clip = false))
 					},
 					label = "onboardingStep"
 				) { currentStep ->
-					when (currentStep) {
-						STEP_WELCOME -> WelcomeStep()
-						STEP_UI -> UiStep(viewModel, state)
-						STEP_SOURCES -> SourcesStep(viewModel, state)
-						STEP_INSTALL -> InstallStep(viewModel, state)
-						STEP_DONE -> DoneStep(state)
+					// AnimatedContent 的 content 是「一屏只放一个」的布局：直接并列写多个
+					// 兄弟组件会被**叠放在同一个位置**（这就是引导页看起来糊在一起的原因）。
+					// 统一包一层 Column，各 section 才会按正常顺序纵向排开。
+					Column(modifier = Modifier.fillMaxWidth()) {
+						when (currentStep) {
+							STEP_WELCOME -> WelcomeStep()
+							STEP_UI -> UiStep(viewModel, state)
+							STEP_SOURCES -> SourcesStep(viewModel, state)
+							STEP_INSTALL -> InstallStep(viewModel, state)
+							STEP_PERMISSIONS -> PermissionsStep()
+							STEP_DONE -> DoneStep(state)
+						}
 					}
 				}
 			}
@@ -230,18 +266,28 @@ private fun OnboardingTopBar(
 		) {
 			repeat(STEP_COUNT) { index ->
 				val active = index == step
+				// 进度胶囊：宽度用带回弹的弹簧过渡，颜色渐变动画，切换步骤时「游标」
+				// 从左上角平滑滑到下一个位置，而不是硬切。
+				val pillWidth by animateDpAsState(
+					targetValue = if (active) 24.dp else 7.dp,
+					animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
+					label = "onboardingPillWidth"
+				)
+				val pillColor by animateColorAsState(
+					targetValue = when {
+						active -> colors.primary
+						index < step -> colors.primary.copy(alpha = 0.45f)
+						else -> colors.divider
+					},
+					animationSpec = tween(220, easing = FastOutSlowInEasing),
+					label = "onboardingPillColor"
+				)
 				Box(
 					modifier = Modifier
 						.height(7.dp)
-						.width(if (active) 22.dp else 7.dp)
+						.width(pillWidth)
 						.clip(CircleShape)
-						.background(
-							when {
-								active -> colors.primary
-								index < step -> colors.primary.copy(alpha = 0.45f)
-								else -> colors.divider
-							}
-						)
+						.background(pillColor)
 				)
 			}
 		}
@@ -288,7 +334,7 @@ private fun WelcomeStep() {
 		Spacer(Modifier.height(4.dp))
 		AppIcon(packageName = context.packageName, size = 78.dp)
 		UiText(
-			text = stringResource(R.string.onboarding_welcome_title, stringResource(R.string.app_name)),
+			text = stringResource(R.string.onboarding_welcome_title, stringResource(R.string.about_brand)),
 			style = UiTextStyle.Title,
 			textAlign = TextAlign.Center
 		)
@@ -490,9 +536,10 @@ private fun InstallStep(viewModel: SettingsViewModel, state: SettingsSnapshot) {
 			items = listOf(
 				stringResource(R.string.install_mode_auto),
 				stringResource(R.string.install_mode_session),
-				stringResource(R.string.install_mode_root)
+				stringResource(R.string.install_mode_root),
+				stringResource(R.string.install_mode_adb)
 			),
-			selectedIndex = state.installMode.coerceIn(0, 2),
+			selectedIndex = state.installMode.coerceIn(0, 3),
 			onSelectedIndexChange = viewModel::setInstallMode
 		)
 	}
@@ -529,6 +576,200 @@ private fun InstallStep(viewModel: SettingsViewModel, state: SettingsSnapshot) {
 	UiNote(stringResource(R.string.onboarding_download_note))
 }
 
+/**
+ * 权限步骤：把「装应用」真正需要的几项系统开关一次性摆出来。
+ *
+ * 都是在引导页当场可完成的动作，返回本页时（ON_RESUME）自动刷新状态，
+ * 用户不需要自己去找设置入口。
+ */
+@Composable
+private fun PermissionsStep() {
+	val context = LocalContext.current
+	val lifecycleOwner = LocalLifecycleOwner.current
+	var notifications by remember { mutableStateOf(hasNotificationPermission(context)) }
+	var unknownApps by remember { mutableStateOf(canInstallUnknownApps(context)) }
+	var battery by remember { mutableStateOf(isIgnoringBattery(context)) }
+	// Shizuku 状态查询会触发 Binder IPC，放到 IO 线程异步刷新，避免组合阶段卡顿
+	var adb by remember { mutableStateOf(false) }
+	val scope = rememberCoroutineScope()
+
+	fun refreshAdbAsync() {
+		scope.launch {
+			val running = withContext(Dispatchers.IO) { ShizukuShell.isRunning() }
+			adb = running
+		}
+	}
+	LaunchedEffect(Unit) { refreshAdbAsync() }
+
+	val notificationLauncher = rememberLauncherForActivityResult(
+		ActivityResultContracts.RequestPermission()
+	) { granted -> notifications = granted }
+
+	DisposableEffect(lifecycleOwner) {
+		val observer = LifecycleEventObserver { _, event ->
+			if (event == Lifecycle.Event.ON_RESUME) {
+				notifications = hasNotificationPermission(context)
+				unknownApps = canInstallUnknownApps(context)
+				battery = isIgnoringBattery(context)
+				refreshAdbAsync()
+			}
+		}
+		lifecycleOwner.lifecycle.addObserver(observer)
+		onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+	}
+
+	StepHeader(
+		title = stringResource(R.string.onboarding_step_permissions_title),
+		summary = stringResource(R.string.onboarding_step_permissions_summary)
+	)
+
+	UiCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+		Column {
+			PermissionRow(
+				title = stringResource(R.string.onboarding_perm_notifications),
+				summary = stringResource(R.string.onboarding_perm_notifications_summary),
+				granted = notifications,
+				actionLabel = stringResource(R.string.onboarding_perm_action),
+				showDivider = true,
+				onAction = {
+					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+						notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+					} else {
+						notifications = true
+					}
+				}
+			)
+			PermissionRow(
+				title = stringResource(R.string.onboarding_perm_install),
+				summary = stringResource(R.string.onboarding_perm_install_summary),
+				granted = unknownApps,
+				actionLabel = stringResource(R.string.onboarding_perm_action),
+				showDivider = true,
+				onAction = {
+					runCatching {
+						context.startActivity(
+							Intent(
+								Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+								Uri.parse("package:${context.packageName}")
+							)
+						)
+					}
+				}
+			)
+			PermissionRow(
+				title = stringResource(R.string.onboarding_perm_battery),
+				summary = stringResource(R.string.onboarding_perm_battery_summary),
+				granted = battery,
+				actionLabel = stringResource(R.string.onboarding_perm_action),
+				showDivider = true,
+				onAction = {
+					val ok = runCatching {
+						context.startActivity(
+							Intent(
+								Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+								Uri.parse("package:${context.packageName}")
+							)
+						)
+					}.isSuccess
+					if (!ok) {
+						runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+					}
+				}
+			)
+			PermissionRow(
+				title = stringResource(R.string.onboarding_perm_adb),
+				summary = stringResource(R.string.onboarding_perm_adb_summary),
+				granted = adb,
+				actionLabel = stringResource(R.string.onboarding_perm_open_adb),
+				showDivider = false,
+				onAction = {
+					val opened = ShizukuShell.openManager(context)
+					if (!opened) {
+						runCatching {
+							context.startActivity(
+								Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/"))
+							)
+						}
+					}
+				}
+			)
+		}
+	}
+	UiNote(stringResource(R.string.onboarding_perm_note))
+}
+
+@Composable
+private fun PermissionRow(
+	title: String,
+	summary: String,
+	granted: Boolean,
+	actionLabel: String,
+	showDivider: Boolean,
+	onAction: () -> Unit
+) {
+	val colors = frontendColors()
+	Column {
+		Row(
+			modifier = Modifier
+				.fillMaxWidth()
+				.padding(vertical = 10.dp),
+			verticalAlignment = Alignment.CenterVertically
+		) {
+			Column(
+				modifier = Modifier.weight(1f),
+				verticalArrangement = Arrangement.spacedBy(2.dp)
+			) {
+				UiText(text = title, style = UiTextStyle.Body)
+				UiText(text = summary, style = UiTextStyle.Caption, color = colors.secondaryText)
+			}
+			Spacer(Modifier.width(12.dp))
+			if (granted) {
+				UiText(
+					text = stringResource(R.string.onboarding_perm_granted),
+					style = UiTextStyle.Caption,
+					color = colors.primary,
+					maxLines = 1
+				)
+			} else {
+				Box(
+					modifier = Modifier
+						.height(32.dp)
+						.clip(RoundedCornerShape(999.dp))
+						.clickable(
+							interactionSource = null,
+							indication = null,
+							role = Role.Button,
+							onClick = onAction
+						)
+						.padding(horizontal = 10.dp),
+					contentAlignment = Alignment.Center
+				) {
+					UiText(
+						text = actionLabel,
+						style = UiTextStyle.Caption,
+						color = colors.primary,
+						maxLines = 1
+					)
+				}
+			}
+		}
+		if (showDivider) {
+			HorizontalDivider(color = colors.divider)
+		}
+	}
+}
+
+private fun hasNotificationPermission(context: Context): Boolean =
+	Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+		context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+private fun canInstallUnknownApps(context: Context): Boolean =
+	context.packageManager.canRequestPackageInstalls()
+
+private fun isIgnoringBattery(context: Context): Boolean = runCatching {
+	val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+	pm.isIgnoringBatteryOptimizations(context.packageName)
+}.getOrDefault(false)
 @Composable
 private fun DoneStep(state: SettingsSnapshot) {
 	val colors = frontendColors()
@@ -560,6 +801,7 @@ private fun DoneStep(state: SettingsSnapshot) {
 		when (state.installMode) {
 			1 -> R.string.install_mode_session
 			2 -> R.string.install_mode_root
+			3 -> R.string.install_mode_adb
 			else -> R.string.install_mode_auto
 		}
 	)

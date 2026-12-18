@@ -80,8 +80,6 @@ object ReferenceCatalog {
 	private val LIBSU = RepositoryCoordinate(RepositoryHost.GITHUB, "topjohnwu", "libsu")
 	private val SHIZUKU = RepositoryCoordinate(RepositoryHost.GITHUB, "RikkaApps", "Shizuku")
 	private val GPLAYAPI = RepositoryCoordinate(RepositoryHost.GITLAB, "AuroraOSS", "gplayapi")
-	private val YUKITOKI = RepositoryCoordinate(RepositoryHost.GITHUB, "darkryh", "yukitoki")
-	private val KTOR = RepositoryCoordinate(RepositoryHost.GITHUB, "ktorio", "ktor")
 	private val KOTLIN = RepositoryCoordinate(RepositoryHost.GITHUB, "JetBrains", "kotlin")
 	private val COROUTINES = RepositoryCoordinate(RepositoryHost.GITHUB, "Kotlin", "kotlinx.coroutines")
 	private val APKUPDATER = RepositoryCoordinate(RepositoryHost.GITHUB, "rumboalla", "apkupdater")
@@ -258,20 +256,6 @@ object ReferenceCatalog {
 
 	private val CORE_REFS = listOf(
 		ProjectReference(
-			id = "yukitoki",
-			name = "Yukitoki Download Manager",
-			url = YUKITOKI.webUrl,
-			group = ReferenceGroup.CORE,
-			repository = YUKITOKI
-		),
-		ProjectReference(
-			id = "ktor",
-			name = "Ktor Client",
-			url = KTOR.webUrl,
-			group = ReferenceGroup.CORE,
-			repository = KTOR
-		),
-		ProjectReference(
 			id = "kotlin",
 			name = "Gradle / Android Gradle Plugin / Kotlin",
 			url = KOTLIN.webUrl,
@@ -386,8 +370,6 @@ val BUNDLED_REPOSITORY_DESCRIPTIONS: Map<String, String> = mapOf(
 	"github:topjohnwu/libsu" to "A complete solution for apps using root permissions",
 	"github:rikkaapps/shizuku" to "Using system APIs directly with adb/root privileges from normal apps through a Java process started with app_process.",
 	"gitlab:AuroraOSS/gplayapi" to "Google Play Store Protobuf API wrapper in Kotlin",
-	"github:darkryh/yukitoki" to "download manager in kotlin multiplatform",
-	"github:ktorio/ktor" to "Framework for quickly creating connected applications in Kotlin with minimal effort",
 	"github:jetbrains/kotlin" to "The Kotlin Programming Language.",
 	"github:kotlin/kotlinx.coroutines" to "Library support for Kotlin coroutines",
 	"github:rumboalla/apkupdater" to "APKUpdater is an open source tool that simplifies the process of finding updates for your installed apps.",

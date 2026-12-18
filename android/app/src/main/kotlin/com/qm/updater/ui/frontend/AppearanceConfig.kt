@@ -36,6 +36,19 @@ object AppearanceLimits {
 	const val APP_ICON_CORNER_MIN = 10
 	const val APP_ICON_CORNER_MAX = 50
 
+	const val PREDICTIVE_INTENSITY_MIN = 50
+	const val PREDICTIVE_INTENSITY_MAX = 150
+
+	// 滑动风格（自定义弹性回弹参数）
+	const val SCROLL_RESISTANCE_MIN = 20
+	const val SCROLL_RESISTANCE_MAX = 90
+	const val SCROLL_MAX_FRACTION_MIN = 8
+	const val SCROLL_MAX_FRACTION_MAX = 40
+	const val SCROLL_STIFFNESS_MIN = 180
+	const val SCROLL_STIFFNESS_MAX = 900
+	const val SCROLL_FLING_BOUNCE_MIN = 0
+	const val SCROLL_FLING_BOUNCE_MAX = 15
+
 	/** Haze 模糊质量档位 → 采样质量系数（原硬编码 0.6f 作为均衡档默认值）。 */
 	fun blurQualityFactor(level: Int): Float = when (level.coerceIn(0, BLUR_QUALITY_MAX)) {
 		0 -> 0.4f

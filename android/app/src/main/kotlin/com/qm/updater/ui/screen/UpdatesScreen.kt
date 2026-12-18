@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -49,6 +50,7 @@ import com.qm.updater.repository.LocalSearch
 import com.qm.updater.ui.component.AppList
 import com.qm.updater.ui.component.EmptyState
 import com.qm.updater.ui.component.ErrorState
+import com.qm.updater.ui.component.IgnoreConfirmDialog
 import com.qm.updater.ui.component.LoadingList
 import com.qm.updater.ui.component.PackageSignatureDialog
 import com.qm.updater.ui.component.RefreshingView
@@ -63,8 +65,11 @@ import com.qm.updater.ui.frontend.UiPullToRefresh
 import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextStyle
 import com.qm.updater.ui.frontend.frontendColors
+import com.qm.updater.util.cachedSystemApp
 import com.qm.updater.util.isSystemApp
 import com.qm.updater.viewmodel.UpdatesViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 /** 组合空状态副标题：先报检查数量，再列出生效的过滤条件（「排除商店」不影响更新扫描，故不列出）。 */
@@ -108,6 +113,8 @@ fun UpdatesScreen(
 	val colors = frontendColors()
 	val listState = rememberLazyListState()
 	var infoTarget by remember { mutableStateOf<AppUpdate?>(null) }
+	// 忽略某个版本前的二次确认（设置里可关）。与列表项解耦，关闭后自动回到原状态。
+	var pendingIgnore by remember { mutableStateOf<AppUpdate?>(null) }
 
 	var searchActive by rememberSaveable { mutableStateOf(false) }
 	var query by rememberSaveable { mutableStateOf("") }
@@ -247,11 +254,34 @@ fun UpdatesScreen(
 							val groups = remember(filtered) { filtered.groupByPackage() }
 							val context = LocalContext.current
 
-							// 自动识别系统应用并分段。识别结果按包名缓存（见 isSystemApp），
-							// 否则滚动时每行一次跨进程查询会直接掉帧。
-							val (systemGroups, userGroups) = remember(groups) {
-								groups.partition { context.isSystemApp(it.first().packageName) }
+							// 自动识别系统应用并分段。
+							// 预热的系统标记直接从内存读取；若存在未预热的包，则异步计算。
+							// 注意：不能用 produceState(initialValue = initialSplit, key1 = groups)，
+							// produceState 内部的 remember 不随 key 重建；当 groups 更新（新来源结果到达）时
+							// 旧的非空 value 会让生产者跳过计算，导致界面一直停留在旧来源的列表，
+							// 表现为「不切换界面就看不到新获取的来源」。这里用随 groups 重建的 remember + state。
+							val initialSplit = remember(groups, context) {
+								if (groups.all { context.cachedSystemApp(it.first().packageName) != null }) {
+									groups.partition { context.cachedSystemApp(it.first().packageName) == true }
+								} else {
+									null
+								}
 							}
+							var asyncSplit by remember(groups, context) {
+								mutableStateOf<Pair<List<List<AppUpdate>>, List<List<AppUpdate>>>?>(null)
+							}
+							LaunchedEffect(groups, context) {
+								if (initialSplit == null) {
+									asyncSplit = withContext(Dispatchers.IO) {
+										groups.partition { context.isSystemApp(it.first().packageName) }
+									}
+								}
+							}
+							val splitResult = initialSplit ?: asyncSplit
+							if (splitResult == null) {
+								LoadingList(contentPadding = listPadding)
+							} else {
+								val (systemGroups, userGroups) = splitResult
 
 							// === 为什么每项都要显式声明 contentType ===
 							// 列表里混了三类结构完全不同的项：分段标题、分隔线/说明文字、应用卡片。
@@ -275,10 +305,21 @@ fun UpdatesScreen(
 										UpdateGroupCard(
 											candidates = candidates,
 											onInstall = { viewModel.install(it, handler) },
-											onIgnore = { viewModel.ignoreVersion(it.id) },
+											onIgnore = {
+											if (viewModel.confirmIgnore()) pendingIgnore = it
+											else viewModel.ignoreVersion(it.id)
+										},
 											modifier = Modifier.animateItem(),
 											onClick = { infoTarget = it },
-											sourcesAlwaysExpanded = sourcesAlwaysExpanded
+											sourcesAlwaysExpanded = sourcesAlwaysExpanded,
+											onCancel = { viewModel.cancelInstall(it.id) },
+											onPauseToggle = { item ->
+												if (item.paused || viewModel.isPaused(item.id)) {
+													viewModel.install(item, handler)
+												} else {
+													viewModel.pauseInstall(item.id)
+												}
+											}
 										)
 									}
 								}
@@ -303,10 +344,21 @@ fun UpdatesScreen(
 										UpdateGroupCard(
 											candidates = candidates,
 											onInstall = { viewModel.install(it, handler) },
-											onIgnore = { viewModel.ignoreVersion(it.id) },
+											onIgnore = {
+											if (viewModel.confirmIgnore()) pendingIgnore = it
+											else viewModel.ignoreVersion(it.id)
+										},
 											modifier = Modifier.animateItem(),
 											onClick = { infoTarget = it },
-											sourcesAlwaysExpanded = sourcesAlwaysExpanded
+											sourcesAlwaysExpanded = sourcesAlwaysExpanded,
+											onCancel = { viewModel.cancelInstall(it.id) },
+											onPauseToggle = { item ->
+												if (item.paused || viewModel.isPaused(item.id)) {
+													viewModel.install(item, handler)
+												} else {
+													viewModel.pauseInstall(item.id)
+												}
+											}
 										)
 									}
 								} else if (!searching) {
@@ -333,17 +385,42 @@ fun UpdatesScreen(
 									}
 								}
 							}
+							}
 						}
 					}
 				}
 			}
 		}
 
-		infoTarget?.let { target ->
+		// 从最新 state 解析弹窗目标：弹窗打开期间新来源到达时，签名/来源信息随列表即时更新，
+		// 而不是停留在点击瞬间的旧 AppUpdate 快照。
+		val liveUpdates = (state as? UpdatesUiState.Success)?.updates
+		val liveInfoTarget = infoTarget?.let { target ->
+			liveUpdates?.firstOrNull { it.id == target.id && it.source == target.source }
+				?: liveUpdates?.filter { it.packageName == target.packageName }
+					?.maxWithOrNull(compareBy<AppUpdate>({ it.versionCode }, { it.version }))
+		}
+		LaunchedEffect(state, infoTarget) {
+			if (infoTarget != null && (state is UpdatesUiState.Success) && liveInfoTarget == null) {
+				infoTarget = null
+			}
+		}
+		liveInfoTarget?.let { target ->
 			PackageSignatureDialog(
 				packageName = target.packageName,
 				update = target,
 				onDismiss = { infoTarget = null }
+			)
+		}
+
+		val livePendingIgnore = pendingIgnore?.let { target ->
+			liveUpdates?.firstOrNull { it.id == target.id && it.source == target.source } ?: target
+		}
+		livePendingIgnore?.let { target ->
+			IgnoreConfirmDialog(
+				name = target.name.ifBlank { target.packageName },
+				onConfirm = { viewModel.ignoreVersion(target.id) },
+				onDismiss = { pendingIgnore = null }
 			)
 		}
 	}

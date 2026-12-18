@@ -1,19 +1,31 @@
 package com.qm.updater.ui.screen
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -280,96 +292,270 @@ fun DiagnosticsDialog(
 	onDismiss: () -> Unit
 ) {
 	val colors = frontendColors()
+	val running = state as? SettingsViewModel.DiagnosticsState.Running
+	val done = state as? SettingsViewModel.DiagnosticsState.Done
+	val results = when (state) {
+		is SettingsViewModel.DiagnosticsState.Running -> state.results
+		is SettingsViewModel.DiagnosticsState.Done -> state.results
+		SettingsViewModel.DiagnosticsState.Idle -> emptyList()
+	}
 	UiDialog(
 		title = stringResource(R.string.network_diagnostics),
 		summary = stringResource(R.string.network_diagnostics_summary),
 		onDismissRequest = onDismiss
 	) {
-		Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-			// 结果区必须自己限高并可滚动：诊断一次会返回近百条线路，
-			// 之前结果直接把下面的按钮挤出弹窗、而且整体推不动，用户根本点不到按钮。
-			// 现在把滚动限制在结果区内部，按钮固定在其下方。
+		Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+			// 顶部概览卡：实时进度 / 汇总结果，两套前端统一用语义色与圆角容器
 			Column(
 				modifier = Modifier
 					.fillMaxWidth()
-					.heightIn(max = 360.dp)
-					.verticalScroll(rememberScrollState()),
-				verticalArrangement = Arrangement.spacedBy(6.dp)
+					.clip(RoundedCornerShape(18.dp))
+					.background(colors.cardContainer)
+					.padding(horizontal = 14.dp, vertical = 12.dp),
+				verticalArrangement = Arrangement.spacedBy(8.dp)
 			) {
 				when (state) {
 					SettingsViewModel.DiagnosticsState.Idle ->
-						UiText(stringResource(R.string.diagnostics_hint), style = UiTextStyle.Caption)
+						UiText(
+							text = stringResource(R.string.diagnostics_hint),
+							style = UiTextStyle.Caption,
+							color = colors.secondaryText
+						)
 
-					SettingsViewModel.DiagnosticsState.Running ->
-						UiText(stringResource(R.string.diagnostics_running), style = UiTextStyle.Caption)
+					is SettingsViewModel.DiagnosticsState.Running -> {
+						Row(
+							modifier = Modifier.fillMaxWidth(),
+							verticalAlignment = Alignment.CenterVertically
+						) {
+							UiText(
+								text = if (state.total > 0) {
+									stringResource(R.string.diagnostics_progress, state.completed, state.total)
+								} else {
+									stringResource(R.string.diagnostics_running)
+								},
+								style = UiTextStyle.Label,
+								modifier = Modifier.weight(1f)
+							)
+							if (state.total > 0) {
+								UiText(
+									text = "${state.completed * 100 / state.total}%",
+									style = UiTextStyle.Caption,
+									color = colors.primary
+								)
+							}
+						}
+						val barModifier = Modifier
+							.fillMaxWidth()
+							.height(6.dp)
+							.clip(RoundedCornerShape(50))
+						if (state.total > 0) {
+							LinearProgressIndicator(
+								progress = { (state.completed.toFloat() / state.total).coerceIn(0f, 1f) },
+								modifier = barModifier,
+								color = colors.primary,
+								trackColor = colors.divider
+							)
+						} else {
+							LinearProgressIndicator(
+								modifier = barModifier,
+								color = colors.primary,
+								trackColor = colors.divider
+							)
+						}
+					}
 
 					is SettingsViewModel.DiagnosticsState.Done -> {
-						// 分组 + 最快优先 + 每组只显示前若干条。
-						// 接入 78 个 GitHub 节点后，平铺列表会长到没法看；而这个界面的目的
-						// 只是「挑一条能用的、最快的」，所以按类别收起、按延迟排序最有价值。
-						val byKind = state.results.groupBy { it.kind }
-						listOf(
-							NetworkDiagnostics.Kind.GITHUB,
-							NetworkDiagnostics.Kind.FDROID,
-							NetworkDiagnostics.Kind.SOURCE
-						).forEach { kind ->
-							val items = byKind[kind] ?: return@forEach
-							val sorted = items.sortedWith(compareBy({ !it.ok }, { it.millis }))
-							val best = sorted.firstOrNull { it.ok }
-							val usable = sorted.count { it.ok }
-
+						val usable = state.results.count { it.ok }
+						Row(
+							modifier = Modifier.fillMaxWidth(),
+							verticalAlignment = Alignment.CenterVertically
+						) {
 							UiText(
-								text = diagnosticsKindLabel(kind) + "  ·  " +
-									stringResource(R.string.diagnostics_usable_count, usable, items.size),
-								style = UiTextStyle.Tiny,
-								color = colors.primary,
-								modifier = Modifier.padding(top = 10.dp)
+								text = stringResource(R.string.diagnostics_summary_usable, usable, state.results.size),
+								style = UiTextStyle.Label,
+								color = if (usable > 0) colors.primary else colors.error,
+								modifier = Modifier.weight(1f)
 							)
 							UiText(
-								text = if (best != null) {
-									stringResource(R.string.diagnostics_fastest, diagnosticLabel(best), best.millis)
-								} else {
-									stringResource(R.string.diagnostics_none_usable)
-								},
+								text = stringResource(R.string.diagnostics_elapsed, state.elapsedMs),
 								style = UiTextStyle.Caption,
 								color = colors.secondaryText
 							)
-
-							sorted.take(DIAGNOSTICS_MAX_ROWS).forEach { DiagnosticsRow(it) }
-							if (sorted.size > DIAGNOSTICS_MAX_ROWS) {
-								UiText(
-									text = stringResource(
-										R.string.diagnostics_more_hidden,
-										sorted.size - DIAGNOSTICS_MAX_ROWS
-									),
-									style = UiTextStyle.Tiny,
-									color = colors.secondaryText
-								)
-							}
+						}
+						Row(
+							modifier = Modifier.fillMaxWidth(),
+							horizontalArrangement = Arrangement.spacedBy(8.dp)
+						) {
+							DiagnosticsBestPill(
+								kind = NetworkDiagnostics.Kind.GITHUB,
+								results = state.results,
+								modifier = Modifier.weight(1f)
+							)
+							DiagnosticsBestPill(
+								kind = NetworkDiagnostics.Kind.FDROID,
+								results = state.results,
+								modifier = Modifier.weight(1f)
+							)
 						}
 					}
 				}
 			}
 
-			// 按钮合并为「优化线路」：原先后要用户分别点「使用最快 GitHub 线路」和
-			// 「使用最快 F-Droid 线路」两次，而且按钮被结果挤下去还推不动。
-			// 现在一次把两类都调到实测最快的线路。
+			// 结果区：限高 + 内部滚动，按类别分卡片展示，最快且可用优先
+			Column(
+				modifier = Modifier
+					.fillMaxWidth()
+					.heightIn(max = 340.dp)
+					.verticalScroll(rememberScrollState()),
+				verticalArrangement = Arrangement.spacedBy(8.dp)
+			) {
+				if (results.isEmpty() && running != null) {
+					UiText(
+						text = stringResource(R.string.diagnostics_running),
+						style = UiTextStyle.Caption,
+						color = colors.secondaryText,
+						modifier = Modifier.padding(vertical = 12.dp)
+					)
+				}
+				val byKind = results.groupBy { it.kind }
+				listOf(
+					NetworkDiagnostics.Kind.GITHUB,
+					NetworkDiagnostics.Kind.FDROID,
+					NetworkDiagnostics.Kind.SOURCE
+				).forEach { kind ->
+					val items = byKind[kind] ?: return@forEach
+					val sorted = items.sortedWith(compareBy({ !it.ok }, { it.millis }))
+					val best = sorted.firstOrNull { it.ok }
+					val usable = sorted.count { it.ok }
+
+					Column(
+						modifier = Modifier
+							.fillMaxWidth()
+							.clip(RoundedCornerShape(16.dp))
+							.background(colors.cardContainer)
+							.padding(horizontal = 12.dp, vertical = 10.dp),
+						verticalArrangement = Arrangement.spacedBy(6.dp)
+					) {
+						Row(
+							modifier = Modifier.fillMaxWidth(),
+							verticalAlignment = Alignment.CenterVertically
+						) {
+							UiText(
+								text = diagnosticsKindLabel(kind),
+								style = UiTextStyle.Label,
+								modifier = Modifier.weight(1f),
+								maxLines = 1,
+								overflow = TextOverflow.Ellipsis
+							)
+							UiText(
+								text = stringResource(R.string.diagnostics_usable_count, usable, items.size),
+								style = UiTextStyle.Tiny,
+								color = if (usable > 0) colors.primary else colors.error,
+								modifier = Modifier
+									.clip(RoundedCornerShape(50))
+									.background(colors.chipContainer)
+									.padding(horizontal = 8.dp, vertical = 3.dp)
+							)
+						}
+						UiText(
+							text = if (best != null) {
+								stringResource(R.string.diagnostics_fastest, diagnosticLabel(best), best.millis)
+							} else {
+								stringResource(R.string.diagnostics_none_usable)
+							},
+							style = UiTextStyle.Caption,
+							color = colors.secondaryText,
+							maxLines = 1,
+							overflow = TextOverflow.Ellipsis
+						)
+						sorted.take(DIAGNOSTICS_MAX_ROWS).forEach { DiagnosticsRow(it) }
+						if (sorted.size > DIAGNOSTICS_MAX_ROWS) {
+							UiText(
+								text = stringResource(
+									R.string.diagnostics_more_hidden,
+									sorted.size - DIAGNOSTICS_MAX_ROWS
+								),
+								style = UiTextStyle.Tiny,
+								color = colors.secondaryText
+							)
+						}
+					}
+				}
+			}
+
+			// 操作区：重新测速 / 优化线路 / 关闭
 			Row(
-				modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+				modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
 				horizontalArrangement = Arrangement.spacedBy(10.dp),
 				verticalAlignment = Alignment.CenterVertically
 			) {
-				UiTextButton(text = stringResource(R.string.diagnostics_rerun), onClick = onRerun)
-				UiTextButton(text = stringResource(R.string.diagnostics_optimize), onClick = onOptimize)
-			}
-			UiButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-				UiText(
-					text = stringResource(R.string.close),
-					style = UiTextStyle.Label,
-					color = colors.onPrimary
+				UiTextButton(
+					text = stringResource(R.string.diagnostics_rerun),
+					onClick = onRerun,
+					enabled = running == null
 				)
+				UiButton(
+					onClick = onOptimize,
+					enabled = done != null && done.results.any { it.ok },
+					modifier = Modifier.weight(1f)
+				) {
+					UiText(
+						text = stringResource(R.string.diagnostics_optimize),
+						style = UiTextStyle.Label,
+						color = colors.onPrimary,
+						textAlign = TextAlign.Center,
+						maxLines = 1,
+						overflow = TextOverflow.Ellipsis
+					)
+				}
 			}
+			UiTextButton(
+				text = stringResource(R.string.close),
+				onClick = onDismiss,
+				modifier = Modifier.fillMaxWidth()
+			)
 		}
+	}
+}
+
+/** 概览区里某一类线路的最快结果胶囊。 */
+@Composable
+private fun DiagnosticsBestPill(
+	kind: NetworkDiagnostics.Kind,
+	results: List<NetworkDiagnostics.Result>,
+	modifier: Modifier = Modifier
+) {
+	val colors = frontendColors()
+	val best = results
+		.filter { it.kind == kind && it.ok && it.optionIndex >= 0 }
+		.minByOrNull { it.millis }
+	Column(
+		modifier = modifier
+			.clip(RoundedCornerShape(12.dp))
+			.background(colors.chipContainer)
+			.padding(horizontal = 10.dp, vertical = 7.dp),
+		verticalArrangement = Arrangement.spacedBy(2.dp)
+	) {
+		UiText(
+			text = when (kind) {
+				NetworkDiagnostics.Kind.GITHUB -> stringResource(R.string.diagnostics_group_github)
+				NetworkDiagnostics.Kind.FDROID -> stringResource(R.string.diagnostics_group_fdroid)
+				NetworkDiagnostics.Kind.SOURCE -> stringResource(R.string.diagnostics_group_source)
+			},
+			style = UiTextStyle.Tiny,
+			color = colors.secondaryText
+		)
+		UiText(
+			text = if (best != null) {
+				"${diagnosticLabel(best)} · ${best.millis} ms"
+			} else {
+				stringResource(R.string.diagnostics_none_usable)
+			},
+			style = UiTextStyle.Caption,
+			color = if (best != null) colors.onChipContainer else colors.error,
+			maxLines = 1,
+			overflow = TextOverflow.Ellipsis
+		)
 	}
 }
 
@@ -378,24 +564,34 @@ private fun DiagnosticsRow(result: NetworkDiagnostics.Result) {
 	val colors = frontendColors()
 	Row(
 		modifier = Modifier.fillMaxWidth(),
-		verticalAlignment = Alignment.CenterVertically
+		verticalAlignment = Alignment.CenterVertically,
+		horizontalArrangement = Arrangement.spacedBy(8.dp)
 	) {
+		Box(
+			modifier = Modifier
+				.size(18.dp)
+				.clip(RoundedCornerShape(50))
+				.background((if (result.ok) colors.primary else colors.error).copy(alpha = 0.14f)),
+			contentAlignment = Alignment.Center
+		) {
+			UiIcon(
+				imageVector = if (result.ok) Icons.Rounded.Check else Icons.Rounded.Close,
+				contentDescription = null,
+				tint = if (result.ok) colors.primary else colors.error,
+				size = 12.dp
+			)
+		}
 		UiText(
-			text = if (result.ok) "✓" else "✕",
-			color = if (result.ok) colors.primary else colors.error,
-			style = UiTextStyle.Body
-		)
-		UiText(
-			text = "  " + diagnosticLabel(result),
+			text = diagnosticLabel(result),
 			style = UiTextStyle.Sub,
 			maxLines = 1,
 			overflow = TextOverflow.Ellipsis,
 			modifier = Modifier.weight(1f)
 		)
 		UiText(
-			text = if (result.ok) result.millis.toString() + " ms" else diagnosticDetail(result),
+			text = if (result.ok) "${result.millis} ms" else diagnosticDetail(result),
 			style = UiTextStyle.Caption,
-			color = colors.secondaryText,
+			color = if (result.ok) colors.primary else colors.error,
 			maxLines = 1,
 			modifier = Modifier.widthIn(max = 130.dp)
 		)

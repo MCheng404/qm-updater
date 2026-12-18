@@ -17,8 +17,11 @@ import com.qm.updater.util.getSignatureSha256
 import com.qm.updater.util.orFalse
 import com.qm.updater.util.AppLog
 import com.qm.updater.util.clearSystemAppCache
+import com.qm.updater.util.preloadAppInfoCache
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
@@ -28,6 +31,31 @@ class AppsRepository(
 	private val context: Context,
 	private val prefs: Prefs
 ) {
+
+	/** 已安装应用的版本信息（搜索在线结果回填「旧版本」用）。 */
+	data class InstalledVersion(val version: String, val versionCode: Long)
+
+	/**
+	 * 轻量的「包名 → 已安装版本」索引。
+	 *
+	 * 在线搜索时各商店只给远端版本，`oldVersion` 是「?」；这里直接从（带 TTL 缓存的）
+	 * 应用清单里取版本名与 versionCode，搜索管线用它按包名回填，UI 才能显示
+	 * 「已安装版本 → 可更新版本」而不是永远一个问号。
+	 */
+	suspend fun installedVersions(): Map<String, InstalledVersion> {
+		cachedVersions?.let { return it }
+		val map = installedPackages().associate { pi ->
+			val code = if (Build.VERSION.SDK_INT >= 28) {
+				pi.longVersionCode
+			} else {
+				@Suppress("DEPRECATION")
+				pi.versionCode.toLong()
+			}
+			pi.packageName to InstalledVersion(pi.versionName.orEmpty(), code)
+		}
+		cachedVersions = map
+		return map
+	}
 
 	companion object {
 		private const val TAG = "AppsRepository"
@@ -52,6 +80,10 @@ class AppsRepository(
 	@Volatile
 	private var cachedPackagesAt = 0L
 
+	/** 包名 → 已安装版本索引；随应用清单缓存一起失效，避免每次在线搜索都重建整张表。 */
+	@Volatile
+	private var cachedVersions: Map<String, InstalledVersion>? = null
+
 	/** 安装来源记忆：`getInstallerPackageName` 每个应用一次 IPC，而它在一次扫描里会被问好几遍。 */
 	private val installerCache = ConcurrentHashMap<String, String>()
 
@@ -60,19 +92,24 @@ class AppsRepository(
 	 *
 	 * 返回值是**未过滤**的完整清单，过滤由各调用点按自己的语义在本地完成。
 	 */
-	private suspend fun installedPackages(): List<PackageInfo> = cacheMutex.withLock {
-		val cached = cachedPackages
-		if (cached != null &&
-			SystemClock.elapsedRealtime() - cachedPackagesAt < CACHE_TTL_MS
-		) {
-			return@withLock cached
+	private suspend fun installedPackages(): List<PackageInfo> = withContext(Dispatchers.IO) {
+		cacheMutex.withLock {
+			val cached = cachedPackages
+			if (cached != null &&
+				SystemClock.elapsedRealtime() - cachedPackagesAt < CACHE_TTL_MS
+			) {
+				return@withLock cached
+			}
+			val fresh = context.packageManager
+				.getInstalledPackages(PackageManager.MATCH_ALL + getSignatureFlag())
+			cachedPackages = fresh
+			cachedPackagesAt = SystemClock.elapsedRealtime()
+			cachedVersions = null
+			// 一次性预热系统标记与显示名，Compose 组合阶段只读内存缓存
+			runCatching { preloadAppInfoCache(context, fresh) }
+			AppLog.log(TAG, "应用清单已刷新（" + fresh.size + " 个包）")
+			fresh
 		}
-		val fresh = context.packageManager
-			.getInstalledPackages(PackageManager.MATCH_ALL + getSignatureFlag())
-		cachedPackages = fresh
-		cachedPackagesAt = SystemClock.elapsedRealtime()
-		AppLog.log(TAG, "应用清单已刷新（" + fresh.size + " 个包）")
-		fresh
 	}
 
 	/** 安装来源（带记忆）。返回空串表示未知。 */
@@ -88,6 +125,7 @@ class AppsRepository(
 	fun invalidate() {
 		cachedPackages = null
 		cachedPackagesAt = 0L
+		cachedVersions = null
 		installerCache.clear()
 		clearSystemAppCache()
 	}
@@ -135,10 +173,8 @@ class AppsRepository(
 	): List<AppInstalled>? {
 		val entries = RootAppList.fetchApps(context) ?: return null
 		return runCatching {
-			// 一次性取签名/图标（含 MATCH_ALL + 签名 flag），成本与旧路径一致。
-			val piMap = context.packageManager
-				.getInstalledPackages(PackageManager.MATCH_ALL + getSignatureFlag())
-				.associateBy { it.packageName }
+			// 复用带 TTL 的清单缓存，避免 root 路径每次重复执行昂贵的 PackageManager 查询。
+			val piMap = installedPackages().associateBy { it.packageName }
 			entries.asSequence()
 				// includeSystemApps 为 true 时绕过「排除系统应用」；否则剔除系统应用。
 				// 用 dex 的 system 标记（= FLAG_SYSTEM 或 FLAG_UPDATED_SYSTEM_APP），

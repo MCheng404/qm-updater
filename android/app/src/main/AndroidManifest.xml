@@ -12,6 +12,10 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17 (targetSdk 37) 本地网络保护：无线调试 mDNS 发现与回环配对需要 -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Android 16 过渡期使用 NEARBY_WIFI_DEVICES -->
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:ignore="RequestInstallPackagesPolicy" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
@@ -19,6 +23,7 @@
     <!-- 下载/安装前台服务：dataSync 类型，后台拉取 APK 与静默安装期间保持进程存活 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:name=".application.App"
@@ -60,5 +65,12 @@
             android:name=".util.InstallForegroundService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- 无线 ADB 通知栏配对服务：前台 shortService，通知里用 RemoteInput 输入配对码 -->
+        <service
+            android:name=".adb.AdbPairingService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
     </application>
 </manifest>

@@ -2,6 +2,7 @@ package com.qm.updater.util
 
 import android.util.Log
 import com.qm.updater.R
+import com.qm.updater.adb.AdbManager
 import com.qm.updater.application.App
 import com.qm.updater.util.RootShell.quote
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +67,51 @@ object RootInstaller {
     ) = installWith(ShizukuShell::exec, apks, allowDowngrade, grantPermissions, installerPackage)
 
     /**
+     * 走应用自研的无线 ADB 通道安装。
+     *
+     * 与 root/Shizuku 的区别只有两点：
+     *  - 命令执行改为通过自研 ADB 连接的 `shell:` 服务；
+     *  - APK 暂存（应用私有目录 adb shell 读不到）改为通过 `sync:` 服务把文件推送到
+     *    `/data/local/tmp`，而不是 `cp`。
+     * 后续的 `pm install` / 会话式分卷安装逻辑与另外两条通道完全一致。
+     */
+    suspend fun installViaAdb(
+        apks: List<File>,
+        allowDowngrade: Boolean = false,
+        grantPermissions: Boolean = false,
+        installerPackage: String? = null
+    ): Result {
+        val connection = try {
+            AdbManager.connectPreferred(8000)
+        } catch (t: Throwable) {
+            Log.w(TAG, "连接自研 ADB 失败。", t)
+            return Result(false, t.message ?: t.javaClass.simpleName)
+        }
+        return try {
+            installWith(
+                exec = { command -> connection.shell(command) },
+                apks = apks,
+                allowDowngrade = allowDowngrade,
+                grantPermissions = grantPermissions,
+                installerPackage = installerPackage,
+                stageFiles = { files, staged ->
+                    var error: ExecResult? = null
+                    for (i in files.indices) {
+                        val message = connection.push(files[i], staged[i])
+                        if (message != null) {
+                            error = ExecResult(false, 1, "", message)
+                            break
+                        }
+                    }
+                    error
+                }
+            )
+        } finally {
+            runCatching { connection.close() }
+        }
+    }
+
+    /**
      * @param apks 待安装的 APK 文件（可位于应用私有目录）
      * @param allowDowngrade 传 -d，允许版本降级
      * @param grantPermissions 传 -g，安装时授予全部运行时权限
@@ -87,7 +133,8 @@ object RootInstaller {
         apks: List<File>,
         allowDowngrade: Boolean,
         grantPermissions: Boolean,
-        installerPackage: String?
+        installerPackage: String?,
+        stageFiles: (suspend (List<File>, List<String>) -> ExecResult?)? = null
     ): Result {
         if (apks.isEmpty()) return Result(false, App.instance.getString(R.string.install_error_no_apk))
         val invalid = apks.firstOrNull { !it.exists() || it.length() == 0L }
@@ -96,21 +143,26 @@ object RootInstaller {
         val staged = apks.map { "$STAGING_DIR/qm-${randomUUID()}.apk" }
         return try {
             withContext(Dispatchers.IO) {
-                // 1) 暂存到 system_server 可读的公共目录
-                val stageCmd = buildString {
-                    // set -e 只服务于 cp：暂存失败必须立刻中断。
-                    appendLine("set -e")
-                    apks.forEachIndexed { i, f ->
-                        appendLine("cp ${quote(f.absolutePath)} ${quote(staged[i])}")
-                        // chmod 是尽力而为，绝不能让它阻断安装。
-                        // 实测（小米 15 / HyperOS / KernelSU）chmod 会间歇性返回 EPERM
-                        // （SELinux 策略限制），而暂存文件由 root 创建、installd 以 root 读取，
-                        // 权限位本来就非必需 —— 之前这里配合 set -e 会直接让整次安装失败。
-                        appendLine("chmod 644 ${quote(staged[i])} 2>/dev/null || true")
+                // 1) 暂存到 system_server 可读的公共目录：
+                //    root/Shizuku 用 cp，自研 ADB 用 sync 推送（stageFiles 非空时走后者）
+                val stageResult: ExecResult? = if (stageFiles != null) {
+                    stageFiles(apks, staged)
+                } else {
+                    val stageCmd = buildString {
+                        // set -e 只服务于 cp：暂存失败必须立刻中断。
+                        appendLine("set -e")
+                        apks.forEachIndexed { i, f ->
+                            appendLine("cp ${quote(f.absolutePath)} ${quote(staged[i])}")
+                            // chmod 是尽力而为，绝不能让它阻断安装。
+                            // 实测（小米 15 / HyperOS / KernelSU）chmod 会间歇性返回 EPERM
+                            // （SELinux 策略限制），而暂存文件由 root 创建、installd 以 root 读取，
+                            // 权限位本来就非必需 —— 之前这里配合 set -e 会直接让整次安装失败。
+                            appendLine("chmod 644 ${quote(staged[i])} 2>/dev/null || true")
+                        }
                     }
+                    exec(stageCmd).let { if (it.success) null else it }
                 }
-                val stageResult = exec(stageCmd)
-                if (!stageResult.success) {
+                if (stageResult != null) {
                     return@withContext Result(false, App.instance.getString(R.string.install_error_stage_failed, (stageResult.stderr.ifBlank { stageResult.stdout }).trim()))
                 }
 

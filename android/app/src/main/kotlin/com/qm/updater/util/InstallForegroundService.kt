@@ -21,9 +21,13 @@ import java.util.Collections
  * 并发：内部用 [activeIds] 记录当前在跑的安装项；全部结束后才 `stopForeground` + `stopSelf`，
  * 避免并发安装时一个任务结束就把另一个的前台身份摘掉。
  *
- * 生命周期约束：
+ * 关键约束（修复取消下载闪退）：
+ *  - `Context.startForegroundService()` 启动的每一次 `onStartCommand` 最终都必须调用
+ *    `startForeground()`，否则系统 5 秒后会抛 `ForegroundServiceDidNotStartInTimeException` 崩溃。
+ *    之前 `ACTION_STOP` 直接 `stopSelf()` 而不 `startForeground()`，用户取消下载/暂停后取消时
+ *    控制器发来 STOP，服务（或新拉起的空服务）没有进入前台，就直接触发该崩溃。
+ *    现在无论 START / PROGRESS / STOP，进入时都会先确保前台身份，再按需收尾。
  *  - 被 `START_NOT_STICKY` 启动：进程被杀后不自动重建，避免半完成的安装被重复拉起；
- *  - `onDestroy` 清空在跑集合；
  *  - 通知渠道复用现有 `notification_channel_id`，不新增渠道。
  */
 class InstallForegroundService : Service() {
@@ -44,6 +48,9 @@ class InstallForegroundService : Service() {
     private val activeIds = Collections.synchronizedSet(LinkedHashSet<Int>())
 
     @Volatile
+    private var foregroundStarted: Boolean = false
+
+    @Volatile
     private var lastName: String = ""
 
     @Volatile
@@ -61,17 +68,26 @@ class InstallForegroundService : Service() {
                 lastName = intent.getStringExtra(EXTRA_NAME).orEmpty()
                 lastWritten = 0L
                 lastTotal = -1L
-                startForeground(NOTIF_ID, buildNotification())
+                ensureForeground()
+                notify(buildNotification())
             }
             ACTION_PROGRESS -> {
                 activeIds.add(id)
                 lastWritten = intent.getLongExtra(EXTRA_WRITTEN, 0L)
                 lastTotal = intent.getLongExtra(EXTRA_TOTAL, -1L)
+                ensureForeground()
                 notify(buildNotification())
             }
             ACTION_STOP -> {
                 activeIds.remove(id)
-                if (activeIds.isEmpty()) stopSelfAndRemoveNotification()
+                // 即使是停止指令也必须先进入前台（它可能由 startForegroundService 拉起），
+                // 否则系统会判定前台服务启动超时并杀掉进程。
+                ensureForeground()
+                if (activeIds.isEmpty()) {
+                    stopSelfAndRemoveNotification()
+                } else {
+                    notify(buildNotification())
+                }
             }
             else -> stopSelf()
         }
@@ -80,6 +96,13 @@ class InstallForegroundService : Service() {
 
     /** 本服务只由内部拉起做前台保活，不提供绑定接口。 */
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun ensureForeground() {
+        if (!foregroundStarted) {
+            startForeground(NOTIF_ID, buildNotification())
+            foregroundStarted = true
+        }
+    }
 
     private fun buildNotification(): Notification {
         val channelId = getString(R.string.notification_channel_id)
@@ -118,11 +141,25 @@ class InstallForegroundService : Service() {
             @Suppress("DEPRECATION")
             stopForeground(true)
         }
+        foregroundStarted = false
         stopSelf()
     }
 
     override fun onDestroy() {
         activeIds.clear()
+        foregroundStarted = false
         super.onDestroy()
+    }
+
+    /**
+     * Android 15+ 的 dataSync 前台服务有 6 小时上限；超时回调里主动收尾，
+     * 避免系统按 ANR 处理。实际下载/安装不会持续这么久，这里只是生命周期兜底。
+     */
+    override fun onTimeout(startId: Int) {
+        stopSelfAndRemoveNotification()
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopSelfAndRemoveNotification()
     }
 }

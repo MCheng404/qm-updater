@@ -85,14 +85,14 @@
     <string name="copied">已复制到剪贴板</string>
     <string name="close">关闭</string>
     <string name="settings_filter">过滤</string>
-    <string name="source_play_summary">实验性功能，需要登录 Google 账号</string>
+    <string name="source_play_summary">匿名访问 Google Play，无需登录账号；自动校验地区可用性，规避账号风控。</string>
     <string name="use_safe_stores_summary">仅显示受信任的 Aptoide 商店</string>
     <string name="settings_install_mode">安装方式</string>
     <string name="settings_install_mode_summary">选择下载完成后的安装方式</string>
-    <string name="install_mode_auto">自动（有 Root 时静默）</string>
-    <string name="install_mode_session">系统安装器（每次需确认）</string>
-    <string name="install_mode_root">Root 静默安装（su）</string>
-    <string name="install_mode_note">无 Root 时每次由系统安装器确认；有 Root 或 Shizuku 时可静默安装。XAPK/APKS 分卷包需 Root。</string>
+    <string name="install_mode_auto">自动</string>
+    <string name="install_mode_session">系统安装器</string>
+    <string name="install_mode_root">Root 静默</string>
+    <string name="install_mode_note">无 Root 时每次由系统安装器确认；有 Root、Shizuku 或无线调试 ADB 通道时可静默安装。无静默通道时 XAPK/APKS 分卷包走系统会话安装。</string>
     <string name="root_status">Root 状态</string>
     <string name="root_granted">已获取 Root 权限</string>
     <string name="root_denied">Root 授权被拒绝</string>
@@ -212,6 +212,8 @@
     <string name="about_version">版本</string>
     <string name="about_package">包名</string>
     <string name="about_project">项目主页</string>
+    <string name="about_author_coolapk">作者酷安</string>
+    <string name="about_codeberg">Codeberg 主页</string>
     <string name="about_license">开源许可</string>
     <string name="about_based_on">由 QM Updater 独立维护与现代重构，遵循 GPL-3.0 许可。</string>
     <string name="about_brand" translatable="false">QM Updater</string>
@@ -222,8 +224,8 @@
     <string name="about_section_refs">开源引用</string>
     <string name="about_refs_summary">以下为应用使用的全部第三方组件、系统接口与参考项目，共 %1$d 项；仓库描述使用项目原文，点按可打开对应页面。</string>
 
-    <string name="shizuku_enable">使用 Shizuku 静默安装</string>
-    <string name="shizuku_enable_summary">无 Root 时通过 Shizuku（shell 身份）静默安装。</string>
+    <string name="shizuku_enable">使用静默安装</string>
+    <string name="shizuku_enable_summary">仅限 Root 和 ADB：以 shell（uid 2000）或 root 身份执行 pm install，无需逐次确认。</string>
     <string name="shizuku_status">Shizuku</string>
     <string name="shizuku_running">运行中 · v%1$s</string>
     <string name="shizuku_not_running">未运行 — 点此打开 Shizuku</string>
@@ -313,6 +315,12 @@
     <!-- 包名与签名详情 -->
     <string name="app_signature_line">签名 %1$s…</string>
     <string name="signature_dialog_summary">包名与签名</string>
+    <string name="signature_section_app">应用信息</string>
+    <string name="signature_section_signature">签名校验</string>
+    <string name="signature_section_update">更新候选</string>
+    <string name="signature_badge_installed">已安装 %1$s (%2$d)</string>
+    <string name="signature_badge_candidate">候选 %1$s</string>
+    <string name="signature_badge_not_installed">未安装</string>
     <string name="signature_package">包名</string>
     <string name="signature_installed_version">已安装版本</string>
     <string name="signature_installed_sha256">已安装签名 SHA-256</string>
@@ -342,7 +350,7 @@
     <string name="dock_search_button_summary">在底栏右侧显示独立搜索按钮（iOS 风格），点击在当前页面展开搜索</string>
     <string name="dock_search_button_requires_floating">仅悬浮底栏类型可用，请先开启「悬浮底栏」</string>
 
-    <!-- 下载加速（Yukitoki 多线程分段下载） -->
+    <!-- 下载加速（HTTP Range 多线程分段下载） -->
     <string name="settings_group_download">下载与加速</string>
     <string name="download_multithread">多线程分段下载</string>
     <string name="download_multithread_summary">多线程分段加速，服务器不支持分段时自动回退单线程</string>
@@ -506,6 +514,8 @@
     <string name="download_error_failed">下载失败：%1$s</string>
     <string name="download_error_truncated">下载被截断：%1$d/%2$d 字节</string>
     <string name="download_error_request_failed">网络请求失败：%1$s（%2$s）</string>
+    <string name="download_error_http">服务器返回 HTTP %1$d（%2$s）</string>
+    <string name="download_error_checksum">文件校验失败（SHA-256 与来源不一致）</string>
     <string name="download_error_unknown_reason">未知原因</string>
     <string name="install_error_cancelled_or_failed">安装被取消或安装失败</string>
     <string name="install_error_no_confirm_intent">系统未返回安装确认界面</string>
@@ -571,6 +581,8 @@
     <string name="developer_mode_summary">显示开发者设置，包含自定义源调试、请求设备信息与诊断工具。</string>
     <string name="developer_settings_summary">自定义源、请求设备信息、日志与调试工具</string>
     <string name="developer_mode_active">开发者模式已开启。以下工具会暴露调试信息并改变请求行为，请仅在排查问题时使用。</string>
+    <string name="developer_section_adb">无线调试 ADB（自研协议）</string>
+    <string name="developer_adb_note">应用自带完整 ADB 客户端实现（TLS 1.3、SPAKE2 配对、AES-128-GCM、sync 文件推送），不依赖 Shizuku；Shizuku 可用时安装设置页会自动隐藏此入口，仅在此处保留。</string>
     <string name="developer_section_custom_sources">自定义源</string>
     <string name="developer_custom_source_manage">管理自定义源与扩展</string>
     <string name="developer_custom_source_manage_summary">安装、刷新或删除声明式 JSON 扩展源</string>
@@ -598,4 +610,203 @@
     <string name="developer_logs_copy">复制日志</string>
     <string name="developer_logs_clear">清空日志</string>
     <string name="developer_logs_empty">暂无日志</string>
+    <!-- 安装方式：ADB（无线调试） -->
+    <string name="install_mode_adb">无线 ADB</string>
+    <string name="install_error_no_adb">无线 ADB 未连接：请先在「设置 → 开发者设置 → 无线调试 ADB」完成配对并发现连接端口</string>
+    <string name="wireless_adb_title">无线调试 ADB</string>
+    <string name="wireless_adb_settings_summary">应用自研 ADB 协议：配对码配对、连接并静默安装</string>
+    <string name="wireless_adb_self_title">自研无线 ADB</string>
+    <string name="wireless_adb_paired_at">已配对 · %1$s:%2$d</string>
+    <string name="wireless_adb_unpaired">未配对</string>
+    <string name="wireless_adb_self_note">自研 ADB 与 Shizuku 完全独立：使用应用自己生成的密钥完成配对、TLS 连接与安装命令执行；服务运行在 shell（uid 2000），可安装/卸载应用，不能修改系统分区。</string>
+    <string name="wireless_adb_pair_section">第一步：配对设备</string>
+    <string name="wireless_adb_pair_host">配对地址（IP）</string>
+    <string name="wireless_adb_pair_port">配对端口</string>
+    <string name="wireless_adb_pair_code">配对码（6 位）</string>
+    <string name="wireless_adb_discovered">已发现 %1$s</string>
+    <string name="wireless_adb_not_discovered">暂未发现服务，请打开系统无线调试后重试</string>
+    <string name="wireless_adb_busy">处理中…</string>
+    <string name="wireless_adb_pair_action">开始配对</string>
+    <string name="wireless_adb_pair_invalid">请填写正确的配对地址与端口</string>
+    <string name="wireless_adb_pair_code_missing">请填写配对码</string>
+    <string name="wireless_adb_pair_success">配对成功，正在等待发现连接端口…</string>
+    <string name="wireless_adb_pair_fail">配对失败：%1$s</string>
+    <string name="wireless_adb_pairing_hint">推荐用上方「通知栏配对」：打开系统「无线调试 → 使用配对码配对设备」后，在下拉通知里直接输入 6 位配对码即可。也可在下面手动填写地址、端口与配对码后点「开始配对」。</string>
+    <string name="wireless_adb_connect_section">第二步：连接与验证</string>
+    <string name="wireless_adb_connect_endpoint">连接端口（mDNS）</string>
+    <string name="wireless_adb_test_summary">执行 id / getprop 验证通道是否可用</string>
+    <string name="wireless_adb_forget">忘记已保存的配对信息</string>
+    <string name="wireless_adb_forget_summary">清除本机保存的连接地址与设备 GUID</string>
+    <string name="wireless_adb_forgotten">已清除保存的配对信息</string>
+    <string name="wireless_adb_connect_note">配对只需一次；重启或切换 Wi-Fi 后连接端口会变化，本页在前台时会自动重新发现并更新已保存的端口。</string>
+    <string name="wireless_adb_self_step_1">打开「开发者选项」与「无线调试」开关（需连接 Wi-Fi）。</string>
+    <string name="wireless_adb_self_step_2">点「使用配对码配对设备」，保持系统弹窗不要关闭。</string>
+    <string name="wireless_adb_self_step_3">回到本页：确认配对地址/端口已自动填入，输入 6 位配对码后点「开始配对」。</string>
+    <string name="wireless_adb_self_step_4">配对成功后等待发现连接端口，点「测试连接」看到 uid=2000 即表示通道可用；随后在安装设置或开发者设置中把安装方式设为「无线 ADB」或保持「自动」。</string>
+
+    <!-- 无线调试 ADB -->
+    <string name="wireless_adb_status_title">状态</string>
+    <string name="wireless_adb_not_installed">未安装 Shizuku</string>
+    <string name="wireless_adb_running">服务运行中</string>
+    <string name="wireless_adb_not_running">服务未运行</string>
+    <string name="wireless_adb_permission">ADB 权限</string>
+    <string name="wireless_adb_granted">已授权</string>
+    <string name="wireless_adb_not_granted">未授权</string>
+    <string name="wireless_adb_request">请求授权</string>
+    <string name="wireless_adb_open_manager">打开 Shizuku 管理器</string>
+    <string name="wireless_adb_open_dev">打开开发者选项</string>
+    <string name="wireless_adb_test">测试 ADB 权限</string>
+    <string name="wireless_adb_test_result">执行结果：%1$s</string>
+    <string name="wireless_adb_steps_title">完整流程</string>
+    <string name="wireless_adb_step_1">打开「开发者选项」：设置 → 关于手机（小米是「我的设备 → 全部参数与信息」）→ 连点版本号 / OS 版本 7 次。</string>
+    <string name="wireless_adb_step_2">进入「无线调试」并打开开关（需连着 Wi-Fi；小米还要顺手开「USB 调试（安全设置）」）。</string>
+    <string name="wireless_adb_step_3">点「使用配对码配对设备」，系统弹出 6 位配对码和 IP:端口，先别关这个弹窗。</string>
+    <string name="wireless_adb_step_4">在 Shizuku 里点「配对」开始搜索配对服务，然后下拉通知栏，把 6 位配对码填进 Shizuku 的通知里。</string>
+    <string name="wireless_adb_step_5">配对成功后回到 Shizuku 点「启动」，状态显示「Shizuku 正在运行」。</string>
+    <string name="wireless_adb_step_6">回到本页：「请求授权」→「测试 ADB 权限」通过 → 安装方式选「ADB（无线调试）」。</string>
+    <string name="wireless_adb_mode_hint">未使用 ADB 通道 · 点此切换</string>
+
+    <!-- 安装包缓存 -->
+    <string name="apk_cache_title">安装包缓存</string>
+    <string name="apk_cache_enabled">保留已下载安装包</string>
+    <string name="apk_cache_enabled_summary">安装中误关应用或进程被回收后，可直接复用已下载的包</string>
+    <string name="apk_cache_limit">缓存上限</string>
+    <string name="apk_cache_limit_value">%1$d MB</string>
+    <string name="apk_cache_usage">已占用空间</string>
+    <string name="apk_cache_clear_action">点击清理</string>
+    <string name="apk_cache_note">超出上限时按最久未使用淘汰；清理不会影响已安装的应用。</string>
+    <string name="apk_cache_cleared">缓存已清理，释放 %1$s</string>
+
+    <!-- 引导：权限 -->
+    <string name="onboarding_step_permissions_title">必要权限</string>
+    <string name="onboarding_step_permissions_summary">补齐下面几项，安装与后台更新才不会被系统打断</string>
+    <string name="onboarding_perm_notifications">通知权限</string>
+    <string name="onboarding_perm_notifications_summary">下载与安装的进度、结果提示</string>
+    <string name="onboarding_perm_install">安装未知应用</string>
+    <string name="onboarding_perm_install_summary">把安装包交给系统安装器所必需</string>
+    <string name="onboarding_perm_battery">忽略电池优化</string>
+    <string name="onboarding_perm_battery_summary">息屏时长时间下载不被系统掐断</string>
+    <string name="onboarding_perm_adb">无线调试 ADB</string>
+    <string name="onboarding_perm_adb_summary">可选：无需 root 的静默安装（经 Shizuku）</string>
+    <string name="onboarding_perm_granted">已授权</string>
+    <string name="onboarding_perm_action">去授权</string>
+    <string name="onboarding_perm_open_adb">去设置</string>
+    <string name="onboarding_perm_note">这些开关都在系统层面生效：通知用于进度提醒，安装未知应用用于拉起系统安装器，忽略电池优化避免息屏时下载被中断；无线调试 ADB 是可选项，用于免 root 的静默安装。</string>    <string name="wireless_adb_dev_options">开发者选项</string>
+    <string name="wireless_adb_wireless_debugging">无线调试</string>
+    <string name="wireless_adb_enabled">已开启</string>
+    <string name="wireless_adb_disabled">未开启</string>
+    <string name="wireless_adb_check">点此查看</string>
+    <string name="wireless_adb_open_wireless">打开无线调试设置</string>
+    <string name="wireless_adb_open_shizuku">打开 Shizuku 配对</string>
+    <string name="wireless_adb_install_shizuku">安装 Shizuku</string>
+    <string name="wireless_adb_open_result_wireless">已打开无线调试页面：打开开关 → 使用配对码配对设备</string>
+    <string name="wireless_adb_open_result_developer">本机没有独立的无线调试页面，已打开开发者选项：点「无线调试」进入</string>
+    <string name="wireless_adb_open_result_settings">已打开系统设置：请进入开发者选项 → 无线调试</string>
+    <string name="wireless_adb_open_failed">没有找到可用的设置页面</string>
+    <string name="wireless_adb_miui_tip">小米 / Redmi：需把通知样式改成「原生样式」，否则 Shizuku 的配对通知里无法输入配对码。</string>
+    <string name="install_already_running">%1$s 正在下载或安装中</string>
+    <string name="install_cancel">取消</string>
+    <string name="install_pause">暂停</string>
+    <string name="install_resume">继续</string>
+    <string name="install_cancel_done">已取消 %1$s</string>
+<!-- 无线 ADB 通知栏配对 -->
+    <string name="wireless_adb_notify_title">通知栏配对（推荐）</string>
+    <string name="wireless_adb_notify_summary">自动发现配对服务；打开系统配对弹窗后，下拉通知栏直接输入 6 位配对码，无需手动填地址与端口</string>
+    <string name="wireless_adb_notify_start">开启通知栏配对</string>
+    <string name="wireless_adb_notify_permission">需要通知权限才能显示配对输入框</string>
+    <string name="wireless_adb_local_network_denied">需要本地网络权限才能发现无线调试配对服务</string>
+    <string name="wireless_adb_notify_started">已开始搜索配对服务，请打开系统的「使用配对码配对设备」</string>
+    <string name="adb_pairing_channel_name">无线 ADB 配对</string>
+    <string name="adb_pairing_channel_desc">无线调试配对码输入与配对结果通知</string>
+    <string name="adb_pairing_searching_title">正在搜索无线调试配对服务…</string>
+    <string name="adb_pairing_searching_text">请打开 设置 → 无线调试 → 使用配对码配对设备，配对服务出现后这里会变成输入框</string>
+    <string name="adb_pairing_action_stop">停止搜索</string>
+    <string name="adb_pairing_found_title">已找到配对服务，点击输入配对码</string>
+    <string name="adb_pairing_found_text">不要关闭系统配对弹窗：点下方「输入配对码」，填入弹窗上的 6 位数字并发送</string>
+    <string name="adb_pairing_input_label">6 位配对码</string>
+    <string name="adb_pairing_action_input">输入配对码</string>
+    <string name="adb_pairing_input_invalid">配对码应为 6 位数字，请重新输入</string>
+    <string name="adb_pairing_working_title">正在配对…</string>
+    <string name="adb_pairing_success_title">配对成功</string>
+    <string name="adb_pairing_success_text">已自动保存连接端点，回到 QM Updater 即可测试连接或静默安装</string>
+    <string name="adb_pairing_success_text_no_endpoint">配对成功，请回到 QM Updater 等待发现连接端口</string>
+    <string name="adb_pairing_fail_title">配对失败</string>
+    <string name="adb_pairing_fail_text">配对码错误或系统配对弹窗已关闭，请重新打开配对弹窗后再点「重新搜索」</string>
+    <string name="adb_pairing_action_retry">重新搜索</string>
+    <string name="wireless_adb_note">ADB 通道以 shell 用户（uid 2000）身份运行：可安装/卸载应用，不能修改系统分区，所有操作都在本机完成。配对只需一次，重启后需在 Shizuku 中重新点「启动」。</string>
+    <string name="download_card_updating_version">正在更新 %1$s 版本</string>
+    <string name="download_card_hint_downloading">正在下载 %1$d%% · %2$s / %3$s</string>
+    <string name="download_card_hint_downloading_unknown">正在下载 · 已下载 %1$s</string>
+    <string name="download_card_hint_connecting">正在连接下载服务器…</string>
+    <string name="download_card_hint_paused">已暂停 %1$d%% · 点击继续</string>
+    <string name="download_card_hint_paused_unknown">已暂停 · 点击继续</string>
+    <string name="download_card_hint_installing">正在安装…</string>
+    <string name="download_card_hint_installing_pct">正在安装 %1$d%%</string>
+    <string name="diagnostics_progress">正在测速 %1$d / %2$d</string>
+    <string name="diagnostics_summary_usable">可用 %1$d / %2$d 条线路</string>
+    <string name="diagnostics_elapsed">用时 %1$d ms</string>
+    <string name="diagnostics_timeout">连接超时</string>
+    <string name="diagnostics_dns_error">域名解析失败</string>
+    <string name="diagnostics_connect_error">连接失败</string>
+    <string name="diagnostics_tls_error">TLS 握手失败</string>
+    <string name="diagnostics_probe_failed">请求失败</string>
+    <string name="diagnostics_optimize_done_none">没有找到更快的线路，保持当前设置</string><string name="install_banner_position">下载通知栏位置</string>
+    <string name="install_banner_position_summary">正在下载或安装应用时，全局进度卡的显示位置</string>
+    <string name="install_banner_position_bottom">底部（默认）</string>
+    <string name="install_banner_position_top">顶部</string>
+    <string name="install_banner_paused">已暂停 · %1$d%%</string>
+    <string name="install_banner_paused_unknown">已暂停</string>
+<string name="ignored_apps_title">已忽略的应用</string>
+    <string name="ignored_apps_entry_empty">暂无</string>
+    <string name="ignored_apps_entry_count">已忽略 %1$d 个</string>
+    <string name="ignored_apps_note">被忽略的应用不参与更新检查与批量更新，取消忽略后会恢复检查。</string>
+    <string name="ignored_apps_empty">暂无已忽略的应用</string>
+    <string name="ignored_apps_not_installed">未安装</string>
+    <string name="ignored_apps_unignore">取消忽略</string>
+
+    <!-- 预测性返回 -->
+    <string name="predictive_back_group">预测性返回</string>
+    <string name="predictive_back_style">动画风格</string>
+    <string name="predictive_back_style_summary">作用于应用内页面返回转场</string>
+    <string name="predictive_back_style_follow">跟随风格</string>
+    <string name="predictive_back_style_aosp">AOSP</string>
+    <string name="predictive_back_style_miuix">Miuix</string>
+    <string name="predictive_back_style_release">释放</string>
+    <string name="predictive_back_direction">退出方向</string>
+    <string name="predictive_back_direction_summary">返回时页面滑出的方向</string>
+    <string name="predictive_back_direction_follow">跟随手势</string>
+    <string name="predictive_back_direction_left">始终向左</string>
+    <string name="predictive_back_direction_right">始终向右</string>
+    <string name="predictive_back_intensity">动画强度</string>
+    <string name="predictive_back_note">预测性返回跟随系统手势进度；根页面返回桌面由系统动画处理。跟随风格下 Miuix 前端使用 Miuix 动画，Liquid Glass 前端使用释放动画。</string>
+
+    <!-- Play 源 -->
+    <string name="play_settings_group">Play 源设置</string>
+    <string name="play_region">Play 商店地区</string>
+    <string name="play_region_summary">决定 Play 请求的地区；默认跟随系统</string>
+    <string name="play_region_auto">跟随系统</string>
+    <string name="play_region_note">Play 源使用匿名会话，无需也不会登录 Google 账号；若应用未在当前地区开放会自动阻止下载并提示可用地区，避免因跨区下载触发账号风控。</string>
+
+    <!-- 滑动风格与刷新率 -->
+    <string name="scroll_style_group">滑动风格</string>
+    <string name="scroll_style">滑动风格</string>
+    <string name="scroll_style_summary">回弹阻尼与惯性手感</string>
+    <string name="scroll_style_classic">经典</string>
+    <string name="scroll_style_ios">iOS</string>
+    <string name="scroll_style_custom">自定义</string>
+    <string name="scroll_resistance">边缘阻尼</string>
+    <string name="scroll_max_fraction">最大回弹幅度</string>
+    <string name="scroll_stiffness">回弹速度</string>
+    <string name="scroll_stiffness_value">%1$d</string>
+    <string name="scroll_fling_bounce">惯性回弹力度</string>
+    <string name="scroll_style_note">经典使用系统自带的边缘回弹效果；iOS 使用橡皮筋阻尼与弹簧回弹；自定义可调整阻尼、最大回弹幅度、回弹速度与惯性回弹力度。</string>
+    <string name="display_group">显示与流畅度</string>
+    <string name="high_refresh_rate">高刷新率模式</string>
+    <string name="high_refresh_rate_summary">自动选择屏幕支持的最高刷新率（如 120Hz / 144Hz），关闭后跟随系统</string>
+    <string name="high_refresh_rate_note">应用在前台时使用屏幕支持的最高刷新率显示模式，可提升滑动与动画流畅度，可能增加耗电。</string>
+
+    <!-- 开发者诊断 -->
+    <string name="developer_display_refresh_rate">显示刷新率</string>
+    <string name="developer_cpu_topology">CPU 拓扑与线程调度</string>
+    <string name="refresh_rate_summary_value">当前 %1$s Hz · 最高 %2$s Hz · 支持 %3$s Hz</string>
 </resources>

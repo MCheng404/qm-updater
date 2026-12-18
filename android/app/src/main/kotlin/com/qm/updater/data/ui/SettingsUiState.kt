@@ -61,6 +61,8 @@ data class SettingsSnapshot(
 	val floatingBottomBar: Boolean = true,
 	/** 底栏右侧独立搜索按钮（iOS 风格，仅悬浮底栏可用，默认关闭）。 */
 	val dockSearchButton: Boolean = false,
+	/** 下载/安装全局通知栏位置：0 = 底部（默认），1 = 顶部。 */
+	val installBannerPosition: Int = 0,
 	/** 更新卡片中的来源列表是否始终展开（默认折叠为展开按钮）。 */
 	val updateSourcesAlwaysExpanded: Boolean = false,
 	/** 首次启动引导设置是否已完成（设置页可重新打开向导）。 */
@@ -95,10 +97,34 @@ data class SettingsSnapshot(
 	val wallpaperBlurRadius: Int = 64,
 	/** 应用图标圆角占比（10..50%）。 */
 	val appIconCorner: Int = 28,
+	/** 预测性返回动画风格：0 跟随风格 / 1 AOSP / 2 Miuix / 3 释放。 */
+	val predictiveBackStyle: Int = 0,
+	/** 页面退出方向：0 跟随手势 / 1 始终向左 / 2 始终向右。 */
+	val predictiveBackDirection: Int = 0,
+	/** 预测性返回动画强度百分比（50..150）。 */
+	val predictiveBackIntensity: Int = 100,
+	/** 全局滚动风格：0 经典 / 1 iOS（默认）/ 2 自定义。 */
+	val scrollStyle: Int = 1,
+	/** 自定义滑动：边缘阻尼百分比（20..90）。 */
+	val scrollBounceResistance: Int = 56,
+	/** 自定义滑动：最大回弹幅度百分比（8..40）。 */
+	val scrollBounceMaxFraction: Int = 22,
+	/** 自定义滑动：回弹刚度（180..900）。 */
+	val scrollBounceStiffness: Int = 420,
+	/** 自定义滑动：惯性回弹力度百分比（0..15）。 */
+	val scrollFlingBounce: Int = 6,
+	/** 高刷新率模式：自动选择屏幕支持的最高刷新率。 */
+	val highRefreshRate: Boolean = true,
+	/** Play 商店请求地区代码（空串 = 跟随系统区域）。 */
+	val playRegion: String = "",
 
 	// 下载加速
 	val downloadMultiThread: Boolean = true,
 	val downloadThreads: Int = 4,
+	/** 是否保留已下载的安装包（命中缓存可跳过重复下载）。 */
+	val apkCacheEnabled: Boolean = true,
+	/** 安装包缓存上限（MB）。 */
+	val apkCacheLimitMb: Int = 1024,
 
 	// 定时检查
 	val enableAlarm: Boolean = false,

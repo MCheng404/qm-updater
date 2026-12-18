@@ -46,6 +46,10 @@ class App : Application(), SingletonImageLoader.Factory, KoinComponent {
 		runCatching { Migrations.run(get()) }
 			.onFailure { Log.e("App", "配置迁移失败。", it) }
 
+		// 预热 CPU 拓扑探测（识别大小核簇），供下载/校验/网络线程池自适应绑定
+		runCatching { com.qm.updater.util.sched.QmScheduler.warmUp() }
+			.onFailure { Log.w("App", "线程调度器预热失败", it) }
+
 		// 装/卸/更新应用后让应用清单缓存失效。
 		// 用广播而不是在每个安装调用点手写 invalidate()：安装路径有多条
 		// （Root 静默 / 会话安装 / MCP 远程安装），漏掉任何一条都会读到过期清单。
@@ -78,6 +82,12 @@ class App : Application(), SingletonImageLoader.Factory, KoinComponent {
 				this,
 				object : android.content.BroadcastReceiver() {
 					override fun onReceive(ctx: android.content.Context?, intent: android.content.Intent?) {
+						runCatching {
+							val pkg = intent?.data?.schemeSpecificPart
+							if (!pkg.isNullOrBlank()) {
+								com.qm.updater.ui.component.evictInstalledIconCache(this@App, pkg)
+							}
+						}.onFailure { Log.w("App", "图标缓存失效失败", it) }
 						runCatching { get<com.qm.updater.repository.AppsRepository>().invalidate() }
 							.onFailure { Log.w("App", "应用清单缓存失效失败", it) }
 					}

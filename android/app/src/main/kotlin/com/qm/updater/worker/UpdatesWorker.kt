@@ -30,7 +30,7 @@ class UpdatesWorker(
         fun launch(workManager: WorkManager) {
             val request = PeriodicWorkRequestBuilder<UpdatesWorker>(getDays(), TimeUnit.DAYS)
                 .setInitialDelay(
-                    millisUntilHour(prefs.alarmHour.get()) + randomDelay(),
+                    (millisUntilHour(prefs.alarmHour.get()) + randomDelay()).coerceAtLeast(0L),
                     TimeUnit.MILLISECONDS
                 ).build()
             workManager.enqueueUniquePeriodicWork(TAG, ExistingPeriodicWorkPolicy.UPDATE, request)
@@ -53,12 +53,19 @@ class UpdatesWorker(
     private val notification: UpdatesNotification by inject()
 
     override suspend fun doWork(): Result {
-        updatesRepository.updates().collect { scan ->
-            if (scan.updates.isNotEmpty()) {
-                notification.showUpdateNotification(scan.updates.size)
+        return try {
+            updatesRepository.updates().collect { scan ->
+                if (scan.updates.isNotEmpty()) {
+                    notification.showUpdateNotification(scan.updates.size)
+                }
             }
+            Result.success()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (t: Throwable) {
+            android.util.Log.e(TAG, "定时检查更新失败。", t)
+            Result.retry()
         }
-        return Result.success()
     }
 
 }

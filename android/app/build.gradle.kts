@@ -44,6 +44,14 @@ android {
     // targetSdk 保持 37，不影响运行时行为。
     compileSdk = 37
     compileSdkMinor = 2
+    // 自研 JNI 线程亲和性调度（src/main/cpp/qmsched.c）：使用本机已安装的 NDK 27 + CMake 3.22.1
+    ndkVersion = "27.2.12479018"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 
     val buildNumber = System.getenv("BUILD_NUMBER").orEmpty()
     val buildVersion = System.getenv("BUILD_VERSION").orEmpty()
@@ -211,12 +219,8 @@ dependencies {
     // java-string-similarity：Jaro-Winkler 相似度用于搜索拼写容错（遮挡字符顺序写错等情况）
     implementation("info.debatty:java-string-similarity:$stringSimilarityVersion")
 
-    // Yukitoki Download Manager —— GitHub 开源多线程分段下载加速（HTTP Range 并行分块 + 自动回退单流，
-    // 3 次指数退避重试、空闲超时、SHA-256 校验；Apache-2.0）。用于前台/后台安装的下载后端，
-    // 默认开启 4 线程分段（设置中 2–8 可调）。Ktor OkHttp 引擎复用项目现有 OkHttp 5.5.1 网络栈
-    // （镜像改写 / 代理 / UA 拦截器全部继承）。
-    implementation("io.github.darkryh.yukitoki:download-manager:1.0.0-beta08")
-    implementation("io.ktor:ktor-client-okhttp:3.6.3")
+    // 下载引擎为自研实现（com.qm.updater.download）：OkHttp + 协程 + HTTP Range 分段，
+    // 不再依赖第三方下载管理器，镜像改写 / 代理 / UA 拦截器由项目自身 OkHttpClient 直接生效。
     implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
@@ -236,6 +240,8 @@ dependencies {
     implementation("io.insert-koin:koin-android:4.2.2")
     implementation("io.insert-koin:koin-androidx-compose:4.2.2")
     implementation("org.jsoup:jsoup:1.24.1")
+    // 自研无线 ADB：需要 Conscrypt 的 exportKeyingMaterial（TLS 1.3 导出密钥材料做 SPAKE2 密码）
+    implementation("org.conscrypt:conscrypt-android:2.10.0")
 
     testImplementation("junit:junit:4.13.2")
 

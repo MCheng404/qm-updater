@@ -56,15 +56,50 @@ class InstallLog {
         if (id != 0) emitStatus(AppInstallStatus(false, id, snack = false, message = App.instance.getString(R.string.install_error_cancelled)))
     }
 
-    /** 开始一次安装（下载前调用），驱动底栏上方的全局进度条出现。 */
-    fun markStarted(id: Int, appName: String) {
+    /** 开始一次安装（下载前调用），驱动全局下载通知栏出现。 */
+    fun markStarted(
+        id: Int,
+        appName: String,
+        packageName: String = "",
+        iconUri: android.net.Uri = android.net.Uri.EMPTY,
+        version: String = ""
+    ) {
         currentInstallId = id
         activeInstall.value = ActiveInstallState(
             id = id,
             appName = appName.ifBlank { App.instance.getString(R.string.install_banner_unknown_app) },
             progress = 0L,
-            total = 0L
+            total = 0L,
+            packageName = packageName,
+            iconUri = iconUri,
+            version = version,
+            phase = com.qm.updater.data.ui.InstallBannerPhase.DOWNLOADING
         )
+    }
+
+    /** 下载完成进入安装阶段。 */
+    fun markInstalling(id: Int) {
+        val current = activeInstall.value
+        if (current != null && current.id == id) {
+            activeInstall.value = current.copy(
+                phase = com.qm.updater.data.ui.InstallBannerPhase.INSTALLING,
+                total = if (current.total > 0L) current.total else current.progress
+            )
+        }
+    }
+
+    /** 暂停 / 继续下载时刷新通知栏阶段。 */
+    fun markPaused(id: Int, paused: Boolean) {
+        val current = activeInstall.value
+        if (current != null && current.id == id) {
+            activeInstall.value = current.copy(
+                phase = if (paused) {
+                    com.qm.updater.data.ui.InstallBannerPhase.PAUSED
+                } else {
+                    com.qm.updater.data.ui.InstallBannerPhase.DOWNLOADING
+                }
+            )
+        }
     }
 
     fun emitStatus(newStatus: AppInstallStatus) {

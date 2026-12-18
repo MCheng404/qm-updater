@@ -24,14 +24,19 @@ class AppsViewModel(
 	private val mutex = Mutex()
 	private val state = MutableStateFlow<AppsUiState>(buildLoadingState())
 	private val refreshing = MutableStateFlow(false)
+	private val ignored = MutableStateFlow(prefs.ignoredApps.get())
 
 	fun state(): StateFlow<AppsUiState> = state
 
 	fun refreshing(): StateFlow<Boolean> = refreshing.asStateFlow()
 
+	/** 当前被忽略的应用包名列表（设置里的「已忽略的应用」页面共享此状态）。 */
+	fun ignoredPackages(): StateFlow<List<String>> = ignored.asStateFlow()
+
 	fun refresh(load: Boolean = true) = viewModelScope.launch(Dispatchers.IO) {
 		mutex.withLock {
 			refreshing.value = true
+			ignored.value = prefs.ignoredApps.get()
 			try {
 				if (load) state.value = buildLoadingState()
 				badger.changeAppsBadge("")
@@ -79,9 +84,22 @@ class AppsViewModel(
 	fun confirmIgnore(): Boolean = prefs.confirmIgnore.get()
 
 	fun ignore(packageName: String) = viewModelScope.launch(Dispatchers.IO) {
-		val ignored = prefs.ignoredApps.get().toMutableList()
-		if (ignored.contains(packageName)) ignored.remove(packageName) else ignored.add(packageName)
-		prefs.ignoredApps.put(ignored)
+		val current = prefs.ignoredApps.get()
+		val updated = if (current.contains(packageName)) {
+			current.filterNot { it == packageName }
+		} else {
+			current + packageName
+		}
+		prefs.ignoredApps.put(updated)
+		ignored.value = updated
+		refresh(false)
+	}
+
+	/** 取消忽略指定应用（供设置里的「已忽略的应用」页面调用）。 */
+	fun unignore(packageName: String) = viewModelScope.launch(Dispatchers.IO) {
+		val updated = prefs.ignoredApps.get().filterNot { it == packageName }
+		prefs.ignoredApps.put(updated)
+		ignored.value = updated
 		refresh(false)
 	}
 

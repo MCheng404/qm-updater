@@ -26,3 +26,6 @@
 # 实测 get_root_status 返回的是 {"a":true,"b":"..."}，客户端按 available/detail 解析必然失败。
 # debug 包不混淆，所以这个问题只在正式包里出现。
 -keep class com.qm.updater.util.mcp.** { *; }
+
+# JNI 线程亲和性调度：类名/方法名参与 JNI 符号查找，禁止 R8 重命名
+-keep class com.qm.updater.util.sched.SchedulerNative { *; }

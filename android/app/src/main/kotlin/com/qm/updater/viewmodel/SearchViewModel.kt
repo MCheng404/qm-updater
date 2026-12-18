@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.qm.updater.data.ui.AppInstallProgress
 import com.qm.updater.data.ui.SearchUiState
 import com.qm.updater.data.ui.removeId
+import com.qm.updater.data.ui.setInstallFlags
 import com.qm.updater.data.ui.setIsInstalling
 import com.qm.updater.data.ui.setProgress
 import com.qm.updater.repository.SearchRepository
@@ -11,6 +12,7 @@ import com.qm.updater.util.Downloader
 import com.qm.updater.util.InstallLog
 import com.qm.updater.util.SessionInstaller
 import com.qm.updater.util.SnackBar
+import com.qm.updater.util.ApkCache
 import com.qm.updater.util.Stringer
 import com.qm.updater.util.UpdatesNotification
 import com.qm.updater.prefs.Prefs
@@ -29,8 +31,9 @@ class SearchViewModel(
 	snackBar: SnackBar,
 	stringer: Stringer,
 	installLog: InstallLog,
-	notification: UpdatesNotification
-) : InstallViewModel(downloader, installer, prefs, snackBar, stringer, installLog, notification) {
+	notification: UpdatesNotification,
+	cache: ApkCache
+) : InstallViewModel(downloader, installer, prefs, snackBar, stringer, installLog, notification, cache) {
 
 	private val state = MutableStateFlow<SearchUiState>(SearchUiState.Empty)
 	private var searchJob: Job? = null
@@ -91,6 +94,18 @@ class SearchViewModel(
 	override fun onInstallingChanged(id: Int, installing: Boolean) {
 		state.value = SearchUiState.Success(
 			state.value.mutableUpdates().setIsInstalling(id, installing)
+		)
+	}
+
+	override fun onPausedChanged(id: Int, paused: Boolean) {
+		state.value = SearchUiState.Success(
+			state.value.mutableUpdates().setInstallFlags(id, paused = paused)
+		)
+	}
+
+	override fun onDownloadingChanged(id: Int, downloading: Boolean) {
+		state.value = SearchUiState.Success(
+			state.value.mutableUpdates().setInstallFlags(id, downloading = downloading)
 		)
 	}
 

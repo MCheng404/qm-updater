@@ -227,6 +227,122 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 				}
 			}
 
+			// 滑动风格：经典（系统）/ iOS 橡皮筋回弹（默认）/ 自定义物理参数
+			item {
+				UiSectionTitle(stringResource(R.string.scroll_style_group))
+				UiGroup {
+					UiDropdownRow(
+						title = stringResource(R.string.scroll_style),
+						summary = stringResource(R.string.scroll_style_summary),
+						items = listOf(
+							stringResource(R.string.scroll_style_classic),
+							stringResource(R.string.scroll_style_ios),
+							stringResource(R.string.scroll_style_custom)
+						),
+						selectedIndex = s.scrollStyle.coerceIn(0, 2),
+						onSelectedIndexChange = vm::setScrollStyle
+					)
+					if (s.scrollStyle == 2) {
+						UiSliderRow(
+							title = stringResource(R.string.scroll_resistance),
+							summary = stringResource(R.string.appearance_percent_value, s.scrollBounceResistance),
+							value = s.scrollBounceResistance.toFloat().coerceIn(
+								AppearanceLimits.SCROLL_RESISTANCE_MIN.toFloat(),
+								AppearanceLimits.SCROLL_RESISTANCE_MAX.toFloat()
+							),
+							onValueChange = { vm.setScrollBounceResistance(it.roundToInt()) },
+							valueRange = AppearanceLimits.SCROLL_RESISTANCE_MIN.toFloat()..AppearanceLimits.SCROLL_RESISTANCE_MAX.toFloat()
+						)
+						UiSliderRow(
+							title = stringResource(R.string.scroll_max_fraction),
+							summary = stringResource(R.string.appearance_percent_value, s.scrollBounceMaxFraction),
+							value = s.scrollBounceMaxFraction.toFloat().coerceIn(
+								AppearanceLimits.SCROLL_MAX_FRACTION_MIN.toFloat(),
+								AppearanceLimits.SCROLL_MAX_FRACTION_MAX.toFloat()
+							),
+							onValueChange = { vm.setScrollBounceMaxFraction(it.roundToInt()) },
+							valueRange = AppearanceLimits.SCROLL_MAX_FRACTION_MIN.toFloat()..AppearanceLimits.SCROLL_MAX_FRACTION_MAX.toFloat()
+						)
+						UiSliderRow(
+							title = stringResource(R.string.scroll_stiffness),
+							summary = stringResource(R.string.scroll_stiffness_value, s.scrollBounceStiffness),
+							value = s.scrollBounceStiffness.toFloat().coerceIn(
+								AppearanceLimits.SCROLL_STIFFNESS_MIN.toFloat(),
+								AppearanceLimits.SCROLL_STIFFNESS_MAX.toFloat()
+							),
+							onValueChange = { vm.setScrollBounceStiffness(it.roundToInt()) },
+							valueRange = AppearanceLimits.SCROLL_STIFFNESS_MIN.toFloat()..AppearanceLimits.SCROLL_STIFFNESS_MAX.toFloat()
+						)
+						UiSliderRow(
+							title = stringResource(R.string.scroll_fling_bounce),
+							summary = stringResource(R.string.appearance_percent_value, s.scrollFlingBounce),
+							value = s.scrollFlingBounce.toFloat().coerceIn(
+								AppearanceLimits.SCROLL_FLING_BOUNCE_MIN.toFloat(),
+								AppearanceLimits.SCROLL_FLING_BOUNCE_MAX.toFloat()
+							),
+							onValueChange = { vm.setScrollFlingBounce(it.roundToInt()) },
+							valueRange = AppearanceLimits.SCROLL_FLING_BOUNCE_MIN.toFloat()..AppearanceLimits.SCROLL_FLING_BOUNCE_MAX.toFloat()
+						)
+					}
+				}
+				UiNote(stringResource(R.string.scroll_style_note))
+			}
+
+			// 显示与流畅度：最高刷新率显示模式
+			item {
+				UiSectionTitle(stringResource(R.string.display_group))
+				UiGroup {
+					UiSwitchRow(
+						title = stringResource(R.string.high_refresh_rate),
+						summary = stringResource(R.string.high_refresh_rate_summary),
+						checked = s.highRefreshRate,
+						onCheckedChange = vm::setHighRefreshRate
+					)
+				}
+				UiNote(stringResource(R.string.high_refresh_rate_note))
+			}
+
+			// 预测性返回：动画风格、退出方向与强度（默认跟随当前前端）
+			item {
+				UiSectionTitle(stringResource(R.string.predictive_back_group))
+				UiGroup {
+					UiDropdownRow(
+						title = stringResource(R.string.predictive_back_style),
+						summary = stringResource(R.string.predictive_back_style_summary),
+						items = listOf(
+							stringResource(R.string.predictive_back_style_follow),
+							stringResource(R.string.predictive_back_style_aosp),
+							stringResource(R.string.predictive_back_style_miuix),
+							stringResource(R.string.predictive_back_style_release)
+						),
+						selectedIndex = s.predictiveBackStyle.coerceIn(0, 3),
+						onSelectedIndexChange = vm::setPredictiveBackStyle
+					)
+					UiDropdownRow(
+						title = stringResource(R.string.predictive_back_direction),
+						summary = stringResource(R.string.predictive_back_direction_summary),
+						items = listOf(
+							stringResource(R.string.predictive_back_direction_follow),
+							stringResource(R.string.predictive_back_direction_left),
+							stringResource(R.string.predictive_back_direction_right)
+						),
+						selectedIndex = s.predictiveBackDirection.coerceIn(0, 2),
+						onSelectedIndexChange = vm::setPredictiveBackDirection
+					)
+					UiSliderRow(
+						title = stringResource(R.string.predictive_back_intensity),
+						summary = stringResource(R.string.appearance_percent_value, s.predictiveBackIntensity),
+						value = s.predictiveBackIntensity.toFloat().coerceIn(
+							AppearanceLimits.PREDICTIVE_INTENSITY_MIN.toFloat(),
+							AppearanceLimits.PREDICTIVE_INTENSITY_MAX.toFloat()
+						),
+						onValueChange = { vm.setPredictiveBackIntensity(it.roundToInt()) },
+						valueRange = AppearanceLimits.PREDICTIVE_INTENSITY_MIN.toFloat()..AppearanceLimits.PREDICTIVE_INTENSITY_MAX.toFloat()
+					)
+				}
+				UiNote(stringResource(R.string.predictive_back_note))
+			}
+
 			// 模糊与遮罩：Miuix 顶栏 / 底栏的 Haze 参数（原硬编码 26/28dp、0.72、0.6）
 			item {
 				UiSectionTitle(stringResource(R.string.ui_group_blur))
@@ -352,6 +468,19 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 						checked = floatingBarActive && s.dockSearchButton,
 						enabled = floatingBarActive,
 						onCheckedChange = vm::setDockSearchButton
+					)
+					UiDropdownRow(
+						title = stringResource(R.string.install_banner_position),
+						summary = stringResource(R.string.install_banner_position_summary),
+						items = listOf(
+							stringResource(R.string.install_banner_position_bottom),
+							stringResource(R.string.install_banner_position_top)
+						),
+						selectedIndex = s.installBannerPosition.coerceIn(
+							com.qm.updater.data.ui.InstallBannerPosition.BOTTOM,
+							com.qm.updater.data.ui.InstallBannerPosition.MAX
+						),
+						onSelectedIndexChange = vm::setInstallBannerPosition
 					)
 				}
 			}

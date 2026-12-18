@@ -286,7 +286,7 @@ class XiaomiRepository(
 				"appId" to appId, "pName" to packageName, "packageName" to packageName,
 				"ref" to "upgrade", "sourcePackage" to "com.miui.home", "pageRef" to "com.miui.home",
 				"bundleType" to "main", "supportCompressType" to "1", "supportModifyUrl" to "true",
-				"supportSdm" to "true", "supportSpeedInstall" to "true", "useCache" to "false",
+				"supportSdm" to "true", "supportSpeedInstall" to "false", "useCache" to "false",
 				"downloadGrantType" to "0", "autoUpdateEnabled" to "false", "ad" to "0",
 				"versionCode" to versionCode.toString(), "versionName" to versionName,
 				"taskStartTime" to System.currentTimeMillis().toString()
@@ -303,14 +303,45 @@ class XiaomiRepository(
 			Log.i(TAG, "/apm/download 未返回 APK：$packageName appId=$appId")
 			return@runCatching null
 		}
-		val first = apks[0].asJsonObject
-		val relative = first.get("url")?.asString.orEmpty()
+		val first = apks.mapNotNull { runCatching { it.asJsonObject }.getOrNull() }
+			.firstOrNull { !isDiffEntry(it) }
+			?: run {
+				Log.w(TAG, "/apm/download 只返回了增量补丁条目，放弃该结果回落完整包：$packageName")
+				return@runCatching null
+			}
+			val relative = first.get("url")?.asString.orEmpty()
 		val host = json.get("host")?.asString?.takeIf { it.isNotBlank() }
 			?: "https://fgb0.market.xiaomi.com/download/"
 		val url = if (relative.startsWith("http")) relative else host.trimEnd('/') + "/" + relative.trimStart('/')
 		Log.i(TAG, "/apm/download 取到直链：$packageName -> ${url.take(60)}")
 		Link.Url(url, remote0Size(json), "https://app.mi.com/")
 	}.getOrNull()
+
+	/**
+	 * 判断 /apm/download 返回的条目是否为「增量补丁（差分包）」。
+	 *
+	 * 小米新版商店支持增量更新：对从小米商店安装的应用只下发一个差分包，它不是合法 APK，
+	 * 交给系统安装器会显示成未知应用（N/A）并报「解析安装包时出现问题」。
+	 * 这里已经关闭补丁协商（supportPatchVer=0）；万一服务端仍返回补丁条目，按字段/后缀识别并跳过，
+	 * 让调用方回落到网页版完整包。
+	 */
+	private fun isDiffEntry(obj: com.google.gson.JsonObject): Boolean {
+		fun prim(key: String): String? {
+			val element = obj.get(key) ?: return null
+			if (!element.isJsonPrimitive) return null
+			val p = element.asJsonPrimitive
+			return if (p.isString) p.asString else if (p.isBoolean) p.asBoolean.toString() else null
+		}
+		val type = (prim("type") ?: prim("fileType") ?: prim("apkType")).orEmpty().lowercase()
+		if (type.contains("patch") || type.contains("diff") || type.contains("delta") || type.contains("increment")) return true
+		for (key in listOf("patch", "diff", "isDiff", "isPatch", "isIncrement")) {
+			if (prim(key).equals("true", ignoreCase = true)) return true
+		}
+		val url = prim("url").orEmpty().lowercase().substringBefore('?')
+		if (url.endsWith(".patch") || url.endsWith(".diff") || url.endsWith(".delta") || url.endsWith(".patch.apk")) return true
+		if (prim("patchUrl") != null || prim("diffUrl") != null) return true
+		return false
+	}
 
 	private fun remote0Size(json: com.google.gson.JsonObject): Long = runCatching {
 		json.get("apkSizeV2")?.asLong ?: json.get("apkSize")?.asLong ?: 0L
@@ -426,7 +457,7 @@ class XiaomiRepository(
 			put("supportBundle", "1")
 			put("supportDownloaderUpdate", "1")
 			put("supportOperateIcon", "true")
-			put("supportPatchVer", "0,1,2,3")
+			put("supportPatchVer", "0")
 			put("supportSmallApk", "true")
 			put("useExpId", "2369654,2508437")
 

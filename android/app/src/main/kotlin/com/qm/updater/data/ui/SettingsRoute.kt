@@ -14,7 +14,9 @@ object SettingsRoute {
 	const val SOURCES = "settings/sources"
 	const val EXTENSIONS = "settings/extensions"
 	const val FILTER = "settings/filter"
+	const val IGNORED_APPS = "settings/ignored-apps"
 	const val INSTALL = "settings/install"
+	const val WIRELESS_ADB = "settings/wireless-adb"
 	const val NETWORK = "settings/network"
 	const val PROXY = "settings/proxy"
 	const val MCP = "settings/mcp"
@@ -29,7 +31,9 @@ object SettingsPage {
 	@StringRes val sourcesTitle = R.string.settings_sources
 	@StringRes val extensionsTitle = R.string.settings_extensions
 	@StringRes val filterTitle = R.string.settings_filter
+	@StringRes val ignoredAppsTitle = R.string.ignored_apps_title
 	@StringRes val installTitle = R.string.settings_install
+	@StringRes val wirelessAdbTitle = R.string.wireless_adb_title
 	@StringRes val networkTitle = R.string.settings_china_sources
 	@StringRes val proxyTitle = R.string.settings_proxy
 	@StringRes val mcpTitle = R.string.mcp_service

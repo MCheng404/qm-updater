@@ -23,16 +23,23 @@ class MainViewModel(
 
 	val screens = listOf(Screen.Apps, Screen.Updates, Screen.Settings)
 
+	/** 仅首次组合时触发首轮刷新；Activity 配置变化重建界面时不会重复发起整轮网络扫描。 */
+	private var initialRefreshRequested = false
+
 	/**
-	 * 触发一次全量刷新。
+	 * 触发一次全量刷新（仅首次有效）。
 	 *
 	 * 刷新动画不再由这里集中管理——它属于各自列表页（AppsViewModel / UpdatesViewModel），
 	 * 这样「更新页先出结果就先收起动画」不必等应用列表也跑完，
 	 * 也避免了上游那种「Flow 不结束则下拉动画永远转」的问题。
 	 */
-	fun refresh(appsViewModel: AppsViewModel, updatesViewModel: UpdatesViewModel) = viewModelScope.launch {
-		appsViewModel.refresh(false)
-		updatesViewModel.refresh(false)
+	fun refresh(appsViewModel: AppsViewModel, updatesViewModel: UpdatesViewModel) {
+		if (initialRefreshRequested) return
+		initialRefreshRequested = true
+		viewModelScope.launch {
+			appsViewModel.refresh(false)
+			updatesViewModel.refresh(false)
+		}
 	}
 
 	/**
@@ -50,6 +57,8 @@ class MainViewModel(
 		if (intent?.action == UpdatesNotification.UpdateAction) {
 			navigateTo(navController, Screen.Updates.route)
 			updatesViewModel.refresh()
+			// 消费掉动作，避免 Activity 因配置变化/重建时重复触发导航与刷新
+			intent.action = null
 		}
 	}
 

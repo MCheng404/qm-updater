@@ -47,6 +47,7 @@ import com.qm.updater.ui.component.AppList
 import com.qm.updater.ui.component.EmptyState
 import com.qm.updater.ui.component.ErrorState
 import com.qm.updater.ui.component.InstalledCard
+import com.qm.updater.ui.component.IgnoreConfirmDialog
 import com.qm.updater.ui.component.LoadingList
 import com.qm.updater.ui.component.PackageSignatureDialog
 import com.qm.updater.ui.component.RefreshingView
@@ -173,10 +174,10 @@ fun AppsScreen(
 	// 包名 / 签名详情弹窗的目标应用（本地应用 / 在线结果共用两个目标状态）
 	var infoTarget by remember { mutableStateOf<AppInstalled?>(null) }
 	var infoUpdateTarget by remember { mutableStateOf<AppUpdate?>(null) }
-	// 二次确认可关闭：设置里关掉后直接执行，保持一次点击的效率
-	val confirmEnabled = viewModel.confirmIgnore()
+	// 二次确认开关必须在**点击时**读取：改成组合期读取的话，用户在设置里改完返回，
+	// 页面已被导航缓存、不会重新组合，拿到的仍是旧值 —— 这正是「确认开关不生效」的原因。
 	val onIgnoreRequest: (AppInstalled) -> Unit = { target ->
-		if (confirmEnabled) pendingIgnore = target else viewModel.ignore(target.packageName)
+		if (viewModel.confirmIgnore()) pendingIgnore = target else viewModel.ignore(target.packageName)
 	}
 
 	UiPage(
@@ -272,7 +273,15 @@ fun AppsScreen(
 						onAppClick = { infoTarget = it },
 						onIgnore = onIgnoreRequest,
 						onInstall = { update -> searchViewModel.install(update, handler) },
-						onUpdateClick = { infoUpdateTarget = it }
+						onUpdateClick = { infoUpdateTarget = it },
+						onCancel = { update -> searchViewModel.cancelInstall(update.id) },
+						onPauseToggle = { update ->
+							if (update.paused || searchViewModel.isPaused(update.id)) {
+								searchViewModel.install(update, handler)
+							} else {
+								searchViewModel.pauseInstall(update.id)
+							}
+						}
 					)
 
 					state.apps.isEmpty() -> EmptyState(stringResource(R.string.no_apps))
@@ -302,7 +311,7 @@ fun AppsScreen(
 		// 二次确认弹窗。放在内容同层，关闭即回到原状态。
 		pendingIgnore?.let { target ->
 			IgnoreConfirmDialog(
-				app = target,
+				name = target.name.ifEmpty { target.packageName },
 				onConfirm = { viewModel.ignore(target.packageName) },
 				onDismiss = { pendingIgnore = null }
 			)
@@ -339,7 +348,9 @@ private fun SearchResultsContent(
 	onAppClick: (AppInstalled) -> Unit,
 	onIgnore: (AppInstalled) -> Unit,
 	onInstall: (AppUpdate) -> Unit,
-	onUpdateClick: (AppUpdate) -> Unit
+	onUpdateClick: (AppUpdate) -> Unit,
+	onCancel: (AppUpdate) -> Unit,
+	onPauseToggle: (AppUpdate) -> Unit
 ) {
 	val updates = (searchState as? SearchUiState.Success)?.updates.orEmpty()
 	val loading = searchState is SearchUiState.Loading
@@ -383,7 +394,9 @@ private fun SearchResultsContent(
 						update = update,
 						onInstall = { onInstall(update) },
 						onClick = { onUpdateClick(update) },
-						modifier = Modifier.animateItem()
+						modifier = Modifier.animateItem(),
+						onCancel = { onCancel(update) },
+						onPauseToggle = { onPauseToggle(update) }
 					)
 				}
 			}
@@ -474,48 +487,6 @@ private fun AppListPermissionHint(count: Int) {
 			) {
 				UiText(
 					text = stringResource(R.string.app_list_permission_action),
-					style = UiTextStyle.Label,
-					color = colors.onPrimary
-				)
-			}
-		}
-	}
-}
-
-/** 「忽略」的二次确认。confirmIgnore 关闭时由调用方直接执行，不走这里。 */
-@Composable
-private fun IgnoreConfirmDialog(
-	app: AppInstalled,
-	onConfirm: () -> Unit,
-	onDismiss: () -> Unit
-) {
-	val colors = frontendColors()
-	UiDialog(
-		title = stringResource(R.string.ignore_confirm_title),
-		onDismissRequest = onDismiss
-	) {
-		Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-			UiText(
-				text = stringResource(R.string.ignore_confirm_summary, app.name.ifEmpty { app.packageName }),
-				style = UiTextStyle.Caption,
-				color = colors.secondaryText
-			)
-			UiButton(
-				onClick = { onConfirm(); onDismiss() },
-				modifier = Modifier.fillMaxWidth()
-			) {
-				UiText(
-					text = stringResource(R.string.ignore_confirm_ok),
-					style = UiTextStyle.Label,
-					color = colors.onPrimary
-				)
-			}
-			UiButton(
-				onClick = onDismiss,
-				modifier = Modifier.fillMaxWidth()
-			) {
-				UiText(
-					text = stringResource(R.string.close),
 					style = UiTextStyle.Label,
 					color = colors.onPrimary
 				)

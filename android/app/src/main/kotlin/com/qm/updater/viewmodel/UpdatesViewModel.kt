@@ -7,10 +7,12 @@ import com.qm.updater.data.ui.AppUpdate
 import com.qm.updater.data.ui.UpdateScan
 import com.qm.updater.data.ui.UpdatesUiState
 import com.qm.updater.data.ui.removeId
+import com.qm.updater.data.ui.setInstallFlags
 import com.qm.updater.data.ui.setIsInstalling
 import com.qm.updater.data.ui.setProgress
 import com.qm.updater.prefs.Prefs
 import com.qm.updater.repository.UpdatesRepository
+import com.qm.updater.util.ApkCache
 import com.qm.updater.util.Badger
 import com.qm.updater.util.Downloader
 import com.qm.updater.util.InstallLog
@@ -18,6 +20,7 @@ import com.qm.updater.util.SessionInstaller
 import com.qm.updater.util.SnackBar
 import com.qm.updater.util.Stringer
 import com.qm.updater.util.UpdatesNotification
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 
 class UpdatesViewModel(
@@ -36,8 +40,9 @@ class UpdatesViewModel(
 	snackBar: SnackBar,
 	stringer: Stringer,
 	installLog: InstallLog,
-	notification: UpdatesNotification
-) : InstallViewModel(downloader, installer, prefs, snackBar, stringer, installLog, notification) {
+	notification: UpdatesNotification,
+	cache: ApkCache
+) : InstallViewModel(downloader, installer, prefs, snackBar, stringer, installLog, notification, cache) {
 
 	private val mutex = Mutex()
 	private val state = MutableStateFlow<UpdatesUiState>(UpdatesUiState.Loading)
@@ -70,15 +75,41 @@ class UpdatesViewModel(
 	}
 
 	/**
-	 * 全部安装。按顺序逐个安装：SessionInstaller 内部串行，且未 Root 时
-	 * 每个包都要等用户确认，并行触发会造成多个安装会话互相干扰。
+	 * 全部安装。
+	 *
+	 * 按顺序逐个安装：SessionInstaller 内部串行，且未 Root 时每个包都要等用户确认，
+	 * 并行触发会造成多个安装会话互相干扰。
+	 *
+	 * 每个条目都注册自己的 [InstallViewModel] 任务句柄并加入去重集合，
+	 * 这样安装过程中用户仍可单独「取消」当前条目 —— 原实现直接在一个大协程里循环，
+	 * 导致取消按钮找不到对应 Job，点了没反应。
 	 */
 	fun installAll() = viewModelScope.launch(Dispatchers.IO) {
-		state.value.updates()
+		val targets = state.value.updates()
 			.toList()
 			.filter { it.source != ApkMirrorSource && !it.isInstalling }
-			.forEach { performInstall(it) }
+		for (update in targets) {
+			val id = update.id
+			if (!markInFlight(id)) continue
+			pausedIds.remove(id)
+			// beginInstall 会同步驱动列表状态与前台服务，按约定回到主线程执行
+			withContext(Dispatchers.Main.immediate) { beginInstall(update) }
+			val itemJob = launch(start = CoroutineStart.LAZY) {
+				try {
+					performInstall(update)
+				} finally {
+					clearInFlight(id)
+					installJobs.remove(id)
+				}
+			}
+			installJobs[id] = itemJob
+			itemJob.start()
+			itemJob.join()
+		}
 	}
+
+	/** 忽略某个版本前是否需要二次确认（与应用页共用同一个设置项）。 */
+	fun confirmIgnore(): Boolean = prefs.confirmIgnore.get()
 
 	fun ignoreVersion(id: Int) = viewModelScope.launch(Dispatchers.IO) {
 		val ignored = prefs.ignoredVersions.get().toMutableList()
@@ -90,6 +121,22 @@ class UpdatesViewModel(
 	override fun onInstallingChanged(id: Int, installing: Boolean) {
 		state.value = UpdatesUiState.Success(
 			state.value.mutableUpdates().setIsInstalling(id, installing),
+			state.value.scannedAppCount(),
+			state.value.systemAppsIncluded()
+		)
+	}
+
+	override fun onPausedChanged(id: Int, paused: Boolean) {
+		state.value = UpdatesUiState.Success(
+			state.value.mutableUpdates().setInstallFlags(id, paused = paused),
+			state.value.scannedAppCount(),
+			state.value.systemAppsIncluded()
+		)
+	}
+
+	override fun onDownloadingChanged(id: Int, downloading: Boolean) {
+		state.value = UpdatesUiState.Success(
+			state.value.mutableUpdates().setInstallFlags(id, downloading = downloading),
 			state.value.scannedAppCount(),
 			state.value.systemAppsIncluded()
 		)

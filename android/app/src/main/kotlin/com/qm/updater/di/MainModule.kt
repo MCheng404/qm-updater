@@ -35,6 +35,7 @@ import com.qm.updater.service.VivoService
 import com.qm.updater.service.XiaomiService
 import com.qm.updater.util.net.XiaomiWebDetail
 import com.qm.updater.service.GitLabService
+import com.qm.updater.util.ApkCache
 import com.qm.updater.util.Badger
 import com.qm.updater.util.Clipboard
 import com.qm.updater.util.Downloader
@@ -102,6 +103,7 @@ val mainModule = module {
 	 */
 	single {
 		OkHttpClient.Builder()
+			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
 			.cache(get())
 			.addInterceptor(MirrorInterceptor(get()))
 			.addUserAgentInterceptor(AppIdentity.userAgent(BuildConfig.VERSION_NAME))
@@ -115,6 +117,7 @@ val mainModule = module {
 	/** 裸客户端：网络诊断专用，绝不能被镜像截器改写，否则测的不是真实线路。 */
 	single(named("plain")) {
 		OkHttpClient.Builder()
+			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
 			.addUserAgentInterceptor(AppIdentity.userAgent(BuildConfig.VERSION_NAME))
 			.connectTimeout(8, TimeUnit.SECONDS)
 			// 诊断也要走代理：否则测出来的是「直连时哪条线路快」，与用户实际使用不符
@@ -161,6 +164,7 @@ val mainModule = module {
 	// miuiApp（MIUI 系统应用）通道就不返回数据，表现为时钟/录音机这类自带应用查不到更新。
 	single {
 		val client = OkHttpClient.Builder()
+			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
 			.cache(get())
 			.addInterceptor(MirrorInterceptor(get()))
 			.addUserAgentInterceptor(XiaomiRepository.xiaomiUserAgent())
@@ -212,6 +216,7 @@ val mainModule = module {
 
 	single {
 		val client = OkHttpClient.Builder()
+			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
 			.cache(get())
 			.addInterceptor(MirrorInterceptor(get()))
 			.addUserAgentInterceptor(AptoideRepository.UserAgent)
@@ -236,11 +241,13 @@ val mainModule = module {
 
 	single {
 		val client = OkHttpClient.Builder()
+			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
 			.followRedirects(true)
 			.cache(get())
 			.addInterceptor(MirrorInterceptor(get()))
 			.build()
 		val auroraClient = OkHttpClient.Builder()
+			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
 			.followRedirects(true)
 			.cache(get())
 			.addUserAgentInterceptor(
@@ -248,6 +255,7 @@ val mainModule = module {
 			)
 			.build()
 		val apkPureClient = OkHttpClient.Builder()
+			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
 			.followRedirects(true)
 			.cache(get())
 			.addUserAgentInterceptor("APKPure/3.19.39 (Aegon)")
@@ -255,6 +263,9 @@ val mainModule = module {
 		val dir = File(androidContext().cacheDir, "downloads").apply { mkdirs() }
 		Downloader(client, apkPureClient, auroraClient, dir, get(), get())
 	}
+
+	// 安装包缓存：落 filesDir，避免 cacheDir 被系统在低存储时清空
+	single { ApkCache(File(androidContext().filesDir, "apk-cache").apply { mkdirs() }) { get<Prefs>().apkCacheLimitMb.get().toLong() } }
 
 	single { ApkMirrorRepository(get(), get(), androidContext().packageManager) }
 
@@ -270,7 +281,7 @@ val mainModule = module {
 
 	single { AptoideRepository(androidContext(), get(), get()) }
 
-	single { PlayRepository(get()) }
+	single { PlayRepository(get(), get()) }
 
 	// F-Droid 索引（约 14 MB）落到磁盘缓存，避免每次刷新都重新下载
 	single(named("fdroidIndexDir")) { File(androidContext().cacheDir, "fdroid").apply { mkdirs() } }
@@ -298,7 +309,7 @@ val mainModule = module {
 		)
 	}
 
-	single { SearchRepository(get(), get(named("main")), get(named("izzy")), get(), get(), get(), get(), get(), get(), get(), get()) }
+	single { SearchRepository(get(), get(named("main")), get(named("izzy")), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
 	single { Prefs(SharedPreferencesStorage.create(androidContext()), get()) }
 
@@ -335,10 +346,10 @@ val mainModule = module {
 
 	viewModel { AppsViewModel(get(), get(), get()) }
 
-	viewModel { UpdatesViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+	viewModel { UpdatesViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
-	viewModel { SearchViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
+	viewModel { SearchViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
-	viewModel { SettingsViewModel(get(), get(), get(), WorkManager.getInstance(androidContext()), get(), get(), get(), get(), get(), get(), get()) }
+	viewModel { SettingsViewModel(get(), get(), get(), WorkManager.getInstance(androidContext()), get(), get(), get(), get(), get(), get(), get(), get()) }
 
 }

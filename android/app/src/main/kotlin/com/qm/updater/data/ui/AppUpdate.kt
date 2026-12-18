@@ -43,6 +43,10 @@ data class AppUpdate(
 	 */
 	val searchKeywords: String = "",
 	val isInstalling: Boolean = false,
+	/** 下载已被用户暂停：卡片保留进度并显示「继续」按钮。 */
+	val paused: Boolean = false,
+	/** 当前处于下载阶段（可以暂停/继续）；进入安装阶段后为 false，只允许取消。 */
+	val downloading: Boolean = false,
 	val total: Long = 0L,
 	val progress: Long = 0L,
 	val id: Int = "${source.name}.$packageName.$versionCode.$version".hashCode()
@@ -53,7 +57,29 @@ fun List<AppUpdate>.indexOf(id: Int) = indexOfFirst { it.id == id }
 fun MutableList<AppUpdate>.setIsInstalling(id: Int, b: Boolean): List<AppUpdate> {
 	val index = this.indexOf(id)
 	if (index != -1) {
-		this[index] = this[index].copy(isInstalling = b)
+		this[index] = if (b) {
+			this[index].copy(isInstalling = true)
+		} else {
+			// 结束（成功/失败/取消）时把暂停与下载阶段标记一起复位
+			this[index].copy(isInstalling = false, paused = false, downloading = false)
+		}
+	}
+	return this
+}
+
+/** 更新安装态细分标记；传 null 表示该项保持不变。 */
+fun MutableList<AppUpdate>.setInstallFlags(
+	id: Int,
+	paused: Boolean? = null,
+	downloading: Boolean? = null
+): List<AppUpdate> {
+	val index = this.indexOf(id)
+	if (index != -1) {
+		val item = this[index]
+		this[index] = item.copy(
+			paused = paused ?: item.paused,
+			downloading = downloading ?: item.downloading
+		)
 	}
 	return this
 }

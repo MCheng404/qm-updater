@@ -22,6 +22,7 @@ import com.qm.updater.data.ui.SourceCategory
 import com.qm.updater.ui.component.SettingsSubPage
 import com.qm.updater.ui.frontend.LocalSettingsListState
 import com.qm.updater.ui.frontend.UiArrowRow
+import com.qm.updater.ui.frontend.UiDropdownRow
 import com.qm.updater.ui.frontend.UiGroup
 import com.qm.updater.ui.frontend.UiNote
 import com.qm.updater.ui.frontend.UiSectionTitle
@@ -31,7 +32,9 @@ import com.qm.updater.ui.frontend.UiTextButton
 import com.qm.updater.ui.frontend.UiTextField
 import com.qm.updater.ui.frontend.UiTextStyle
 import com.qm.updater.ui.frontend.frontendColors
+import com.qm.updater.util.play.PlayRegions
 import com.qm.updater.viewmodel.SettingsViewModel
+import java.util.Locale
 
 /**
  * 更新来源。
@@ -62,6 +65,28 @@ fun SourcesSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 								)
 							}
 					}
+				}
+			}
+
+			if (s.usePlay) {
+				item(key = "play-settings") {
+					val codes = PlayRegions.selectableCodes
+					val displayLocale = Locale.getDefault()
+					val autoLabel = stringResource(R.string.play_region_auto)
+					val labels = codes.map { code ->
+						if (code.isEmpty()) autoLabel else PlayRegions.countryName(code, displayLocale)
+					}
+					UiSectionTitle(stringResource(R.string.play_settings_group))
+					UiGroup {
+						UiDropdownRow(
+							title = stringResource(R.string.play_region),
+							summary = stringResource(R.string.play_region_summary),
+							items = labels,
+							selectedIndex = codes.indexOf(PlayRegions.normalize(s.playRegion)).coerceAtLeast(0),
+							onSelectedIndexChange = { index -> vm.setPlayRegion(codes.getOrElse(index) { "" }) }
+						)
+					}
+					UiNote(stringResource(R.string.play_region_note))
 				}
 			}
 

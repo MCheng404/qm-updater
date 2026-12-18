@@ -101,6 +101,8 @@
     <string name="about_version">版本</string>
     <string name="about_package">套件名稱</string>
     <string name="about_project">專案首頁</string>
+    <string name="about_author_coolapk">作者酷安</string>
+    <string name="about_codeberg">Codeberg 主頁</string>
     <string name="about_license">開源授權</string>
     <string name="about_based_on">由 QM Updater 獨立維護與現代化重構，遵循 GPL-3.0 授權。</string>
     <!-- ===== 設定介面重組：主頁面分組入口 + 二級頁面 ===== -->
@@ -198,4 +200,79 @@
     <string name="about_refs_core">建置與執行環境</string>
     <string name="about_refs_system">系統介面</string>
     <string name="about_refs_upstream">參考專案與致謝</string>
+    <string name="download_card_updating_version">正在更新 %1$s 版本</string>
+    <string name="download_card_hint_downloading">正在下載 %1$d%% · %2$s / %3$s</string>
+    <string name="download_card_hint_downloading_unknown">正在下載 · 已下載 %1$s</string>
+    <string name="download_card_hint_connecting">正在連線下載伺服器…</string>
+    <string name="download_card_hint_paused">已暫停 %1$d%% · 點擊繼續</string>
+    <string name="download_card_hint_paused_unknown">已暫停 · 點擊繼續</string>
+    <string name="download_card_hint_installing">正在安裝…</string>
+    <string name="download_card_hint_installing_pct">正在安裝 %1$d%%</string>
+    <string name="diagnostics_progress">正在測速 %1$d / %2$d</string>
+    <string name="diagnostics_summary_usable">可用 %1$d / %2$d 條線路</string>
+    <string name="diagnostics_elapsed">耗時 %1$d ms</string>
+    <string name="diagnostics_timeout">連線逾時</string>
+    <string name="diagnostics_dns_error">網域名稱解析失敗</string>
+    <string name="diagnostics_connect_error">連線失敗</string>
+    <string name="diagnostics_tls_error">TLS 握手失敗</string>
+    <string name="diagnostics_probe_failed">請求失敗</string>
+    <string name="diagnostics_optimize_done_none">沒有找到更快的線路，保持目前設定</string><string name="install_banner_position">下載通知欄位置</string>
+    <string name="install_banner_position_summary">正在下載或安裝應用時，全域進度卡的顯示位置</string>
+    <string name="install_banner_position_bottom">底部（預設）</string>
+    <string name="install_banner_position_top">頂部</string>
+    <string name="install_banner_paused">已暫停 · %1$d%%</string>
+    <string name="install_banner_paused_unknown">已暫停</string>
+<string name="ignored_apps_title">已忽略的應用</string>
+    <string name="ignored_apps_entry_empty">暫無</string>
+    <string name="ignored_apps_entry_count">已忽略 %1$d 個</string>
+    <string name="ignored_apps_note">被忽略的應用不參與更新檢查與批次更新，取消忽略後會恢復檢查。</string>
+    <string name="ignored_apps_empty">暫無已忽略的應用</string>
+    <string name="ignored_apps_not_installed">未安裝</string>
+    <string name="ignored_apps_unignore">取消忽略</string>
+
+    <!-- 預測性返回 -->
+    <string name="predictive_back_group">預測性返回</string>
+    <string name="predictive_back_style">動畫風格</string>
+    <string name="predictive_back_style_summary">作用於應用內頁面返回轉場</string>
+    <string name="predictive_back_style_follow">跟隨風格</string>
+    <string name="predictive_back_style_aosp">AOSP</string>
+    <string name="predictive_back_style_miuix">Miuix</string>
+    <string name="predictive_back_style_release">釋放</string>
+    <string name="predictive_back_direction">退出方向</string>
+    <string name="predictive_back_direction_summary">返回時頁面滑出的方向</string>
+    <string name="predictive_back_direction_follow">跟隨手勢</string>
+    <string name="predictive_back_direction_left">始終向左</string>
+    <string name="predictive_back_direction_right">始終向右</string>
+    <string name="predictive_back_intensity">動畫強度</string>
+    <string name="predictive_back_note">預測性返回跟隨系統手勢進度；根頁面返回桌面由系統動畫處理。跟隨風格下 Miuix 前端使用 Miuix 動畫，Liquid Glass 前端使用釋放動畫。</string>
+
+    <!-- Play 源 -->
+    <string name="play_settings_group">Play 源設定</string>
+    <string name="play_region">Play 商店地區</string>
+    <string name="play_region_summary">決定 Play 請求的地區；預設跟隨系統</string>
+    <string name="play_region_auto">跟隨系統</string>
+    <string name="play_region_note">Play 源使用匿名工作階段，無需也不會登入 Google 帳號；若應用未在目前地區開放會自動阻止下載並提示可用地區，避免因跨區下載觸發帳號風控。</string>
+
+    <!-- 滑動風格與更新率 -->
+    <string name="scroll_style_group">滑動風格</string>
+    <string name="scroll_style">滑動風格</string>
+    <string name="scroll_style_summary">回彈阻尼與慣性手感</string>
+    <string name="scroll_style_classic">經典</string>
+    <string name="scroll_style_ios">iOS</string>
+    <string name="scroll_style_custom">自訂</string>
+    <string name="scroll_resistance">邊緣阻尼</string>
+    <string name="scroll_max_fraction">最大回彈幅度</string>
+    <string name="scroll_stiffness">回彈速度</string>
+    <string name="scroll_stiffness_value">%1$d</string>
+    <string name="scroll_fling_bounce">慣性回彈力度</string>
+    <string name="scroll_style_note">經典使用系統內建的邊緣回彈效果；iOS 使用橡皮筋阻尼與彈簧回彈；自訂可調整阻尼、最大回彈幅度、回彈速度與慣性回彈力度。</string>
+    <string name="display_group">顯示與流暢度</string>
+    <string name="high_refresh_rate">高更新率模式</string>
+    <string name="high_refresh_rate_summary">自動選擇螢幕支援的最高更新率（如 120Hz / 144Hz），關閉後跟隨系統</string>
+    <string name="high_refresh_rate_note">應用在前景時使用螢幕支援的最高更新率顯示模式，可提升滑動與動畫流暢度，可能增加耗電。</string>
+
+    <!-- 開發者診斷 -->
+    <string name="developer_display_refresh_rate">顯示更新率</string>
+    <string name="developer_cpu_topology">CPU 拓撲與執行緒排程</string>
+    <string name="refresh_rate_summary_value">目前 %1$s Hz · 最高 %2$s Hz · 支援 %3$s Hz</string>
 </resources>

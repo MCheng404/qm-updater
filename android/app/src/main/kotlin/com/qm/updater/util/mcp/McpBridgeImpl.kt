@@ -148,32 +148,31 @@ class McpBridgeImpl(
             ) { file ->
                 val effectivePackage = resolveOfficialPackageIfNeeded(update, file)
                 file.inputStream().use { stream ->
-                    installer.install(update.id, effectivePackage, stream, file.length())
+                    installer.install(update.id, effectivePackage, stream, file.length(), update.name)
                 }
             }
             McpInstallResult(ok, if (ok) "安装成功" else "安装被取消或失败，详情见设备上的提示")
         }
 
-        is Link.Xapk -> if (prefs.canSilentInstall()) {
-            // 必须用真实结果：此前这里硬编码 true，导致安装实际失败（会话创建/写入报错）
-            // 时也向调用方回报「已提交 Root 安装」，谎报成功。
+        is Link.Xapk -> {
+            // 不论有没有静默通道都走 installXapk：内部先解包，静默可用则 pm install，
+            // 否则按 base 在前的顺序交给系统安装会话（以前无 root 时这里直接失败）。
             val ok = downloader.withDownloadedFile(
                 url = link.link,
                 referer = link.referer,
                 foreground = false
             ) { file ->
-                installer.installXapk(update.id, update.packageName, file.inputStream(), file.length())
+                installer.installXapk(update.id, update.packageName, file.inputStream(), file.length(), update.name)
             }
             McpInstallResult(
                 ok,
                 if (ok) "分卷包（xapk）安装成功" else "分卷包安装失败，详情见设备上的提示"
             )
-        } else {
-            McpInstallResult(false, "xapk/apks 分卷包需要 Root 权限才能静默安装")
         }
 
         is Link.Play -> {
             val files = link.getInstallFiles()
+                .sortedByDescending { it.name.contains("base", ignoreCase = true) }
             if (files.isEmpty()) return McpInstallResult(false, "Play 来源未返回任何安装文件")
             if (prefs.canSilentInstall()) {
                 // 与界面侧保持一致：有静默通道就静默装，不弹系统安装器
@@ -196,7 +195,7 @@ class McpBridgeImpl(
                 val size = apks.sumOf { it.length() }.takeIf { it > 0L } ?: files.sumOf { it.size }
                 val streams = apks.map { it.inputStream() }
                 try {
-                    installer.install(update.id, update.packageName, streams, size)
+                    installer.install(update.id, update.packageName, streams, size, update.name)
                 } finally {
                     streams.forEach { runCatching { it.close() } }
                 }

@@ -24,6 +24,7 @@ import java.net.Socket
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -105,6 +106,10 @@ class McpServer(
 
     private val startLock = Any()
 
+    /** 启动代际：用于丢弃 stop/restart 之后才完成的旧 accept 线程回调，避免状态被旧线程覆盖。 */
+    @Volatile
+    private var generation: Long = 0L
+
     fun state(): StateFlow<McpState> = stateFlow.asStateFlow()
 
     // ------------------------------------------------------------------ 生命周期
@@ -137,6 +142,7 @@ class McpServer(
             }
 
             closing.set(false)
+            val myGeneration = generation
             stateFlow.value = McpState(running = false, port = port, boundAddress = address)
             AppLog.log(TAG, "正在启动 MCP 服务：$address:$port")
 
@@ -145,17 +151,30 @@ class McpServer(
                     val socket = ServerSocket()
                     socket.reuseAddress = true
                     socket.bind(InetSocketAddress(InetAddress.getByName(address), port))
-                    serverSocket = socket
-                    boundPort = port
-                    boundAddress = address
+                    val active = synchronized(startLock) {
+                        if (closing.get() || generation != myGeneration) {
+                            false
+                        } else {
+                            serverSocket = socket
+                            boundPort = port
+                            boundAddress = address
+                            true
+                        }
+                    }
+                    if (!active) {
+                        runCatching { socket.close() }
+                        return@thread
+                    }
                     stateFlow.value = McpState(true, port, address, null)
                     Log.i(TAG, "MCP 服务已监听 $address:$port")
                     AppLog.log(TAG, "MCP 服务已监听 $address:$port")
-                    acceptLoop(socket)
+                    acceptLoop(socket, myGeneration)
                 } catch (e: BindException) {
-                    fail("端口 $port 已被占用，请改用其它端口", e)
+                    if (generation == myGeneration) fail("端口 $port 已被占用，请改用其它端口", e)
                 } catch (e: Exception) {
-                    fail("MCP 服务启动失败：" + (e.message ?: e.javaClass.simpleName), e)
+                    if (generation == myGeneration) {
+                        fail("MCP 服务启动失败：" + (e.message ?: e.javaClass.simpleName), e)
+                    }
                 }
             }
         }
@@ -176,6 +195,7 @@ class McpServer(
     }
 
     private fun stopInternal() {
+        generation++
         closing.set(true)
         // 主动中断在途工具，避免扫描/安装一直占住线程直到超时
         toolDispatcher.cancelAll()
@@ -196,17 +216,23 @@ class McpServer(
         )
     }
 
-    private fun acceptLoop(socket: ServerSocket) {
-        while (!closing.get() && !socket.isClosed) {
+    private fun acceptLoop(socket: ServerSocket, gen: Long) {
+        while (!closing.get() && gen == generation && !socket.isClosed) {
             val client = try {
                 socket.accept()
             } catch (e: Exception) {
-                if (closing.get()) break else continue
+                if (closing.get() || gen != generation) break else continue
             }
-            pool.execute {
-                runCatching { handle(client) }
-                    .onFailure { Log.w(TAG, "处理请求失败", it) }
+            try {
+                pool.execute {
+                    runCatching { handle(client) }
+                        .onFailure { Log.w(TAG, "处理请求失败", it) }
+                    runCatching { client.close() }
+                }
+            } catch (e: RejectedExecutionException) {
+                // 服务关闭瞬间线程池可能已停止接收新任务，直接关闭连接即可
                 runCatching { client.close() }
+                break
             }
         }
     }

@@ -137,6 +137,12 @@ class Prefs(
 	val dockSearchButton = boolean("dockSearchButton", defValue = false)
 
 	/**
+	 * 下载/安装全局通知栏的显示位置：0 = 底部（底栏上方，默认），1 = 顶部（状态栏下方悬浮）。
+	 * 见 [com.qm.updater.data.ui.InstallBannerPosition]。
+	 */
+	val installBannerPosition = int("installBannerPosition", defValue = 0)
+
+	/**
 	 * 更新页多来源应用的来源列表是否始终展开。
 	 * 默认关闭：折叠为「共 N 个来源」展开按钮，点击后展开完整来源列表；
 	 * 开启后所有多来源更新卡片的来源列表直接展开。
@@ -145,7 +151,7 @@ class Prefs(
 
 	// ---------- 下载加速 ----------
 	//
-	// 后端下载引擎：Yukitoki Download Manager（HTTP Range 多线程分段；服务器不支持时自动回退单流）。
+	// 后端下载引擎：自研 OkHttp + 协程实现（HTTP Range 多线程分段；服务器不支持时自动回退单流续传）。
 	// 默认开启并分配 4 线程；前台安装（高优先级）与后台 MCP/静默安装（低优先级）共用同一引擎。
 
 	/** 是否启用多线程分段下载加速（默认开启）。关闭后回退单线程流式下载。 */
@@ -153,6 +159,17 @@ class Prefs(
 
 	/** 单文件最大分段线程数（2..8，默认 4）。 */
 	val downloadThreads = int("downloadThreads", defValue = 4)
+
+	// ---------- 安装包缓存 ----------
+	//
+	// 下载完成的安装包默认留在 filesDir/apk-cache，安装成功也不立刻删除：
+	// 进程被杀、误关应用、系统安装器等待确认时都还能复用，不必重下。
+
+	/** 是否保留已下载的安装包（默认开启）。 */
+	val apkCacheEnabled = boolean("apkCacheEnabled", defValue = true)
+
+	/** 缓存上限（MB，默认 1024）。超出后按最久未使用淘汰。 */
+	val apkCacheLimitMb = int("apkCacheLimitMb", defValue = 1024)
 
 	// ---------- 自定义背景与透明度 ----------
 
@@ -202,6 +219,47 @@ class Prefs(
 
 	/** 应用图标连续曲率圆角占比（10..50%，默认 28）。 */
 	val appIconCorner = int("appIconCorner", defValue = 28)
+
+	// ---------- 预测性返回 ----------
+
+	/** 预测性返回动画风格：0 = 跟随风格，1 = AOSP，2 = Miuix，3 = 释放。 */
+	val predictiveBackStyle = int("predictiveBackStyle", defValue = 0)
+
+	/** 页面退出方向：0 = 跟随手势，1 = 始终向左，2 = 始终向右。 */
+	val predictiveBackDirection = int("predictiveBackDirection", defValue = 0)
+
+	/** 预测性返回动画强度百分比（50..150，默认 100）。 */
+	val predictiveBackIntensity = int("predictiveBackIntensity", defValue = 100)
+
+	// ---------- 滑动风格 ----------
+
+	/** 全局滚动风格：0 = 经典（系统回弹），1 = iOS 弹性回弹（默认），2 = 自定义。 */
+	val scrollStyle = int("scrollStyle", defValue = 1)
+
+	/** 自定义滑动：边缘阻尼百分比（20..90，默认 56）。 */
+	val scrollBounceResistance = int("scrollBounceResistance", defValue = 56)
+
+	/** 自定义滑动：最大回弹幅度（视口百分比，8..40，默认 22）。 */
+	val scrollBounceMaxFraction = int("scrollBounceMaxFraction", defValue = 22)
+
+	/** 自定义滑动：回弹弹簧刚度（180..900，默认 420）。 */
+	val scrollBounceStiffness = int("scrollBounceStiffness", defValue = 420)
+
+	/** 自定义滑动：惯性回弹力度（百分比，0..15，默认 6）。 */
+	val scrollFlingBounce = int("scrollFlingBounce", defValue = 6)
+
+	// ---------- 显示刷新率 ----------
+
+	/** 是否启用高刷新率模式：自动选择屏幕支持的最高刷新率显示模式（默认开启）。 */
+	val highRefreshRate = boolean("highRefreshRate", defValue = true)
+
+	// ---------- Play 商店 ----------
+
+	/**
+	 * Play 商店请求地区（ISO 国家代码，空串 = 跟随系统区域）。
+	 * 仅影响匿名请求的 locale / gl，不涉及任何 Google 账号登录。
+	 */
+	val playRegion = string("playRegion", defValue = "")
 
 	val lastPlayCheck = long("lastPlayCheck", 0L)
 

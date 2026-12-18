@@ -36,7 +36,11 @@ QM Updater 的安卓端：多来源应用更新检查与安装工具（Kotlin + 
   - **自研 `GpuAcceleration.kt`**：`Modifier.gpuBlur()` 用 `RenderEffect.createBlurEffect` 在 GPU 离屏层上柔化 Liquid Glass 壁纸色斑，静态内容按层缓存
   - **设置 → 外观 → GPU 加速** 开关（`Prefs.gpuAcceleration`，默认开启，仅 Android 12+ 生效）；关闭或低版本自动回落普通绘制
   - **流畅度**：列表项 `contentType` / 稳定 key、数据模型 `@Immutable`（`AppUpdate` / `AppInstalled` / `Source` / `SettingsSnapshot` / 各 `UiState.Success`）、`collectAsStateWithLifecycle`、release 开启 `isShrinkResources`，并引入 `androidx.profileinstaller` 让 Compose 等 AAR 自带的 Baseline Profile 生效
-- **安装**：自动 / 安装会话 / Root 三种模式；Shizuku 与 Root 静默安装；xapk 分卷安装；可选「伪装 Google Play 安装来源」
+- **安装**：自动 / 安装会话 / Root / 无线调试 ADB 四种模式；Shizuku 与 Root 静默安装；xapk 分卷安装（无静默通道时走系统会话：`base.apk` 优先、写入条目带 `.apk` 后缀并设置 `SessionParams.setAppLabel`，修复系统安装器显示 N/A）；可选「伪装 Google Play 安装来源」
+- **无线调试 ADB**（设置 → 安装 → 无线调试 ADB，`ui/screen/WirelessAdbPage.kt` + `util/WirelessDebugging.kt`）：以 Shizuku 作为 ADB 客户端，走系统「无线调试 + 配对码」拿到 shell（uid 2000）权限；状态区四行（开发者选项 / 无线调试 / Shizuku / ADB 授权，读不到 `Settings.Global` 时显示「点此查看」而不是误报未开启）、六步完整流程（配对码填进 Shizuku 通知栏、小米需原生通知样式）、跳转按 `Settings$WirelessDebuggingActivity` → 厂商候选 → 开发者选项 → 设置首页逐级回退并提示落点；安装方式可直选「无线 ADB」，未连接时报 `install_error_no_adb` 而不回退 root
+- **点击即响应**（`viewmodel/InstallViewModel.kt`）：`install()` 先用 `inFlight` 去重（重复点击回 `install_already_running`），通过后同步执行 `beginInstall()`（忙碌态、`InstallLog.markStarted`、底栏全局进度、前台服务）再下 IO；`performInstall` 只保留失败出口；新增 `preflight()` 在 `installLink` 首行检查下载链接、静默通道（ADB / Root）与安装权限，避免整包下完才报错
+- **引导页排版**（`ui/screen/OnboardingScreen.kt`）：`AnimatedContent` 的 content 包一层 `Column`（它一屏只放一个子项，多子项会被叠在同一位置），转场改为新页滑入 + 旧页 `fadeOut(90)`；权限步骤去掉与标题重复的 `UiSectionTitle`
+- **安装包缓存**（`util/ApkCache.kt`，设置 → 安装）：下载完成的包落 `filesDir/apk-cache/<pkg>-<versionCode>`，一个版本一个目录，内含 `part-N.apk` + 纯文本 `manifest.txt`；安装前先按 key 查缓存，命中即跳过下载；默认上限 1 GB（可调 256 MB–4 GB），超限按目录 mtime（LRU，命中会刷新）淘汰，半残目录自动清理；设置页显示占用并可一键清空
 - **安全校验**（同步自 [HSSkyBoy/AppMarket](https://github.com/HSSkyBoy/AppMarket) 的更新逻辑）：
   - 应用宝：校验 `signatureSha256` 与本机已装签名一致、`online_status != "0"` 可下载；下载完成后按 `sha256` 校验文件
   - F-Droid：严格要求远端 `allowedAPKSigningKeys` 与本机签名匹配（缺失即跳过）；下载完成后按索引 `hash`（sha256）校验文件
@@ -58,10 +62,12 @@ QM Updater 的安卓端：多来源应用更新检查与安装工具（Kotlin + 
 - **包名与签名**：
   - 点击任意应用卡片（已安装 / 更新 / 搜索结果）打开包名与签名详情：包名、本机已安装版本、已安装签名证书 SHA-256 / SHA-1（实时读取 `GET_SIGNING_CERTIFICATES`）、更新候选来源版本与安装包文件 SHA-256，字段可点击复制
   - 已安装卡片直接显示签名 SHA-256 前缀；关于页显示本应用自身签名证书 SHA-256（可复制）
-- **下载加速（Yukitoki 多线程分段下载）**：
-  - 后端接入 GitHub 开源 [Yukitoki Download Manager](https://github.com/darkryh/yukitoki)（`io.github.darkryh.yukitoki:download-manager:1.0.0-beta08`）：HTTP Range 并行分块 + 自动回退单流 + 3 次指数退避重试 + 空闲超时 + SHA-256 校验；通过 Ktor OkHttp 引擎 `preconfigured` 复用项目 OkHttpClient（镜像改写 / 代理 / UA 拦截器全部继承）
-  - **默认开启，默认 4 线程**（设置 → 安装 → 下载与加速可在 2–8 间调整）；前台交互安装为高优先级，后台 MCP / 静默调用为低优先级，共用同一引擎
-  - 前台与后台的 URL / XAPK / Play 分卷路径统一为「加速下载到缓存文件 → 流式安装 → 自动清理」；来源提供 `sha256` 时由引擎校验；关闭开关回退单线程流式下载
+- **下载加速（HTTP Range 多线程分段下载）**：
+  - 下载层为自研实现（`com.qm.updater.download`，`HttpDownloadEngine`）：OkHttp 异步回调桥接协程，全程 suspend，取消即断开连接；不再依赖第三方下载管理器与 Ktor
+  - 先用 `Range: bytes=0-0` 探测能力，支持分段则按 2 MiB 最小段长切分并行下载，每段独立落盘，重试/重启都能按段续传；服务器不支持 Range 或文件过小时自动回退单流（同样支持续传）
+  - 3 次指数退避 + 抖动重试、磁盘空间预检、SHA-256 与长度双重校验；失败原因归一化为结构化 `DownloadError` 并由 `DownloadMessages` 出本地化文案
+  - **默认开启，默认 4 线程**（设置 → 安装 → 下载与加速可在 2–8 间调整）；下载使用独立 OkHttp Dispatcher，避免分段占用接口请求的同域名配额
+  - 前台与后台的 URL / XAPK / Play 分卷路径统一为「分段下载到缓存文件 → 流式安装 → 自动清理」；关闭开关回退单线程流式下载
 - **界面**：应用列表过滤（系统 / 商店 / 停用）、搜索防抖、按应用归并的更新列表（多来源可切换）、忽略管理、二次确认
 
 ## 构建
@@ -105,7 +111,7 @@ bash scripts/wsl-android-ci.sh test v2.4.2-build.87  # versionCode = 87
 | `ui/component/` | 通用组件：`AppCards`、`AppIcon`、`StateViews`（含 Shimmer 骨架屏）、`SettingsSubPage`、`PackageSignatureDialog`（包名与签名详情弹窗）、`ReleaseNotes`（Markdown 更新说明） |
 | `ui/theme/` | Miuix 主题（`ThemePref` / 动态取色） |
 | `repository/`、`service/`、`data/` | 各更新来源实现与数据模型；`SearchRepository` 内含 `SearchQuery` 规范化/相关度与增量 `SearchAggregator`；`OfficialSiteRepository`（官网直链解析与主动适配器）、`OfficialResolvedStore`（下载后元数据缓存） |
-| `util/` | `Downloader`（Yukitoki 多线程分段下载 + 单流回退 + SHA-256 校验，前台/后台优先级）、`ApkInspector`（离线 APK 包名/版本/签名解析）、Root / Shizuku / 会话安装器、网络镜像与诊断、MCP 服务 |
+| `util/` | `Downloader`（门面：偏好读取、并发配额、进度回调映射）、`download/`（自研下载引擎：HTTP Range 分段、分段续传、单流回退、SHA-256 校验、结构化错误）、`DownloadMessages`（错误 → 本地化文案）、`ApkInspector`（离线 APK 包名/版本/签名解析）、Root / Shizuku / 会话安装器、网络镜像与诊断、MCP 服务 |
 | `viewmodel/`、`prefs/`、`worker/`、`di/` | 状态管理、类型安全偏好存储（自研 SharedPreferences 封装，旧数据自动迁移）、定时任务、Koin 注入 |
 
 ## 开源引用
@@ -125,8 +131,6 @@ bash scripts/wsl-android-ci.sh test v2.4.2-build.87  # versionCode = 87
 | [java-string-similarity](https://github.com/tdebatty/java-string-similarity) | 字符串相似度算法（`info.debatty:java-string-similarity` 2.0.0）：Jaro-Winkler 搜索拼写容错 |
 | [AndroidX ProfileInstaller](https://github.com/androidx/androidx/tree/androidx-main/profileinstaller) | Baseline Profile 安装器（`androidx.profileinstaller:profileinstaller` 1.4.1）：加速首帧与滚动 |
 | [AppMarket](https://github.com/HSSkyBoy/AppMarket) | 更新逻辑参考（签名校验、候选合并等） |
-| [Yukitoki Download Manager](https://github.com/darkryh/yukitoki) | 多线程分段下载引擎（`io.github.darkryh.yukitoki:download-manager` 1.0.0-beta08）：HTTP Range 并行分块、自动回退单流、重试与校验 |
-| [Ktor Client](https://github.com/ktorio/ktor) | Yukitoki 的 HTTP 客户端底层（`ktor-client-core` / `ktor-client-okhttp` 3.6.1，复用项目 OkHttp 引擎） |
 | [ApkUpdater](https://github.com/rumboalla/apkupdater) | 上游历史项目与 GPL-3.0 版权致谢（不再作为运行/构建依赖） |
 | Jetpack Compose · AndroidX · Coil 3 · Koin · Retrofit · OkHttp · Gson · Jsoup · libsu · Shizuku · versioncompare · gplayapi | 运行时与依赖 |
 

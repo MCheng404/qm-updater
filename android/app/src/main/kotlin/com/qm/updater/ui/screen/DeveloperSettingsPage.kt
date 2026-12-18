@@ -56,6 +56,10 @@ fun DeveloperSettingsPage(
 	val context = LocalContext.current
 	val s = vm.state().collectAsStateWithLifecycle().value
 	val profile = remember(context) { RequestDeviceInfo(context).current() }
+	val refreshSummary = remember(context) {
+		com.qm.updater.util.display.RefreshRateController.summary(context)
+	}
+	val cpuSummary = remember { com.qm.updater.util.sched.QmScheduler.topology.summary }
 	val colors = frontendColors()
 
 	var showLogs by rememberSaveable { mutableStateOf(false) }
@@ -69,6 +73,23 @@ fun DeveloperSettingsPage(
 		) {
 			item(key = "developer-note") {
 				UiNote(stringResource(R.string.developer_mode_active))
+			}
+
+			item(key = "developer-adb") {
+				UiSectionTitle(stringResource(R.string.developer_section_adb))
+				UiGroup {
+					UiArrowRow(
+						title = stringResource(R.string.wireless_adb_title),
+						summary = if (com.qm.updater.adb.AdbManager.isPaired(context)) {
+							val ep = com.qm.updater.adb.AdbManager.endpoint(context)!!
+							stringResource(R.string.wireless_adb_paired_at, ep.host, ep.port)
+						} else {
+							stringResource(R.string.wireless_adb_settings_summary)
+						},
+						onClick = { onNavigate(SettingsRoute.WIRELESS_ADB) }
+					)
+				}
+				UiNote(stringResource(R.string.developer_adb_note))
 			}
 
 			item(key = "developer-custom-sources") {
@@ -147,6 +168,26 @@ fun DeveloperSettingsPage(
 							label = stringResource(R.string.developer_timezone),
 							value = profile.timeZone,
 							onClick = { vm.copyToClipboard(profile.timeZone) }
+						)
+						if (refreshSummary != null) {
+							val rateText = stringResource(
+								R.string.refresh_rate_summary_value,
+								com.qm.updater.util.display.RefreshRateController.formatRate(refreshSummary.currentHz),
+								com.qm.updater.util.display.RefreshRateController.formatRate(refreshSummary.maxHz),
+								refreshSummary.supportedHz.joinToString(" / ") {
+									com.qm.updater.util.display.RefreshRateController.formatRate(it)
+								}
+							)
+							DeviceInfoRow(
+								label = stringResource(R.string.developer_display_refresh_rate),
+								value = rateText,
+								onClick = { vm.copyToClipboard(rateText) }
+							)
+						}
+						DeviceInfoRow(
+							label = stringResource(R.string.developer_cpu_topology),
+							value = cpuSummary,
+							onClick = { vm.copyToClipboard(cpuSummary) }
 						)
 					}
 					Row(

@@ -7,6 +7,10 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -16,12 +20,17 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberPlatformOverscrollFactory
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,13 +41,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.stringResource
 import androidx.core.util.Consumer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,23 +65,33 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.qm.updater.R
 import com.qm.updater.data.ui.ActiveInstallState
+import com.qm.updater.data.ui.InstallBannerPosition
 import com.qm.updater.data.ui.Screen
 import com.qm.updater.data.ui.SettingsRoute
-import com.qm.updater.ui.component.InstallProgressBanner
+import com.qm.updater.data.ui.SettingsSnapshot
+import com.qm.updater.ui.component.InstallProgressBannerHost
 import com.qm.updater.ui.frontend.AppearanceConfig
+import com.qm.updater.ui.frontend.BackExitDirection
 import com.qm.updater.ui.frontend.FrontendTheme
 import com.qm.updater.ui.frontend.GlassSnackbarHost
 import com.qm.updater.ui.frontend.UiBackground
 import com.qm.updater.ui.frontend.GlassSnackbarState
+import com.qm.updater.ui.frontend.IosBounceOverscrollFactory
 import com.qm.updater.ui.frontend.LocalPageScrollStateReporter
 import com.qm.updater.ui.frontend.PageScrollStateReporter
 import com.qm.updater.ui.frontend.MiuixSnackbar
+import com.qm.updater.ui.frontend.PredictiveBackPolicy
+import com.qm.updater.ui.frontend.PredictiveBackStyle
+import com.qm.updater.ui.frontend.ScrollFeel
+import com.qm.updater.ui.frontend.ScrollStyle
 import com.qm.updater.ui.frontend.UiBottomBar
 import com.qm.updater.ui.frontend.UiDockSearchButton
 import com.qm.updater.ui.frontend.UiFrontend
 import com.qm.updater.ui.frontend.UiScaffold
 import com.qm.updater.ui.frontend.UiTab
 import com.qm.updater.ui.frontend.effective
+import com.qm.updater.ui.frontend.gpuAccelerationActive
+import com.qm.updater.ui.theme.isDarkTheme
 import com.qm.updater.util.Badger
 import com.qm.updater.util.SnackBar
 import com.qm.updater.util.Themer
@@ -82,6 +107,7 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import top.yukonga.miuix.kmp.basic.SnackbarHostState as MiuixSnackbarHostState
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 	val appsViewModel: AppsViewModel = koinViewModel()
@@ -118,9 +144,29 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 			appIconCornerPercent = settings.appIconCorner
 		)
 	}
-	val frontend = UiFrontend.fromId(settings.uiFrontend).effective()
+	// 界面风格切换过渡：
+	//  - requestedFrontend 随设置立即变化，但界面实际渲染的 frontend 要等遮罩+模糊遮到最浓时才切换，
+	//    避免两套设计系统在屏幕上硬切；
+	//  - switchProgress 0→1（模糊/遮罩增强）→ 切换前端 → 1→0（模糊/遮罩减弱）。
+	val requestedFrontend = UiFrontend.fromId(settings.uiFrontend).effective()
+	var displayedFrontend by remember { mutableStateOf(requestedFrontend) }
+	val switchProgress = remember { Animatable(0f) }
+	LaunchedEffect(requestedFrontend) {
+		while (displayedFrontend != requestedFrontend) {
+			val target = requestedFrontend
+			val fadeInMs = ((1f - switchProgress.value) * SWITCH_BLUR_IN_MS).toInt().coerceAtLeast(80)
+			switchProgress.animateTo(1f, tween(fadeInMs, easing = FastOutSlowInEasing))
+			// 遮罩最浓的一刻替换前端，用户看不到硬切换
+			displayedFrontend = target
+			val fadeOutMs = (switchProgress.value * SWITCH_BLUR_OUT_MS).toInt().coerceAtLeast(120)
+			switchProgress.animateTo(0f, tween(fadeOutMs, easing = LinearOutSlowInEasing))
+		}
+	}
+	val frontend = displayedFrontend
 	// 悬浮底栏：Liquid Glass 始终悬浮；Miuix 由设置开关控制（默认开启）
 	val floatingBottomBar = frontend == UiFrontend.LIQUID_GLASS || settings.floatingBottomBar
+	// 全局下载/安装通知栏状态：底部放在底栏上方，顶部悬浮在状态栏下方
+	val activeInstall = mainViewModel.activeInstall().collectAsStateWithLifecycle().value
 	// 首次安装启动时自动进入引导设置；完成后写入偏好，设置页可随时重新打开。
 	var onboardingActive by rememberSaveable { mutableStateOf(!settings.onboardingCompleted) }
 	// 步骤状态提升到 FrontendTheme 外层，切换前端导致整棵主题子树重建时不会丢失进度。
@@ -173,20 +219,64 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 	}
 	IntentListener(mainViewModel, updatesViewModel, navController)
 
-	FrontendTheme(
-		theme = theme,
-		frontend = UiFrontend.fromId(settings.uiFrontend),
-		gpuAcceleration = settings.gpuAcceleration,
-		background = UiBackground(
-			style = settings.backgroundStyle,
-			solidColor = Color(settings.backgroundSolidColor),
-			imageUri = settings.backgroundImageUri,
-			dim = settings.backgroundDim / 100f
-		),
-		cardOpacity = settings.cardOpacity / 100f,
-		appearance = appearance
-	) {
-		Box(Modifier.fillMaxSize()) {
+	// 风格切换过渡参数：整屏高斯模糊 + 主题化遮罩，遮罩最浓时切换前端
+	val darkTheme = isDarkTheme(theme)
+	val switchBlurEnabled = gpuAccelerationActive(settings.gpuAcceleration)
+	val switchScrimColor = if (darkTheme) Color(0xFF0A0A0C) else Color.White
+	val switchScrimPeak = if (switchBlurEnabled) {
+		if (darkTheme) 0.34f else 0.44f
+	} else {
+		0.9f
+	}
+
+	Box(Modifier.fillMaxSize()) {
+		StyleSwitchBlur(
+			progress = switchProgress,
+			maxBlur = SWITCH_BLUR_RADIUS,
+			enabled = switchBlurEnabled
+		) {
+			FrontendTheme(
+				theme = theme,
+				frontend = displayedFrontend,
+				gpuAcceleration = settings.gpuAcceleration,
+				background = UiBackground(
+					style = settings.backgroundStyle,
+					solidColor = Color(settings.backgroundSolidColor),
+					imageUri = settings.backgroundImageUri,
+					dim = settings.backgroundDim / 100f
+				),
+				cardOpacity = settings.cardOpacity / 100f,
+				appearance = appearance
+			) {
+				// 全局滑动风格：经典使用系统平台回弹，iOS / 自定义使用自研橡皮筋 + 弹簧回弹。
+				val scrollStyle = ScrollStyle.fromId(settings.scrollStyle)
+				val scrollScope = rememberCoroutineScope()
+				val platformOverscrollFactory = rememberPlatformOverscrollFactory()
+				val bounceOverscrollFactory = remember(
+					scrollStyle,
+					settings.scrollBounceResistance,
+					settings.scrollBounceMaxFraction,
+					settings.scrollBounceStiffness,
+					settings.scrollFlingBounce,
+					scrollScope
+				) {
+					IosBounceOverscrollFactory(
+						ScrollFeel.configFor(
+							scrollStyle,
+							settings.scrollBounceResistance,
+							settings.scrollBounceMaxFraction,
+							settings.scrollBounceStiffness,
+							settings.scrollFlingBounce
+						),
+						scrollScope
+					)
+				}
+				val scrollOverscrollFactory = when (scrollStyle) {
+					ScrollStyle.CLASSIC -> platformOverscrollFactory
+					ScrollStyle.IOS, ScrollStyle.CUSTOM -> bounceOverscrollFactory
+				}
+				CompositionLocalProvider(LocalOverscrollFactory provides scrollOverscrollFactory) {
+				Box(Modifier.fillMaxSize()) {
 			UiScaffold(
 				floatingBottomBar = floatingBottomBar,
 				snackbarHost = {
@@ -201,6 +291,8 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 						navController = navController,
 						showSearchButton = settings.dockSearchButton && floatingBottomBar,
 						floatingBottomBar = floatingBottomBar,
+						activeInstall = activeInstall,
+						showInstallBanner = settings.installBannerPosition == InstallBannerPosition.BOTTOM,
 						onSearchRequest = { targetRoute ->
 							if (targetRoute == Screen.Updates.route) {
 								updatesSearchToken += 1
@@ -236,12 +328,25 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 						appsSearchResetToken = appsSearchResetToken,
 						updatesSearchResetToken = updatesSearchResetToken,
 						sourcesAlwaysExpanded = settings.updateSourcesAlwaysExpanded,
+						settings = settings,
 						onOpenOnboarding = {
 							onboardingStep = 0
 							onboardingActive = true
 						}
 					)
 				}
+			}
+
+			if (settings.installBannerPosition == InstallBannerPosition.TOP) {
+				InstallProgressBannerHost(
+					activeInstall = activeInstall,
+					slideFromBottom = false,
+					modifier = Modifier
+						.align(Alignment.TopCenter)
+						.statusBarsPadding()
+						.padding(top = 4.dp)
+						.zIndex(10f)
+				)
 			}
 
 			if (onboardingActive) {
@@ -262,9 +367,54 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 					}
 				)
 			}
+			}
+		}
+		}
+		}
+
+		// 全局遮罩：随切换进度先渐显再渐隐
+		Canvas(modifier = Modifier.matchParentSize()) {
+			val progress = switchProgress.value
+			if (progress > 0.001f) {
+				drawRect(color = switchScrimColor.copy(alpha = switchScrimPeak * progress))
+			}
 		}
 	}
 }
+
+/**
+ * 风格切换过渡的模糊宿主：只在这里读取动画进度并对其内容施加 [Modifier.blur]，
+ * 进度变化仅重组这个小壳体，不带动整个 MainScreen 重组；空闲（进度 0）时不挂任何图形层，
+ * 避免自绘 graphicsLayer 每帧重设 RenderEffect 引起的无限重绘（曾导致整屏卡死、触摸无响应）。
+ */
+@Composable
+private fun StyleSwitchBlur(
+	progress: Animatable<Float, AnimationVector1D>,
+	maxBlur: Dp,
+	enabled: Boolean,
+	content: @Composable () -> Unit
+) {
+	val blur = if (enabled) maxBlur * progress.value else 0.dp
+	Box(
+		modifier = Modifier
+			.fillMaxSize()
+			.then(
+				if (blur > 0.05.dp) {
+					Modifier.blur(blur, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+				} else {
+					Modifier
+				}
+			)
+	) {
+		content()
+	}
+}
+
+/** 风格切换过渡：模糊增强耗时、模糊减弱耗时与最大模糊半径。 */
+private const val SWITCH_BLUR_IN_MS = 220
+private const val SWITCH_BLUR_OUT_MS = 340
+private const val SWITCH_BLUR_RADIUS_VALUE = 26f
+private val SWITCH_BLUR_RADIUS = SWITCH_BLUR_RADIUS_VALUE.dp
 
 @Composable
 fun IntentListener(
@@ -288,6 +438,8 @@ fun BottomBar(
 	navController: NavController,
 	showSearchButton: Boolean = false,
 	floatingBottomBar: Boolean = false,
+	activeInstall: ActiveInstallState? = null,
+	showInstallBanner: Boolean = true,
 	onSearchRequest: (targetRoute: String) -> Unit = {},
 	navigationScrollState: GlasmioNavigationScrollState? = null
 ) {
@@ -322,23 +474,16 @@ fun BottomBar(
 	} else {
 		null
 	}
-	val activeInstall = mainViewModel.activeInstall().collectAsStateWithLifecycle().value
-	// 退出动画期间 activeInstall 已变 null，保留最后一条状态用于滑出动画
-	var lastInstall by remember { mutableStateOf<ActiveInstallState?>(null) }
-	LaunchedEffect(activeInstall) {
-		if (activeInstall != null) lastInstall = activeInstall
-	}
 	Column(
 		modifier = Modifier.fillMaxWidth(),
 		horizontalAlignment = Alignment.CenterHorizontally
 	) {
-		// 有应用正在更新时，在底栏上方绘制全局进度条与信息
-		AnimatedVisibility(
-			visible = activeInstall != null,
-			enter = fadeIn(tween(180)) + slideInVertically(tween(240)) { it / 3 },
-			exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 3 }
-		) {
-			(activeInstall ?: lastInstall)?.let { InstallProgressBanner(it) }
+		// 显示位置设为「底部」时，在底栏上方绘制全局进度条
+		if (showInstallBanner) {
+			InstallProgressBannerHost(
+				activeInstall = activeInstall,
+				slideFromBottom = true
+			)
 		}
 		UiBottomBar(
 			tabs = tabs,
@@ -366,6 +511,7 @@ fun NavHost(
 	appsSearchResetToken: Long = 0L,
 	updatesSearchResetToken: Long = 0L,
 	sourcesAlwaysExpanded: Boolean = false,
+	settings: SettingsSnapshot = SettingsSnapshot(),
 	onOpenOnboarding: () -> Unit = {}
 ) = NavHost(
 	navController = navController,
@@ -373,8 +519,10 @@ fun NavHost(
 	modifier = modifier,
 	enterTransition = { navEnterTransition() },
 	exitTransition = { navExitTransition() },
-	popEnterTransition = { navPopEnterTransition() },
-	popExitTransition = { navPopExitTransition() }
+	popEnterTransition = { navPopEnterTransition(settings) },
+	popExitTransition = { navPopExitTransition(settings) },
+	predictivePopEnterTransition = { swipeEdge -> navPredictivePopEnterTransition(swipeEdge, settings) },
+	predictivePopExitTransition = { swipeEdge -> navPredictivePopExitTransition(swipeEdge, settings) }
 ) {
 	composable(Screen.Apps.route) {
 		AppsScreen(appsViewModel, searchViewModel, appsSearchToken, appsSearchResetToken)
@@ -385,6 +533,7 @@ fun NavHost(
 	composable(Screen.Settings.route) {
 		SettingsScreen(
 			viewModel = settingsViewModel,
+			appsViewModel = appsViewModel,
 			onNavigate = { navController.navigate(it) },
 			onOpenOnboarding = onOpenOnboarding
 		)
@@ -402,8 +551,21 @@ fun NavHost(
 	composable(SettingsRoute.FILTER) {
 		FilterSettingsPage(settingsViewModel) { navController.popBackStack() }
 	}
+	composable(SettingsRoute.IGNORED_APPS) {
+		IgnoredAppsPage(
+			appsViewModel = appsViewModel,
+			onBack = { navController.popBackStack() }
+		)
+	}
 	composable(SettingsRoute.INSTALL) {
-		InstallSettingsPage(settingsViewModel) { navController.popBackStack() }
+		InstallSettingsPage(
+			vm = settingsViewModel,
+			onBack = { navController.popBackStack() },
+			onOpenWirelessAdb = { navController.navigate(SettingsRoute.WIRELESS_ADB) }
+		)
+	}
+	composable(SettingsRoute.WIRELESS_ADB) {
+		WirelessAdbPage(settingsViewModel) { navController.popBackStack() }
 	}
 	composable(SettingsRoute.NETWORK) {
 		NetworkSettingsPage(settingsViewModel) { navController.popBackStack() }
@@ -477,19 +639,152 @@ private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry
 		} + fadeOut(tween(220), targetAlpha = 0.86f)
 	}
 
-private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.navPopEnterTransition(): EnterTransition =
+private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.navPopEnterTransition(
+	settings: SettingsSnapshot
+): EnterTransition =
 	if (isTabSwitch()) {
 		fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(260))
 	} else {
-		slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.End, NavPageSpring) {
-			(it * 0.28f).toInt()
-		} + fadeIn(tween(200), initialAlpha = 0.86f)
+		val direction = PredictiveBackPolicy.resolveExitDirection(
+			settings.predictiveBackDirection,
+			PredictiveBackPolicy.SWIPE_EDGE_NONE
+		)
+		val style = PredictiveBackPolicy.resolveStyle(settings.predictiveBackStyle, settings.uiFrontend)
+		popEnterTransitionFor(direction, style, PredictiveBackPolicy.intensityFactor(settings.predictiveBackIntensity))
 	}
 
-private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.navPopExitTransition(): ExitTransition =
+private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.navPopExitTransition(
+	settings: SettingsSnapshot
+): ExitTransition =
 	if (isTabSwitch()) {
 		fadeOut(tween(160)) + scaleOut(targetScale = 0.985f, animationSpec = tween(180))
 	} else {
-		slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, NavPageSpring) { it } +
-			fadeOut(tween(200), targetAlpha = 0.94f)
+		val direction = PredictiveBackPolicy.resolveExitDirection(
+			settings.predictiveBackDirection,
+			PredictiveBackPolicy.SWIPE_EDGE_NONE
+		)
+		val style = PredictiveBackPolicy.resolveStyle(settings.predictiveBackStyle, settings.uiFrontend)
+		popExitTransitionFor(direction, style, PredictiveBackPolicy.intensityFactor(settings.predictiveBackIntensity))
 	}
+
+private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.navPredictivePopEnterTransition(
+	swipeEdge: Int,
+	settings: SettingsSnapshot
+): EnterTransition =
+	if (isTabSwitch()) {
+		fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(260))
+	} else {
+		val direction = PredictiveBackPolicy.resolveExitDirection(settings.predictiveBackDirection, swipeEdge)
+		val style = PredictiveBackPolicy.resolveStyle(settings.predictiveBackStyle, settings.uiFrontend)
+		popEnterTransitionFor(direction, style, PredictiveBackPolicy.intensityFactor(settings.predictiveBackIntensity))
+	}
+
+private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.navPredictivePopExitTransition(
+	swipeEdge: Int,
+	settings: SettingsSnapshot
+): ExitTransition =
+	if (isTabSwitch()) {
+		fadeOut(tween(160)) + scaleOut(targetScale = 0.985f, animationSpec = tween(180))
+	} else {
+		val direction = PredictiveBackPolicy.resolveExitDirection(settings.predictiveBackDirection, swipeEdge)
+		val style = PredictiveBackPolicy.resolveStyle(settings.predictiveBackStyle, settings.uiFrontend)
+		popExitTransitionFor(direction, style, PredictiveBackPolicy.intensityFactor(settings.predictiveBackIntensity))
+	}
+
+private fun slideDirectionFor(direction: BackExitDirection): AnimatedContentTransitionScope.SlideDirection =
+	if (direction == BackExitDirection.LEFT) {
+		AnimatedContentTransitionScope.SlideDirection.Start
+	} else {
+		AnimatedContentTransitionScope.SlideDirection.End
+	}
+
+/** 页面返回退场动画：AOSP / Miuix / 释放 三种风格共用方向参数，差异在位移、缩放与淡出幅度。 */
+private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.popExitTransitionFor(
+	direction: BackExitDirection,
+	style: PredictiveBackStyle,
+	intensity: Float
+): ExitTransition {
+	val slideDirection = slideDirectionFor(direction)
+	return when (style) {
+		PredictiveBackStyle.AOSP -> {
+			slideOutOfContainer(
+				slideDirection,
+				tween(280, easing = FastOutSlowInEasing)
+			) { it } +
+				scaleOut(
+					targetScale = (1f - 0.10f * intensity).coerceIn(0.75f, 0.98f),
+					animationSpec = tween(280, easing = FastOutSlowInEasing)
+				) +
+				fadeOut(tween(260, easing = FastOutSlowInEasing), targetAlpha = 0.65f)
+		}
+		PredictiveBackStyle.MIUIX -> {
+			slideOutOfContainer(slideDirection, NavPageSpring) { it } +
+				fadeOut(tween(200), targetAlpha = 0.94f)
+		}
+		PredictiveBackStyle.RELEASE -> {
+			val releaseSpring = spring<IntOffset>(
+				dampingRatio = 0.72f,
+				stiffness = 300f,
+				visibilityThreshold = IntOffset(1, 1)
+			)
+			slideOutOfContainer(slideDirection, releaseSpring) {
+				(it * 0.10f * intensity).toInt().coerceAtLeast(1)
+			} +
+				scaleOut(
+					targetScale = (1f + 0.05f * intensity).coerceIn(1f, 1.12f),
+					animationSpec = spring(dampingRatio = 0.72f, stiffness = 300f)
+				) +
+				fadeOut(tween(260, easing = FastOutSlowInEasing), targetAlpha = 0f)
+		}
+		PredictiveBackStyle.FOLLOW_STYLE -> {
+			// resolveStyle 已展开为具体风格，不会走到这里；保留兜底避免穷举告警。
+			slideOutOfContainer(slideDirection, NavPageSpring) { it } +
+				fadeOut(tween(200), targetAlpha = 0.94f)
+		}
+	}
+}
+
+/** 上一页返回时的入场动画，与退场方向保持一致但位移更小（形成层叠视差）。 */
+private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.popEnterTransitionFor(
+	direction: BackExitDirection,
+	style: PredictiveBackStyle,
+	intensity: Float
+): EnterTransition {
+	val slideDirection = slideDirectionFor(direction)
+	return when (style) {
+		PredictiveBackStyle.AOSP -> {
+			slideIntoContainer(
+				slideDirection,
+				tween(280, easing = FastOutSlowInEasing)
+			) { (it * 0.22f * intensity).toInt().coerceAtLeast(1) } +
+				scaleIn(
+					initialScale = (1f - 0.06f * intensity).coerceIn(0.85f, 0.99f),
+					animationSpec = tween(280, easing = FastOutSlowInEasing)
+				) +
+				fadeIn(tween(260, easing = FastOutSlowInEasing))
+		}
+		PredictiveBackStyle.MIUIX -> {
+			slideIntoContainer(slideDirection, NavPageSpring) { (it * 0.28f).toInt() } +
+				fadeIn(tween(200), initialAlpha = 0.86f)
+		}
+		PredictiveBackStyle.RELEASE -> {
+			val releaseSpring = spring<IntOffset>(
+				dampingRatio = 0.72f,
+				stiffness = 300f,
+				visibilityThreshold = IntOffset(1, 1)
+			)
+			slideIntoContainer(slideDirection, releaseSpring) {
+				(it * 0.06f * intensity).toInt()
+			} +
+				scaleIn(
+					initialScale = (1f - 0.04f * intensity).coerceIn(0.90f, 0.99f),
+					animationSpec = spring(dampingRatio = 0.72f, stiffness = 300f)
+				) +
+				fadeIn(tween(220))
+		}
+		PredictiveBackStyle.FOLLOW_STYLE -> {
+			slideIntoContainer(slideDirection, NavPageSpring) { (it * 0.28f).toInt() } +
+				fadeIn(tween(200), initialAlpha = 0.86f)
+		}
+	}
+}

@@ -155,7 +155,51 @@ fun UiButton(
 ) {
 	when (LocalUiFrontend.current) {
 		UiFrontend.MIUIX -> MiuixButton(onClick = onClick, modifier = modifier, enabled = enabled) { content() }
-		UiFrontend.LIQUID_GLASS -> GlasmioButton(onClick = onClick, modifier = modifier, enabled = enabled) { content() }
+		// Glass 端的 GlasmioButton 是半透明玻璃底，配白字会看不见；主按钮直接用实心强调色胶囊。
+		UiFrontend.LIQUID_GLASS -> GlassPrimaryButton(onClick = onClick, modifier = modifier, enabled = enabled) { content() }
+	}
+}
+
+/**
+ * Glass 端主按钮：实心强调色胶囊 + 按压缩放。
+ *
+ * 不复用 [GlasmioButton]：它的底色是玻璃材质（浅色），页面按「主按钮用白字」的约定传
+ * `onPrimary`，叠在浅色玻璃上会整块看不清，所以这里自己画一层强调色底。
+ */
+@Composable
+private fun GlassPrimaryButton(
+	onClick: () -> Unit,
+	modifier: Modifier = Modifier,
+	enabled: Boolean = true,
+	content: @Composable () -> Unit
+) {
+	val colors = frontendColors()
+	val interactionSource = remember { MutableInteractionSource() }
+	val pressed by interactionSource.collectIsPressedAsState()
+	val pressScale by animateFloatAsState(
+		targetValue = if (pressed && enabled) 0.97f else 1f,
+		animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
+		label = "primaryPress"
+	)
+	Box(
+		modifier = modifier
+			.graphicsLayer {
+				scaleX = pressScale
+				scaleY = pressScale
+			}
+			.clip(RoundedCornerShape(percent = 50))
+			.background(if (enabled) colors.primary else colors.primary.copy(alpha = 0.38f))
+			.clickable(
+				enabled = enabled,
+				interactionSource = interactionSource,
+				indication = null,
+				role = Role.Button,
+				onClick = onClick
+			)
+			.padding(horizontal = 18.dp, vertical = 13.dp),
+		contentAlignment = Alignment.Center
+	) {
+		content()
 	}
 }
 

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
@@ -42,7 +43,8 @@ class SearchRepository(
 	private val playRepository: PlayRepository,
 	private val officialSiteRepository: OfficialSiteRepository,
 	private val prefs: Prefs,
-	private val extensionRepository: SourceExtensionRepository
+	private val extensionRepository: SourceExtensionRepository,
+	private val appsRepository: AppsRepository
 ) {
 
 	companion object {
@@ -110,6 +112,11 @@ class SearchRepository(
 		}
 
 		val cacheKey = query.normalized + "|" + query.intent.name + "|" + tasks.joinToString(",") { it.name }
+		// 已安装版本索引：在线来源只给远端版本，按包名回填本机版本后才能展示「旧版本 → 新版本」。
+		// 应用清单本身有 60s TTL 缓存，这里额外只读一次，不会追加跨进程查询。
+		val installed = withContext(Dispatchers.IO) {
+			runCatching { appsRepository.installedVersions() }.getOrDefault(emptyMap())
+		}
 		val now = System.currentTimeMillis()
 		val cached = synchronized(cache) {
 			val entry = cache[cacheKey] ?: return@synchronized null
@@ -120,7 +127,7 @@ class SearchRepository(
 		}
 		if (cached != null) {
 			// 缓存命中：先把未过期结果立即交给界面，随后继续网络刷新
-			send(Result.success(cached))
+			send(Result.success(backfillInstalled(cached, installed)))
 		}
 
 		val aggregator = SearchAggregator(query, tasks.map { it.name })
@@ -149,10 +156,11 @@ class SearchRepository(
 			val emission = aggregator.record(outcome.name, outcome.result) ?: return@repeat
 			when (emission) {
 				is SearchEmission.Results -> {
+					val updates = backfillInstalled(emission.updates, installed)
 					if (emission.settled) {
-						synchronized(cache) { cache[cacheKey] = CacheEntry(emission.updates, System.currentTimeMillis()) }
+						synchronized(cache) { cache[cacheKey] = CacheEntry(updates, System.currentTimeMillis()) }
 					}
-					send(Result.success(emission.updates))
+					send(Result.success(updates))
 				}
 
 				is SearchEmission.Error -> send(Result.failure(emission.cause))
@@ -162,6 +170,33 @@ class SearchRepository(
 		// channelFlow 内部已逐源捕获异常；能走到这里的是下游/未知异常
 		Log.e(TAG, "搜索失败。", it)
 		emit(Result.failure(it))
+	}
+
+	/**
+	 * 用本机已安装版本回填在线搜索结果的「旧版本」字段。
+	 *
+	 * 在线来源（APKPure / Aptoide / F-Droid 等）在搜索阶段只拿到远端版本，构造
+	 * [AppUpdate] 时把 `oldVersion` 写成了占位符 `?`（或空串）。这里按包名查本机
+	 * 已安装应用，把真实版本名与 versionCode 填回去；未安装的应用（或包名只是
+	 * 占位符的条目）保持原样。
+	 */
+	private fun backfillInstalled(
+		updates: List<AppUpdate>,
+		installed: Map<String, AppsRepository.InstalledVersion>
+	): List<AppUpdate> {
+		if (installed.isEmpty()) return updates
+		var changed = false
+		val result = updates.map { update ->
+			val local = installed[update.packageName] ?: return@map update
+			val missingOld = update.oldVersion.isBlank() || update.oldVersion == "?"
+			if (!missingOld) return@map update
+			changed = true
+			update.copy(
+				oldVersion = local.version.ifBlank { "?" },
+				oldVersionCode = local.versionCode
+			)
+		}
+		return if (changed) result else updates
 	}
 }
 

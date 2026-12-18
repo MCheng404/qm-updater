@@ -25,6 +25,28 @@ object ShizukuShell {
 
     private const val TAG = "ShizukuShell"
 
+    /** Shizuku 的包名。 */
+    const val PACKAGE = "moe.shizuku.privileged.api"
+
+    /** 是否已安装 Shizuku。 */
+    fun isInstalled(context: Context): Boolean = runCatching {
+        context.packageManager.getPackageInfo(PACKAGE, 0)
+        true
+    }.getOrDefault(false)
+
+    /**
+     * 打开 Shizuku 主界面。
+     *
+     * 「通过无线调试启动」的配对流程只有 Shizuku 自己知道：它会常驻一条通知，
+     * 让用户把系统弹出的 6 位配对码填进**通知栏**。所以这里只能把用户送到它的
+     * 主界面，剩下的配对动作交给它自己完成。
+     */
+    fun openApp(context: Context): Boolean {
+        val intent = context.packageManager.getLaunchIntentForPackage(PACKAGE) ?: return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { context.startActivity(intent); true }.getOrDefault(false)
+    }
+
     /** 命令执行超时。与 RootShell 同量级，避免卡住安装流程。 */
     private const val EXEC_TIMEOUT_SECONDS = 60L
 

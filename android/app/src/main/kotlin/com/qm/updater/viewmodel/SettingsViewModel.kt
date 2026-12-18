@@ -14,6 +14,7 @@ import com.qm.updater.prefs.Prefs
 import com.qm.updater.repository.AppsRepository
 import com.qm.updater.repository.SourceExtensionRepository
 import com.qm.updater.ui.frontend.AppearanceLimits
+import com.qm.updater.util.ApkCache
 import com.qm.updater.util.Clipboard
 import com.qm.updater.util.RootShell
 import com.qm.updater.util.ShizukuShell
@@ -26,12 +27,15 @@ import com.qm.updater.util.net.MirrorResolver
 import com.qm.updater.util.net.NetworkDiagnostics
 import com.qm.updater.util.net.NodeRefresher
 import com.qm.updater.worker.UpdatesWorker
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 
 class SettingsViewModel(
@@ -45,7 +49,8 @@ class SettingsViewModel(
 	private val diagnostics: NetworkDiagnostics,
 	private val resolver: MirrorResolver,
 	private val mcpServer: McpServer,
-	private val extensionRepository: SourceExtensionRepository
+	private val extensionRepository: SourceExtensionRepository,
+	private val apkCache: ApkCache
 ) : ViewModel() {
 
 	companion object {
@@ -62,8 +67,16 @@ class SettingsViewModel(
 	/** 网络诊断的界面状态。 */
 	sealed interface DiagnosticsState {
 		data object Idle : DiagnosticsState
-		data object Running : DiagnosticsState
-		data class Done(val results: List<NetworkDiagnostics.Result>) : DiagnosticsState
+		data class Running(
+			val completed: Int = 0,
+			val total: Int = 0,
+			val results: List<NetworkDiagnostics.Result> = emptyList()
+		) : DiagnosticsState
+
+		data class Done(
+			val results: List<NetworkDiagnostics.Result>,
+			val elapsedMs: Long = 0L
+		) : DiagnosticsState
 	}
 
 	/** Root 授权状态；null 表示尚未探测。 */
@@ -311,6 +324,11 @@ class SettingsViewModel(
 	/** 底栏右侧独立搜索按钮（iOS 风格，仅悬浮底栏可用）：即时生效并持久化，默认关闭。 */
 	fun setDockSearchButton(v: Boolean) = put { prefs.dockSearchButton.put(v) }
 
+	/** 下载/安装全局通知栏位置：0 = 底部（默认），1 = 顶部。 */
+	fun setInstallBannerPosition(value: Int) = put {
+		prefs.installBannerPosition.put(value.coerceIn(com.qm.updater.data.ui.InstallBannerPosition.BOTTOM, com.qm.updater.data.ui.InstallBannerPosition.MAX))
+	}
+
 	/** 更新卡片来源列表始终展开：即时生效并持久化，默认关闭。 */
 	fun setUpdateSourcesAlwaysExpanded(v: Boolean) = put { prefs.updateSourcesAlwaysExpanded.put(v) }
 
@@ -377,6 +395,63 @@ class SettingsViewModel(
 		prefs.appIconCorner.put(value.coerceIn(AppearanceLimits.APP_ICON_CORNER_MIN, AppearanceLimits.APP_ICON_CORNER_MAX))
 	}
 
+	/** 预测性返回动画风格：0 跟随风格 / 1 AOSP / 2 Miuix / 3 释放。 */
+	fun setPredictiveBackStyle(value: Int) = put {
+		prefs.predictiveBackStyle.put(value.coerceIn(0, 3))
+	}
+
+	/** 页面退出方向：0 跟随手势 / 1 始终向左 / 2 始终向右。 */
+	fun setPredictiveBackDirection(value: Int) = put {
+		prefs.predictiveBackDirection.put(value.coerceIn(0, 2))
+	}
+
+	/** 预测性返回动画强度（50..150%）。 */
+	fun setPredictiveBackIntensity(value: Int) = put {
+		prefs.predictiveBackIntensity.put(value.coerceIn(AppearanceLimits.PREDICTIVE_INTENSITY_MIN, AppearanceLimits.PREDICTIVE_INTENSITY_MAX))
+	}
+
+	/** 全局滚动风格：0 经典 / 1 iOS / 2 自定义。 */
+	fun setScrollStyle(value: Int) = put { prefs.scrollStyle.put(value.coerceIn(0, 2)) }
+
+	/** 自定义滑动：边缘阻尼百分比（20..90）。 */
+	fun setScrollBounceResistance(value: Int) = put {
+		prefs.scrollBounceResistance.put(
+			value.coerceIn(AppearanceLimits.SCROLL_RESISTANCE_MIN, AppearanceLimits.SCROLL_RESISTANCE_MAX)
+		)
+	}
+
+	/** 自定义滑动：最大回弹幅度百分比（8..40）。 */
+	fun setScrollBounceMaxFraction(value: Int) = put {
+		prefs.scrollBounceMaxFraction.put(
+			value.coerceIn(AppearanceLimits.SCROLL_MAX_FRACTION_MIN, AppearanceLimits.SCROLL_MAX_FRACTION_MAX)
+		)
+	}
+
+	/** 自定义滑动：回弹刚度（180..900）。 */
+	fun setScrollBounceStiffness(value: Int) = put {
+		prefs.scrollBounceStiffness.put(
+			value.coerceIn(AppearanceLimits.SCROLL_STIFFNESS_MIN, AppearanceLimits.SCROLL_STIFFNESS_MAX)
+		)
+	}
+
+	/** 自定义滑动：惯性回弹力度百分比（0..15）。 */
+	fun setScrollFlingBounce(value: Int) = put {
+		prefs.scrollFlingBounce.put(
+			value.coerceIn(AppearanceLimits.SCROLL_FLING_BOUNCE_MIN, AppearanceLimits.SCROLL_FLING_BOUNCE_MAX)
+		)
+	}
+
+	/** 高刷新率模式：自动选择屏幕支持的最高刷新率显示模式，立即应用到当前窗口。 */
+	fun setHighRefreshRate(v: Boolean) {
+		put { prefs.highRefreshRate.put(v) }
+		com.qm.updater.util.display.RefreshRateController.applyCurrent(v)
+	}
+
+	/** Play 商店请求地区代码（空串 = 跟随系统区域）。 */
+	fun setPlayRegion(code: String) = put {
+		prefs.playRegion.put(com.qm.updater.util.play.PlayRegions.normalize(code))
+	}
+
 	// ---------------- 下载加速 ----------------
 
 	/** 多线程分段下载开关（默认开启）。 */
@@ -384,6 +459,39 @@ class SettingsViewModel(
 
 	/** 单文件分段线程数（2..8，默认 4）。 */
 	fun setDownloadThreads(value: Int) = put { prefs.downloadThreads.put(value.coerceIn(2, 8)) }
+
+	// ---------------- 安装包缓存 ----------------
+
+	private val cacheUsageBytes = MutableStateFlow(0L)
+
+	/** 缓存占用（字节）。界面订阅它，清理后立即刷新。 */
+	fun cacheUsage(): StateFlow<Long> = cacheUsageBytes.asStateFlow()
+
+	/** 重新统计缓存占用；IO 线程执行，避免主线程遍历目录。 */
+	fun refreshCacheUsage() = viewModelScope.launch(Dispatchers.IO) {
+		cacheUsageBytes.value = runCatching { apkCache.usage() }.getOrDefault(0L)
+	}
+
+	fun setApkCacheEnabled(v: Boolean) = put { prefs.apkCacheEnabled.put(v) }
+
+	/** 缓存上限（MB，128..8192）。写入后立刻按新上限淘汰一次。 */
+	fun setApkCacheLimit(value: Int) = put {
+		prefs.apkCacheLimitMb.put(value.coerceIn(128, 8192))
+		viewModelScope.launch(Dispatchers.IO) {
+			runCatching { apkCache.trim() }
+			cacheUsageBytes.value = runCatching { apkCache.usage() }.getOrDefault(0L)
+		}
+	}
+
+	/** 清空缓存并提示释放量。 */
+	fun clearApkCache() = viewModelScope.launch(Dispatchers.IO) {
+		val freed = runCatching { apkCache.clear() }.getOrDefault(0L)
+		cacheUsageBytes.value = 0L
+		snackBar.snackBar(
+			viewModelScope,
+			stringer.get(com.qm.updater.R.string.apk_cache_cleared, ApkCache.format(freed))
+		)
+	}
 
 	// ---------------- 定时检查 ----------------
 
@@ -445,11 +553,46 @@ class SettingsViewModel(
 		MirrorResolver.OFFICIAL_FDROID
 	}
 
-	/** 逐条实测所有线路。 */
-	fun runDiagnostics() = viewModelScope.launch(Dispatchers.IO) {
-		diagnosticsState.value = DiagnosticsState.Running
-		val results = diagnostics.run(snapshot.value.githubCustomProxy)
-		diagnosticsState.value = DiagnosticsState.Done(results)
+	/** 逐条实测所有线路（支持边测边展示；重复触发会取消上一轮在飞请求）。 */
+	private var diagnosticsJob: Job? = null
+	@Volatile
+	private var diagnosticsToken: Int = 0
+
+	fun runDiagnostics() {
+		val token = ++diagnosticsToken
+		diagnosticsJob?.cancel()
+		diagnosticsState.value = DiagnosticsState.Running()
+		val started = android.os.SystemClock.elapsedRealtime()
+		diagnosticsJob = viewModelScope.launch(Dispatchers.IO) {
+			try {
+				val collected = java.util.Collections.synchronizedList(mutableListOf<NetworkDiagnostics.Result>())
+				val results = diagnostics.run(snapshot.value.githubCustomProxy) { completed, total, result ->
+					if (token != diagnosticsToken) return@run
+					collected.add(result)
+					// 每次回调都生成新列表（数据量很小，最多几十条），保证 StateFlow 感知变化
+					diagnosticsState.value = DiagnosticsState.Running(
+						completed = completed,
+						total = total,
+						results = synchronized(collected) { collected.toList() }
+					)
+				}
+				if (token == diagnosticsToken) {
+					diagnosticsState.value = DiagnosticsState.Done(
+						results = results,
+						elapsedMs = android.os.SystemClock.elapsedRealtime() - started
+					)
+				}
+			} catch (_: CancellationException) {
+				// 被新一轮诊断替换，状态由新任务接管
+			} catch (_: Throwable) {
+				if (token == diagnosticsToken) {
+					diagnosticsState.value = DiagnosticsState.Done(
+						results = emptyList(),
+						elapsedMs = android.os.SystemClock.elapsedRealtime() - started
+					)
+				}
+			}
+		}
 	}
 
 	/** 采纳诊断结果：把第一条可用的 GitHub 线路写回配置。 */
@@ -522,6 +665,9 @@ class SettingsViewModel(
 	fun setUseShizuku(v: Boolean) = put { prefs.useShizuku.put(v) }
 	fun setConfirmIgnore(v: Boolean) = put { prefs.confirmIgnore.put(v) }
 
+	/** 当前安装方式是否为「ADB（无线调试）」。 */
+	fun isAdbMode(): Boolean = prefs.installMode.get() == com.qm.updater.util.InstallMode.ADB
+
 	/** Shizuku 状态，供设置页展示。 */
 	fun shizukuStatus(): String = when {
 		!prefs.useShizuku.get() -> stringer.get(com.qm.updater.R.string.shizuku_disabled)
@@ -529,6 +675,24 @@ class SettingsViewModel(
 			stringer.get(com.qm.updater.R.string.shizuku_running, ShizukuShell.version())
 		else -> stringer.get(com.qm.updater.R.string.shizuku_not_running)
 	}
+
+	/**
+	 * 在 IO 线程查询 Shizuku 是否已安装且正在运行，同时返回展示文案。
+	 *
+	 * `Shizuku.pingBinder()` 与 PackageManager 查询都属于跨进程调用，不能放在
+	 * Compose 组合阶段（每次重组都会触发一次）；由界面在生命周期恢复时异步刷新。
+	 */
+	suspend fun queryShizuku(context: android.content.Context): Pair<Boolean, String> =
+		withContext(Dispatchers.IO) {
+			val installed = ShizukuShell.isInstalled(context)
+			val running = ShizukuShell.isRunning()
+			val status = when {
+				!prefs.useShizuku.get() -> stringer.get(com.qm.updater.R.string.shizuku_disabled)
+				running -> stringer.get(com.qm.updater.R.string.shizuku_running, ShizukuShell.version())
+				else -> stringer.get(com.qm.updater.R.string.shizuku_not_running)
+			}
+			(installed && running) to status
+		}
 
 	/** 打开 Shizuku 管理器；未安装时提示用户自行安装。 */
 	fun openShizuku() {
@@ -667,6 +831,7 @@ class SettingsViewModel(
 		startScreen = prefs.startScreen.get(),
 		floatingBottomBar = prefs.floatingBottomBar.get(),
 		dockSearchButton = prefs.dockSearchButton.get(),
+		installBannerPosition = prefs.installBannerPosition.get(),
 		updateSourcesAlwaysExpanded = prefs.updateSourcesAlwaysExpanded.get(),
 		onboardingCompleted = prefs.onboardingCompleted.get(),
 		backgroundStyle = prefs.backgroundStyle.get(),
@@ -684,8 +849,20 @@ class SettingsViewModel(
 		wallpaperIntensity = prefs.wallpaperIntensity.get(),
 		wallpaperBlurRadius = prefs.wallpaperBlurRadius.get(),
 		appIconCorner = prefs.appIconCorner.get(),
+		predictiveBackStyle = prefs.predictiveBackStyle.get(),
+		predictiveBackDirection = prefs.predictiveBackDirection.get(),
+		predictiveBackIntensity = prefs.predictiveBackIntensity.get(),
+		scrollStyle = prefs.scrollStyle.get(),
+		scrollBounceResistance = prefs.scrollBounceResistance.get(),
+		scrollBounceMaxFraction = prefs.scrollBounceMaxFraction.get(),
+		scrollBounceStiffness = prefs.scrollBounceStiffness.get(),
+		scrollFlingBounce = prefs.scrollFlingBounce.get(),
+		highRefreshRate = prefs.highRefreshRate.get(),
+		playRegion = prefs.playRegion.get(),
 		downloadMultiThread = prefs.downloadMultiThread.get(),
 		downloadThreads = prefs.downloadThreads.get(),
+		apkCacheEnabled = prefs.apkCacheEnabled.get(),
+		apkCacheLimitMb = prefs.apkCacheLimitMb.get(),
 		enableAlarm = prefs.enableAlarm.get(),
 		alarmHour = prefs.alarmHour.get(),
 		alarmFrequency = prefs.alarmFrequency.get(),

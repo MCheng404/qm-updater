@@ -29,6 +29,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.InputStream
@@ -85,7 +86,11 @@ class SessionInstaller(
     /** 串行化会话安装（PackageInstaller 同一时刻只应有一个前台会话）。 */
     private val sessionLock = Mutex()
 
-    init {
+    /** 僵尸会话清理只执行一次，且放到 IO 线程，避免构造单例时在主线程做 IPC。 */
+    private val cleanupDone = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private suspend fun cleanupStaleSessionsOnce() = withContext(Dispatchers.IO) {
+        if (!cleanupDone.compareAndSet(false, true)) return@withContext
         // 清理上次进程遗留的僵尸会话，否则 createSession 可能因配额耗尽而失败
         runCatching {
             val installer = context.packageManager.packageInstaller
@@ -93,16 +98,32 @@ class SessionInstaller(
         }
     }
 
-    suspend fun install(id: Int, packageName: String, stream: InputStream, size: Long = -1L) =
-        install(id, packageName, listOf(stream), size)
+    suspend fun install(
+        id: Int,
+        packageName: String,
+        stream: InputStream,
+        size: Long = -1L,
+        label: String? = null
+    ) = install(id, packageName, listOf(stream), size, label)
 
+    /**
+     * 系统会话安装。
+     *
+     * [label] 是**修复「安装器显示 N/A」的关键**：`SessionParams.setAppLabel` 不设时，
+     * 系统安装器（尤其分卷 / 增量安装）拿不到应用名，就直接显示 N/A。
+     * 分卷场景不能指望它从 base.apk 里读——写入顺序、时机都不保证。
+     */
     suspend fun install(
         id: Int,
         packageName: String,
         streams: List<InputStream>,
-        size: Long = -1L
+        size: Long = -1L,
+        label: String? = null
     ): Boolean = sessionLock.withLock {
-        installSession(id, packageName, streams, size)
+        withContext(Dispatchers.IO) {
+            cleanupStaleSessionsOnce()
+            installSession(id, packageName, streams, size, label)
+        }
     }
 
     @SuppressLint("RequestInstallPackagesPolicy")
@@ -110,13 +131,16 @@ class SessionInstaller(
         id: Int,
         packageName: String,
         streams: List<InputStream>,
-        size: Long
+        size: Long,
+        label: String?
     ): Boolean {
         val packageInstaller = context.packageManager.packageInstaller
         val action = "$INSTALL_ACTION.$id"
 
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         if (Build.VERSION.SDK_INT >= 24) params.setAppPackageName(packageName)
+        // 应用名：不设会在系统安装器里显示 N/A（分卷安装几乎必现）
+        if (!label.isNullOrBlank()) params.setAppLabel(label)
         if (Build.VERSION.SDK_INT >= 31) {
             params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
@@ -211,8 +235,10 @@ class SessionInstaller(
             packageInstaller.openSession(currentSessionId).use { session ->
                 var written = 0L
                 var lastEmitAt = 0L
-                streams.forEach { stream ->
-                    session.openWrite("$packageName-${randomUUID()}", 0, -1).use { output ->
+                streams.forEachIndexed { index, stream ->
+                    // 文件名必须以 .apk 结尾：PackageInstaller 会把非 .apk 的条目当成
+                    // 普通资源文件，分卷安装时系统解析不到 split，安装器界面还会退化成 N/A。
+                    session.openWrite("$packageName-$index-${randomUUID()}.apk", 0, -1).use { output ->
                         stream.use { input ->
                             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                             while (true) {
@@ -311,7 +337,13 @@ class SessionInstaller(
      *         此前该函数只 emit 状态、不返回值，调用方只能硬编码"成功"，
      *         于是安装实际失败时也回报成功（实测踩到）。
      */
-    suspend fun installXapk(id: Int, packageName: String, stream: InputStream, size: Long = -1L): Boolean {
+    suspend fun installXapk(
+        id: Int,
+        packageName: String,
+        stream: InputStream,
+        size: Long = -1L,
+        label: String? = null
+    ): Boolean {
         val archive = File(context.cacheDir, "${randomUUID()}.xapk")
         val extracted = mutableListOf<File>()
         try {
@@ -347,13 +379,15 @@ class SessionInstaller(
                 if (!result.success) Log.e(TAG, "root xapk 安装失败: ${result.message}")
                 return result.success
             } else {
-                installLog.emitStatus(
-                    AppInstallStatus(
-                        false, id, true,
-                        context.getString(R.string.install_error_split_needs_root)
-                    )
-                )
-                return false
+                // 没有静默通道也能装：把解出来的分卷按「base 在前」的顺序交给系统安装会话。
+                // 以前这里直接抛「需要 Root」，等于把 XAPK / 分卷包用户完全挡在门外。
+                val streams = extracted.map { it.inputStream() }
+                val total = extracted.sumOf { it.length() }
+                return try {
+                    install(id, packageName, streams, total, label)
+                } finally {
+                    streams.forEach { runCatching { it.close() } }
+                }
             }
         } catch (t: Throwable) {
             Log.e(TAG, "xapk 安装异常。", t)

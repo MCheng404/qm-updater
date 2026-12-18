@@ -22,6 +22,8 @@ onActivated(() => {
 
 const GITHUB_PROFILE = 'https://github.com/MCheng404';
 const GITHUB_REPO = 'https://github.com/MCheng404/qm-updater';
+const COOLAPK_PROFILE = 'https://www.coolapk.com/u/22414815';
+const CODEBERG_PROFILE = 'https://codeberg.org/MCheng404';
 /** GitHub Releases 列表（需要多条才能筛出桌面版，故用列表接口而非 /latest） */
 const REPO_API = 'https://api.github.com/repos/MCheng404/qm-updater/releases?per_page=20';
 /**
@@ -59,7 +61,7 @@ async function fetchGithubReleases(urls: string[], timeoutMs: number): Promise<u
   }
 }
 
-const version = ref('2.5.4');
+const version = ref('2.5.5');
 const arch = ref('x64');
 const platform = ref('Windows');
 const checking = ref(false);
@@ -197,7 +199,7 @@ onMounted(() => {
       </div>
 
       <div class="about-section">
-        <h3>{{ $t('about.github') }}</h3>
+        <h3>{{ $t('about.links') }}</h3>
         <div class="about-links">
           <a
             class="about-link"
@@ -227,6 +229,39 @@ onMounted(() => {
               <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
             </svg>
             <span>{{ $t('about.repository') }}</span>
+            <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M3 9l6-6M5 3h4v4" />
+            </svg>
+          </a>
+          <a class="about-link" href="#" @click.prevent="openExternal(COOLAPK_PROFILE)">
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            >
+              <circle cx="12" cy="8" r="3.2" />
+              <path d="M5 20a7 7 0 0114 0" />
+            </svg>
+            <span>{{ $t('about.coolapkProfile') }}</span>
+            <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M3 9l6-6M5 3h4v4" />
+            </svg>
+          </a>
+          <a class="about-link" href="#" @click.prevent="openExternal(CODEBERG_PROFILE)">
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            >
+              <path d="M8 6l-5 6 5 6M16 6l5 6-5 6M13.5 4l-3 16" />
+            </svg>
+            <span>{{ $t('about.codebergProfile') }}</span>
             <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5">
               <path d="M3 9l6-6M5 3h4v4" />
             </svg>

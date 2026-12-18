@@ -20,6 +20,7 @@ import com.qm.updater.ui.frontend.UiFrontend
 import com.qm.updater.ui.frontend.UiGroup
 import com.qm.updater.ui.frontend.UiPage
 import com.qm.updater.ui.frontend.UiSectionTitle
+import com.qm.updater.viewmodel.AppsViewModel
 import com.qm.updater.viewmodel.SettingsViewModel
 
 /**
@@ -43,10 +44,17 @@ import com.qm.updater.viewmodel.SettingsViewModel
 @Composable
 fun SettingsScreen(
 	viewModel: SettingsViewModel,
+	appsViewModel: AppsViewModel,
 	onNavigate: (String) -> Unit,
 	onOpenOnboarding: () -> Unit = {}
 ) {
 	val s = viewModel.state().collectAsStateWithLifecycle().value
+	val ignoredPackages by appsViewModel.ignoredPackages().collectAsStateWithLifecycle()
+	val ignoredSummary = if (ignoredPackages.isEmpty()) {
+		stringResource(R.string.ignored_apps_entry_empty)
+	} else {
+		stringResource(R.string.ignored_apps_entry_count, ignoredPackages.size)
+	}
 	val mcp by viewModel.mcpState().collectAsStateWithLifecycle()
 	val extensions by viewModel.extensions().collectAsStateWithLifecycle()
 
@@ -94,6 +102,11 @@ fun SettingsScreen(
 						summary = filterSummary(s),
 						onClick = { onNavigate(SettingsRoute.FILTER) }
 					)
+					UiArrowRow(
+						title = stringResource(R.string.ignored_apps_title),
+						summary = ignoredSummary,
+						onClick = { onNavigate(SettingsRoute.IGNORED_APPS) }
+					)
 				}
 			}
 
@@ -107,10 +120,16 @@ fun SettingsScreen(
 							when (s.installMode) {
 								0 -> R.string.install_mode_auto
 								1 -> R.string.install_mode_session
+								3 -> R.string.install_mode_adb
 								else -> R.string.install_mode_root
 							}
 						),
 						onClick = { onNavigate(SettingsRoute.INSTALL) }
+					)
+					UiArrowRow(
+						title = stringResource(R.string.wireless_adb_title),
+						summary = stringResource(R.string.wireless_adb_settings_summary),
+						onClick = { onNavigate(SettingsRoute.WIRELESS_ADB) }
 					)
 				}
 			}

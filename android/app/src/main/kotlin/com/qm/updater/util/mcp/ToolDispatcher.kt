@@ -61,6 +61,15 @@ internal class ToolDispatcher(
                 if (!deferred.isCompleted) deferred.completeExceptionally(t)
             }
         }
+        // 兜底：若作用域已取消导致协程体从未执行，invokeOnCompletion 会立刻触发，
+        // 防止 runBlocking 永久等待而占住 HTTP 线程与并发闸门。
+        job.invokeOnCompletion { cause ->
+            if (!deferred.isCompleted) {
+                deferred.completeExceptionally(
+                    cause ?: CancellationException("MCP 工具调度器已停止")
+                )
+            }
+        }
         active[job] = job
 
         return try {
