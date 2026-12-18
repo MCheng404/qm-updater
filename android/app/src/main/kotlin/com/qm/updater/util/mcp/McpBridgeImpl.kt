@@ -1,22 +1,12 @@
 package com.qm.updater.util.mcp
 
 import android.content.Context
-import com.qm.updater.data.ui.ApkMirrorSource
-import com.qm.updater.domain.AppGrouping
-import com.qm.updater.data.ui.ApkPureSource
 import com.qm.updater.data.ui.AppUpdate
-import com.qm.updater.data.ui.UpdateScan
-import com.qm.updater.data.ui.AptoideSource
-import com.qm.updater.data.ui.FdroidSource
-import com.qm.updater.data.ui.GitHubSource
-import com.qm.updater.data.ui.GitLabSource
-import com.qm.updater.data.ui.IzzySource
+import com.qm.updater.data.ui.BuiltInSource
 import com.qm.updater.data.ui.Link
 import com.qm.updater.data.ui.OfficialSource
-import com.qm.updater.data.ui.PlaySource
-import com.qm.updater.data.ui.TencentSource
-import com.qm.updater.data.ui.VivoSource
-import com.qm.updater.data.ui.XiaomiSource
+import com.qm.updater.data.ui.UpdateScan
+import com.qm.updater.domain.AppGrouping
 import com.qm.updater.data.official.isSyntheticOfficialPackage
 import com.qm.updater.prefs.Prefs
 import com.qm.updater.repository.OfficialResolvedInfo
@@ -251,20 +241,14 @@ class McpBridgeImpl(
      * 来源名 → 偏好项。名称与 `data/ui/Source.kt` 里定义的一致 ——
      * MCP 对外暴露的就是这些名字（list_updates 的 sources 字段也用它们）。
      */
-    private fun sourceToggles(): List<Triple<String, () -> Boolean, (Boolean) -> Unit>> = listOf(
-        Triple(GitHubSource.name, { prefs.useGitHub.get() }, { v -> prefs.useGitHub.put(v) }),
-        Triple(FdroidSource.name, { prefs.useFdroid.get() }, { v -> prefs.useFdroid.put(v) }),
-        Triple(IzzySource.name, { prefs.useIzzy.get() }, { v -> prefs.useIzzy.put(v) }),
-        Triple(GitLabSource.name, { prefs.useGitLab.get() }, { v -> prefs.useGitLab.put(v) }),
-        Triple(AptoideSource.name, { prefs.useAptoide.get() }, { v -> prefs.useAptoide.put(v) }),
-        Triple(ApkPureSource.name, { prefs.useApkPure.get() }, { v -> prefs.useApkPure.put(v) }),
-        Triple(PlaySource.name, { prefs.usePlay.get() }, { v -> prefs.usePlay.put(v) }),
-        Triple(ApkMirrorSource.name, { prefs.useApkMirror.get() }, { v -> prefs.useApkMirror.put(v) }),
-        Triple(TencentSource.name, { prefs.useTencent.get() }, { v -> prefs.useTencent.put(v) }),
-        Triple(XiaomiSource.name, { prefs.useXiaomi.get() }, { v -> prefs.useXiaomi.put(v) }),
-        Triple(VivoSource.name, { prefs.useVivo.get() }, { v -> prefs.useVivo.put(v) }),
-        Triple(OfficialSource.name, { prefs.useOfficial.get() }, { v -> prefs.useOfficial.put(v) })
-    )
+    private fun sourceToggles(): List<Triple<String, () -> Boolean, (Boolean) -> Unit>> =
+        BuiltInSource.entries.map { source ->
+            Triple(
+                source.source.name,
+                { source.isEnabled(prefs) },
+                { enabled -> source.setEnabled(prefs, enabled) }
+            )
+        }
 
     override fun sources(): List<McpSource> =
         sourceToggles().map { McpSource(it.first, it.second()) }

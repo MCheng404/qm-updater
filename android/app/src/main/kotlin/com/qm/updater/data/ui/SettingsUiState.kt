@@ -24,7 +24,7 @@ data class SettingsSnapshot(
 	val useTencent: Boolean = false,
 	val useXiaomi: Boolean = false,
 	val useVivo: Boolean = false,
-	val usePlay: Boolean = true,
+	val usePlay: Boolean = false,
 	/** 官网官方源（直接从软件官网解析最新 APK，下载后自动识别包名/版本/签名）。 */
 	val useOfficial: Boolean = true,
 	/** 自定义官网列表（每行 `名称|包名|地址`）。 */
@@ -75,6 +75,26 @@ data class SettingsSnapshot(
 	val backgroundDim: Int = 30,
 	/** 卡片与面板不透明度（30..100）。 */
 	val cardOpacity: Int = 100,
+	/** 主题强调色 ARGB（默认 HyperOS 品牌蓝）。 */
+	val accentColor: Int = 0xFF3482FF.toInt(),
+	/** 应用内字体缩放百分比（80..140，默认 100）。 */
+	val fontScale: Int = 100,
+	/** Miuix 顶栏模糊半径（dp，2..40）。 */
+	val topBarBlurRadius: Int = 26,
+	/** Miuix 底栏模糊半径（dp，2..40）。 */
+	val dockBlurRadius: Int = 28,
+	/** 模糊遮罩浓度（20..100%）。 */
+	val blurTintAlpha: Int = 72,
+	/** Haze 模糊质量：0 省电 / 1 均衡 / 2 高清。 */
+	val blurQuality: Int = 1,
+	/** Liquid Glass 卡片底色浓度（50..150%）。 */
+	val glassCardIntensity: Int = 100,
+	/** 极光壁纸色斑强度（0..150%）。 */
+	val wallpaperIntensity: Int = 100,
+	/** 极光壁纸模糊半径（dp，0..100）。 */
+	val wallpaperBlurRadius: Int = 64,
+	/** 应用图标圆角占比（10..50%）。 */
+	val appIconCorner: Int = 28,
 
 	// 下载加速
 	val downloadMultiThread: Boolean = true,
@@ -107,7 +127,11 @@ data class SettingsSnapshot(
 	val mcpEnabled: Boolean = false,
 	val mcpPort: Int = 8765,
 	val mcpToken: String = "",
-	val mcpAllowLan: Boolean = false
+	val mcpAllowLan: Boolean = false,
+
+	// 开发者模式
+	val developerMode: Boolean = false,
+	val extensionDeviceInfo: Boolean = false
 )
 
 sealed class SettingsUiState {

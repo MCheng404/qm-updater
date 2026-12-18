@@ -2,10 +2,11 @@ package com.qm.updater.di
 
 import androidx.work.WorkManager
 import com.qm.updater.BuildConfig
-import com.qm.updater.R
+import com.qm.updater.domain.AppIdentity
 import com.qm.updater.data.ui.FdroidSource
 import com.qm.updater.data.ui.IzzySource
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.prefs.SharedPreferencesStorage
 import com.qm.updater.repository.ApkMirrorRepository
 import com.qm.updater.repository.ApkPureRepository
 import com.qm.updater.repository.AppsRepository
@@ -16,6 +17,7 @@ import com.qm.updater.repository.GitHubRepository
 import com.qm.updater.repository.GitHubReleaseFallback
 import com.qm.updater.repository.GitLabRepository
 import com.qm.updater.repository.PlayRepository
+import com.qm.updater.repository.ReferenceDescriptionRepository
 import com.qm.updater.repository.SearchRepository
 import com.qm.updater.repository.SourceExtensionRepository
 import com.qm.updater.repository.SourceExtensionStore
@@ -46,19 +48,18 @@ import com.qm.updater.util.Stringer
 import com.qm.updater.util.Themer
 import com.qm.updater.util.UpdatesNotification
 import com.qm.updater.util.addUserAgentInterceptor
-import com.qm.updater.util.isAndroidTv
 import com.qm.updater.util.net.MirrorInterceptor
 import com.qm.updater.util.net.ProxyConfig
 import com.qm.updater.util.net.MirrorResolver
 import com.qm.updater.util.net.NetworkDiagnostics
 import com.qm.updater.util.play.PlayHttpClient
+import com.qm.updater.viewmodel.AboutViewModel
 import com.qm.updater.viewmodel.AppsViewModel
 import com.qm.updater.viewmodel.MainViewModel
 import com.qm.updater.viewmodel.SearchViewModel
 import com.qm.updater.viewmodel.SettingsViewModel
 import com.qm.updater.viewmodel.UpdatesViewModel
 import com.google.gson.GsonBuilder
-import com.kryptoprefs.preferences.KryptoBuilder
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -103,7 +104,7 @@ val mainModule = module {
 		OkHttpClient.Builder()
 			.cache(get())
 			.addInterceptor(MirrorInterceptor(get()))
-			.addUserAgentInterceptor("APKUpdater-v" + BuildConfig.VERSION_NAME)
+			.addUserAgentInterceptor(AppIdentity.userAgent(BuildConfig.VERSION_NAME))
 			.connectTimeout(20, TimeUnit.SECONDS)
 			.readTimeout(60, TimeUnit.SECONDS)
 			// 代理在 OkHttp 层设置：Retrofit / Downloader / Coil 三条链路自动全部生效
@@ -114,7 +115,7 @@ val mainModule = module {
 	/** 裸客户端：网络诊断专用，绝不能被镜像截器改写，否则测的不是真实线路。 */
 	single(named("plain")) {
 		OkHttpClient.Builder()
-			.addUserAgentInterceptor("APKUpdater-v" + BuildConfig.VERSION_NAME)
+			.addUserAgentInterceptor(AppIdentity.userAgent(BuildConfig.VERSION_NAME))
 			.connectTimeout(8, TimeUnit.SECONDS)
 			// 诊断也要走代理：否则测出来的是「直连时哪条线路快」，与用户实际使用不符
 			.apply { ProxyConfig.from(get()).let { if (it != null) proxy(it) } }
@@ -155,11 +156,9 @@ val mainModule = module {
 	// 小米应用商店：baseUrl 固定为 updateinfo 主机，注意该端点只接受 POST
 	//
 	// **必须用独立客户端**，不能用共享的那个：共享客户端挂着
-	// `addUserAgentInterceptor("APKUpdater-v…")`，而 OkHttp 拦截器在 Retrofit
-	// 组装请求**之后**才执行，会把 Retrofit 上声明的 @Header("User-Agent") 覆盖掉。
-	// 小米服务端恰恰靠 UA 里的 `Build/<Build.ID>` 判定设备身份 ——
-	// UA 一旦变成 okhttp/4.x 或 APKUpdater-v…，miuiApp（MIUI 系统应用）通道
-	// 就永远不返回数据，表现为时钟/录音机这类自带应用查不到更新。
+	// 小米应用商店须使用独立客户端：默认客户端会统一写入 QMUpdater User-Agent，
+	// 而小米服务端靠 UA 里的 `Build/<Build.ID>` 判定设备身份；UA 一旦被覆盖，
+	// miuiApp（MIUI 系统应用）通道就不返回数据，表现为时钟/录音机这类自带应用查不到更新。
 	single {
 		val client = OkHttpClient.Builder()
 			.cache(get())
@@ -271,7 +270,7 @@ val mainModule = module {
 
 	single { AptoideRepository(androidContext(), get(), get()) }
 
-	single { PlayRepository(get(), get(), get(), get()) }
+	single { PlayRepository(get()) }
 
 	// F-Droid 索引（约 14 MB）落到磁盘缓存，避免每次刷新都重新下载
 	single(named("fdroidIndexDir")) { File(androidContext().cacheDir, "fdroid").apply { mkdirs() } }
@@ -288,7 +287,9 @@ val mainModule = module {
 
 	single { SourceExtensionStore(get(), get()) }
 
-	single { SourceExtensionRepository(get(), get()) }
+	single { com.qm.updater.util.RequestDeviceInfo(androidContext()) }
+
+	single { SourceExtensionRepository(get(), get(), get(), get()) }
 
 	single {
 		UpdatesRepository(
@@ -299,9 +300,9 @@ val mainModule = module {
 
 	single { SearchRepository(get(), get(named("main")), get(named("izzy")), get(), get(), get(), get(), get(), get(), get(), get()) }
 
-	single { KryptoBuilder.nocrypt(get(), androidContext().getString(R.string.app_name)) }
+	single { Prefs(SharedPreferencesStorage.create(androidContext()), get()) }
 
-	single { Prefs(get(), androidContext().isAndroidTv()) }
+	single { ReferenceDescriptionRepository(get(), get(), get(), get()) }
 
 	single { UpdatesNotification(androidContext()) }
 
@@ -329,6 +330,8 @@ val mainModule = module {
 	single { PlayHttpClient(get()) }
 
 	viewModel { MainViewModel(get(), get(), get()) }
+
+	viewModel { AboutViewModel(get()) }
 
 	viewModel { AppsViewModel(get(), get(), get()) }
 

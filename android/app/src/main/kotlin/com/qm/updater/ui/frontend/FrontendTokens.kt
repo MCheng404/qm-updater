@@ -8,6 +8,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -67,9 +68,12 @@ fun frontendColors(): FrontendColors = when (LocalUiFrontend.current) {
 	}
 
 	UiFrontend.LIQUID_GLASS -> with(LocalGlassColors.current) {
+		// 自定义强调色可能是浅色（琥珀 / 荧光绿 / 灰白），按相对亮度自动选深色或白色前景，
+		// 避免按钮与胶囊文字在浅强调色上「白字白底」看不清。
+		val onAccent = contrastOnColor(accent)
 		FrontendColors(
 			primary = accent,
-			onPrimary = Color.White,
+			onPrimary = onAccent,
 			background = groupedBackground,
 			onBackground = content,
 			surface = elevatedBackground,
@@ -80,12 +84,21 @@ fun frontendColors(): FrontendColors = when (LocalUiFrontend.current) {
 			cardContainer = container,
 			onCardContainer = content,
 			accentContainer = prominentContainer,
-			onAccentContainer = Color.White,
+			onAccentContainer = onAccent,
 			chipContainer = container,
 			onChipContainer = accent
 		)
 	}
 }
+
+/**
+ * 按背景相对亮度选择可读前景色。
+ *
+ * 亮度阈值取 0.32：品牌蓝（#3482FF）等中深色仍用白字，琥珀 / 青色 / 浅绿 / 灰阶等
+ * 明显偏亮的强调色自动改用近黑文字，保证自定义强调色下的按钮可读性。
+ */
+fun contrastOnColor(background: Color): Color =
+	if (background.luminance() > 0.32f) Color(0xFF111111) else Color.White
 
 /** 统一的文字层级（两套前端各自映射到本家的排版 token）。 */
 enum class UiTextStyle { Title, Heading, Body, Sub, Caption, Tiny, Label }

@@ -68,6 +68,8 @@ import com.qm.updater.ui.frontend.UiNote
 import com.qm.updater.ui.frontend.UiSectionTitle
 import com.qm.updater.ui.frontend.UiSliderRow
 import com.qm.updater.ui.frontend.UiSwitchRow
+import com.qm.updater.ui.theme.LocalPureBlackTheme
+import com.qm.updater.ui.theme.PureBlack
 import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextStyle
 import com.qm.updater.ui.frontend.frontendColors
@@ -190,7 +192,9 @@ private fun OnboardingBackdrop(theme: Int) {
 			if (LocalUiBackground.current.isCustom) {
 				AppBackgroundLayer(Modifier.fillMaxSize())
 			} else {
-				Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface))
+				val pureBlack = LocalPureBlackTheme.current
+				val surface = if (pureBlack) PureBlack else MiuixTheme.colorScheme.surface
+				Box(Modifier.fillMaxSize().background(surface))
 			}
 		}
 

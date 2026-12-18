@@ -38,6 +38,8 @@ import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.scaffold.GlasmioPinnedPage
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdgeState
 import io.github.neoruaa.glasmio.ui.GlasmioTopBar
+import com.qm.updater.ui.theme.LocalPureBlackTheme
+import com.qm.updater.ui.theme.PureBlack
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -136,16 +138,19 @@ private fun MiuixUiPage(
 	header: (@Composable () -> Unit)?,
 	content: @Composable (PaddingValues) -> Unit
 ) {
-	val surface = MiuixTheme.colorScheme.surface
-	val customBackground = LocalUiBackground.current.isCustom
+	val pureBlack = LocalPureBlackTheme.current
+	val surface = if (pureBlack) PureBlack else MiuixTheme.colorScheme.surface
+	val appearance = LocalAppearanceConfig.current
+	val topBarBlur = appearance.topBarBlurRadius.coerceIn(2.dp, 40.dp)
+	val blurTintAlpha = appearance.blurTintAlpha.coerceIn(0f, 1f)
 	val hazeState = rememberHazeState()
-	val blurStyle = remember(surface, customBackground) {
+	val blurStyle = remember(surface, topBarBlur, blurTintAlpha) {
 		HazeBlurStyle {
-			blurRadius(26.dp)
+			blurRadius(topBarBlur)
 			colorEffects(
 				listOf(
 					HazeColorEffect.tint(
-						surface.copy(alpha = if (customBackground) 0.56f else 0.72f)
+						surface.copy(alpha = blurTintAlpha)
 					)
 				)
 			)
@@ -176,7 +181,7 @@ private fun MiuixUiPage(
 				.hazeBlur(
 					input = HazeInput.Sources(hazeState),
 					style = blurStyle,
-					performanceMode = HazePerformanceMode.Fixed(0.6f),
+					performanceMode = HazePerformanceMode.Fixed(appearance.blurQuality.coerceIn(0.25f, 1f)),
 					expandLayerBounds = false
 				)
 				.onSizeChanged { overlayHeightPx = it.height }
@@ -236,7 +241,7 @@ private fun GlassUiPage(
 		background = {
 			AppBackdropLayer(
 				dark = glassColors.isDark,
-				pureBlack = false,
+				pureBlack = LocalPureBlackTheme.current,
 				modifier = Modifier.matchParentSize()
 			)
 		},
@@ -285,10 +290,15 @@ internal fun UiPageTopBarContent(
 	when (LocalUiFrontend.current) {
 		UiFrontend.MIUIX -> {
 			val customBackground = LocalUiBackground.current.isCustom
+			val pureBlack = LocalPureBlackTheme.current
 			SmallTopAppBar(
 				title = title,
 				subtitle = subtitle.orEmpty(),
-				color = if (customBackground) Color.Transparent else MiuixTheme.colorScheme.surface,
+				color = when {
+					customBackground -> Color.Transparent
+					pureBlack -> PureBlack
+					else -> MiuixTheme.colorScheme.surface
+				},
 				navigationIcon = {
 					if (onBack != null) {
 						UiIconButton(onClick = onBack) {

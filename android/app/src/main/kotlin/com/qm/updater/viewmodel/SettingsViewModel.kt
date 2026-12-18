@@ -7,11 +7,13 @@ import com.qm.updater.data.extension.InstalledSourceExtension
 import com.qm.updater.data.official.encodeOfficialCustomSite
 import com.qm.updater.data.official.normalizeOfficialUrl
 import com.qm.updater.data.official.parseOfficialCustomSites
+import com.qm.updater.data.ui.BuiltInSource
 import com.qm.updater.data.ui.SettingsSnapshot
 import com.qm.updater.data.ui.SettingsUiState
 import com.qm.updater.prefs.Prefs
 import com.qm.updater.repository.AppsRepository
 import com.qm.updater.repository.SourceExtensionRepository
+import com.qm.updater.ui.frontend.AppearanceLimits
 import com.qm.updater.util.Clipboard
 import com.qm.updater.util.RootShell
 import com.qm.updater.util.ShizukuShell
@@ -100,6 +102,10 @@ class SettingsViewModel(
 	fun refresh() { snapshot.value = readSnapshot() }
 
 	// ---------------- 更新来源 ----------------
+
+	fun setSourceEnabled(source: BuiltInSource, enabled: Boolean) = put {
+		source.setEnabled(prefs, enabled)
+	}
 
 	fun setUseApkMirror(v: Boolean) = put { prefs.useApkMirror.put(v) }
 	fun setUseGitHub(v: Boolean) = put { prefs.useGitHub.put(v) }
@@ -322,6 +328,54 @@ class SettingsViewModel(
 
 	/** 卡片与面板不透明度（30..100）。 */
 	fun setCardOpacity(value: Int) = put { prefs.cardOpacity.put(value.coerceIn(30, 100)) }
+
+	/** 主题强调色 ARGB（动态取色主题下不生效）。 */
+	fun setAccentColor(argb: Int) = put { prefs.accentColor.put(argb) }
+
+	/** 字体缩放（80..140%）。 */
+	fun setFontScale(value: Int) = put {
+		prefs.fontScale.put(value.coerceIn(AppearanceLimits.FONT_SCALE_MIN, AppearanceLimits.FONT_SCALE_MAX))
+	}
+
+	/** Miuix 顶栏模糊半径（dp）。 */
+	fun setTopBarBlurRadius(value: Int) = put {
+		prefs.topBarBlurRadius.put(value.coerceIn(AppearanceLimits.BLUR_RADIUS_MIN, AppearanceLimits.BLUR_RADIUS_MAX))
+	}
+
+	/** Miuix 底栏模糊半径（dp）。 */
+	fun setDockBlurRadius(value: Int) = put {
+		prefs.dockBlurRadius.put(value.coerceIn(AppearanceLimits.BLUR_RADIUS_MIN, AppearanceLimits.BLUR_RADIUS_MAX))
+	}
+
+	/** 模糊遮罩浓度（20..100%）。 */
+	fun setBlurTintAlpha(value: Int) = put {
+		prefs.blurTintAlpha.put(value.coerceIn(AppearanceLimits.BLUR_TINT_MIN, AppearanceLimits.BLUR_TINT_MAX))
+	}
+
+	/** 模糊质量档位（0 省电 / 1 均衡 / 2 高清）。 */
+	fun setBlurQuality(value: Int) = put {
+		prefs.blurQuality.put(value.coerceIn(0, AppearanceLimits.BLUR_QUALITY_MAX))
+	}
+
+	/** Liquid Glass 卡片底色浓度（50..150%）。 */
+	fun setGlassCardIntensity(value: Int) = put {
+		prefs.glassCardIntensity.put(value.coerceIn(AppearanceLimits.GLASS_INTENSITY_MIN, AppearanceLimits.GLASS_INTENSITY_MAX))
+	}
+
+	/** 极光壁纸强度（0..150%）。 */
+	fun setWallpaperIntensity(value: Int) = put {
+		prefs.wallpaperIntensity.put(value.coerceIn(AppearanceLimits.WALLPAPER_INTENSITY_MIN, AppearanceLimits.WALLPAPER_INTENSITY_MAX))
+	}
+
+	/** 极光壁纸模糊半径（0..100 dp）。 */
+	fun setWallpaperBlurRadius(value: Int) = put {
+		prefs.wallpaperBlurRadius.put(value.coerceIn(AppearanceLimits.WALLPAPER_BLUR_MIN, AppearanceLimits.WALLPAPER_BLUR_MAX))
+	}
+
+	/** 应用图标圆角占比（10..50%）。 */
+	fun setAppIconCorner(value: Int) = put {
+		prefs.appIconCorner.put(value.coerceIn(AppearanceLimits.APP_ICON_CORNER_MIN, AppearanceLimits.APP_ICON_CORNER_MAX))
+	}
 
 	// ---------------- 下载加速 ----------------
 
@@ -559,6 +613,10 @@ class SettingsViewModel(
 
 	// ---------------- 工具 ----------------
 
+	fun setDeveloperMode(v: Boolean) = put { prefs.developerMode.put(v) }
+
+	fun setExtensionDeviceInfo(v: Boolean) = put { prefs.extensionDeviceInfo.put(v) }
+
 	fun copyToClipboard(text: String) {
 		clipboard.copy(text)
 		snackBar.snackBar(viewModelScope, stringer.get(com.qm.updater.R.string.copied))
@@ -616,6 +674,16 @@ class SettingsViewModel(
 		backgroundImageUri = prefs.backgroundImageUri.get(),
 		backgroundDim = prefs.backgroundDim.get(),
 		cardOpacity = prefs.cardOpacity.get(),
+		accentColor = prefs.accentColor.get(),
+		fontScale = prefs.fontScale.get(),
+		topBarBlurRadius = prefs.topBarBlurRadius.get(),
+		dockBlurRadius = prefs.dockBlurRadius.get(),
+		blurTintAlpha = prefs.blurTintAlpha.get(),
+		blurQuality = prefs.blurQuality.get(),
+		glassCardIntensity = prefs.glassCardIntensity.get(),
+		wallpaperIntensity = prefs.wallpaperIntensity.get(),
+		wallpaperBlurRadius = prefs.wallpaperBlurRadius.get(),
+		appIconCorner = prefs.appIconCorner.get(),
 		downloadMultiThread = prefs.downloadMultiThread.get(),
 		downloadThreads = prefs.downloadThreads.get(),
 		enableAlarm = prefs.enableAlarm.get(),
@@ -638,6 +706,8 @@ class SettingsViewModel(
 		mcpEnabled = prefs.mcpEnabled.get(),
 		mcpPort = prefs.mcpPort.get(),
 		mcpToken = prefs.mcpToken.get(),
-		mcpAllowLan = prefs.mcpAllowLan.get()
+		mcpAllowLan = prefs.mcpAllowLan.get(),
+		developerMode = prefs.developerMode.get(),
+		extensionDeviceInfo = prefs.extensionDeviceInfo.get()
 	)
 }

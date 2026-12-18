@@ -16,6 +16,7 @@ import com.qm.updater.data.ui.AppUpdate
 import com.qm.updater.data.ui.GitHubSource
 import com.qm.updater.data.ui.Link
 import com.qm.updater.data.ui.getApp
+import com.qm.updater.domain.AppIdentity
 import com.qm.updater.prefs.Prefs
 import com.qm.updater.search.SearchQuery
 import com.qm.updater.service.GitHubService
@@ -32,7 +33,6 @@ import kotlinx.coroutines.flow.timeout
 import kotlinx.coroutines.TimeoutCancellationException
 import retrofit2.HttpException
 import kotlin.time.Duration.Companion.milliseconds
-import java.util.Scanner
 
 
 class GitHubRepository(
@@ -45,8 +45,8 @@ class GitHubRepository(
         private const val TAG = "GitHubRepository"
 
         /** 自身更新指向本仓库（monorepo：安卓端在 android/ 子目录）。 */
-        const val SELF_REPO_OWNER = "MCheng404"
-        const val SELF_REPO_NAME = "qm-updater"
+        const val SELF_REPO_OWNER = AppIdentity.PROJECT_OWNER
+        const val SELF_REPO_NAME = AppIdentity.PROJECT_REPO
 
         /** 安卓发布使用的标签前缀，例如 `app-v3.2.0`；当前 CI 也直接使用 `v2.5.0`，两种都兼容。 */
         const val SELF_TAG_PREFIX = "app-v"
@@ -72,11 +72,9 @@ class GitHubRepository(
     suspend fun updates(apps: List<AppInstalled>) = flow {
         val checks = mutableListOf(selfCheck())
 
-        GitHubApps.forEachIndexed { i, app ->
-            if (i != 0) {
-                apps.find { it.packageName == app.packageName }?.let {
-                    checks.add(checkApp(apps, app.user, app.repo, app.packageName, it.version, app.extra))
-                }
+        GitHubApps.forEach { app ->
+            apps.find { it.packageName == app.packageName }?.let {
+                checks.add(checkApp(apps, app.user, app.repo, app.packageName, it.version, app.extra))
             }
         }
 
@@ -213,12 +211,7 @@ class GitHubRepository(
         extra: Regex?
     ) = flow {
         val r = fetchReleases(user, repo)
-        val releases = if (packageName == "com.qm.updater.ci") {
-            // TODO: Find a better way to do this
-            r.filter { it.name.contains("CI-Release-3.x")}
-        } else {
-            r.filter { filterPreRelease(it) }.filter { findApkAsset(it.assets).isNotEmpty() }
-        }
+        val releases = r.filter { filterPreRelease(it) }.filter { findApkAsset(it.assets).isNotEmpty() }
 
         Log.i(
             TAG,
@@ -297,13 +290,6 @@ class GitHubRepository(
         }
         Version(normalized)
     }.getOrNull()
-
-    private fun getVersions(name: String) = runCatching {
-        val scanner = Scanner(name)
-        val version = scanner.next()
-        val versionCode = scanner.next().trim('(', ')').toLong()
-        Pair(version, versionCode)
-    }.getOrDefault(Pair(name, 0L))
 
     private fun filterPreRelease(release: GitHubRelease) = when {
         prefs.ignorePreRelease.get() && release.prerelease -> false

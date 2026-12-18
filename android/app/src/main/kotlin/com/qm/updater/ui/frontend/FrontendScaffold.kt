@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qm.updater.R
 import com.qm.updater.data.ui.Screen
+import com.qm.updater.ui.theme.LocalPureBlackTheme
+import com.qm.updater.ui.theme.PureBlack
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -162,7 +164,9 @@ fun UiScaffold(
 		//  - 关闭或低版本：回落到原生不透明 Miuix NavigationBar + 原 Scaffold 内边距。
 		UiFrontend.MIUIX -> {
 			val customBackground = LocalUiBackground.current.isCustom
-			val surface = MiuixTheme.colorScheme.surface
+			val pureBlack = LocalPureBlackTheme.current
+			// 纯黑主题下把 Scaffold 容器色也压成纯黑，否则会盖住 AppTheme 的黑色底层露出深灰 surface
+			val surface = if (pureBlack) PureBlack else MiuixTheme.colorScheme.surface
 			// 自定义背景时 Scaffold 必须透明，否则会盖住 FrontendTheme 铺在下方的背景层
 			val scaffoldColor = if (customBackground) Color.Transparent else surface
 			if (floatingBottomBar) {
@@ -207,10 +211,13 @@ fun UiScaffold(
 				)
 			} else {
 				val hazeState = rememberHazeState()
-				val blurStyle = remember(surface) {
+				val appearance = LocalAppearanceConfig.current
+				val dockBlur = appearance.dockBlurRadius.coerceIn(2.dp, 40.dp)
+				val blurTintAlpha = appearance.blurTintAlpha.coerceIn(0f, 1f)
+				val blurStyle = remember(surface, dockBlur, blurTintAlpha) {
 					HazeBlurStyle {
-						blurRadius(28.dp)
-						colorEffects(listOf(HazeColorEffect.tint(surface.copy(alpha = 0.74f))))
+						blurRadius(dockBlur)
+						colorEffects(listOf(HazeColorEffect.tint(surface.copy(alpha = blurTintAlpha))))
 						fallbackColorEffect(HazeColorEffect.tint(surface))
 					}
 				}
@@ -232,8 +239,10 @@ fun UiScaffold(
 									.hazeBlur(
 										input = HazeInput.Sources(hazeState),
 										style = blurStyle,
-										// Balanced 档：GPU 模糊按 0.6 采样质量渲染，在观感与功耗间取平衡
-										performanceMode = HazePerformanceMode.Fixed(0.6f),
+										// 按用户选择的模糊质量档渲染（省电 0.4 / 均衡 0.6 / 高清 1.0）
+										performanceMode = HazePerformanceMode.Fixed(
+											appearance.blurQuality.coerceIn(0.25f, 1f)
+										),
 										expandLayerBounds = false
 									)
 							) { bottomBar() }
@@ -268,6 +277,7 @@ fun UiScaffold(
 			// 避免控制自身被录进采样源造成递归采样。
 			val contentBackdrop = rememberLayerBackdrop()
 			val glassColors = LocalGlassColors.current
+			val pureBlack = LocalPureBlackTheme.current
 			val density = LocalDensity.current
 			val navInset = with(density) {
 				androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(this).toDp()
@@ -286,7 +296,7 @@ fun UiScaffold(
 					) {
 						AppBackdropLayer(
 							dark = glassColors.isDark,
-							pureBlack = false,
+							pureBlack = pureBlack,
 							modifier = Modifier.matchParentSize()
 						)
 						Box(Modifier.fillMaxSize()) {
@@ -349,9 +359,11 @@ fun UiBottomBar(
 				// 颜色与分隔线交给 Haze 的 tint 处理。
 				val overlayBar = LocalBottomOverlayInset.current > 0.dp
 				val customBackground = LocalUiBackground.current.isCustom
+				val pureBlack = LocalPureBlackTheme.current
 				val barColor = when {
 					overlayBar -> Color.Transparent
 					customBackground -> MiuixTheme.colorScheme.surface.copy(alpha = 0.86f)
+					pureBlack -> PureBlack
 					else -> MiuixTheme.colorScheme.surface
 				}
 				NavigationBar(
@@ -619,13 +631,13 @@ fun GlassSnackbarHost(state: GlassSnackbarState) {
 			Box(
 				modifier = Modifier
 					.clip(RoundedCornerShape(50))
-					.background(if (colors.onSurface == Color.Black) Color(0xE6FFFFFF) else Color(0xE6202024))
+					.background(colors.surface.copy(alpha = 0.94f))
 					.padding(horizontal = 18.dp, vertical = 10.dp)
 			) {
 				UiText(
 					text = text,
 					style = UiTextStyle.Caption,
-					color = if (colors.onSurface == Color.Black) Color.Black else Color.White,
+					color = colors.onSurface,
 					maxLines = 3,
 					overflow = TextOverflow.Ellipsis
 				)

@@ -9,12 +9,15 @@ import com.qm.updater.data.extension.ExtensionEndpoint
 import com.qm.updater.data.extension.InstalledSourceExtension
 import com.qm.updater.data.extension.JsonPaths
 import com.qm.updater.data.extension.SourceExtensionParser
+import com.qm.updater.data.extension.mergeExtensionRequestValues
 import com.qm.updater.data.ui.AppInstalled
 import com.qm.updater.data.ui.AppUpdate
 import com.qm.updater.data.ui.ExtensionSourceIcon
 import com.qm.updater.data.ui.Link
 import com.qm.updater.data.ui.Source
+import com.qm.updater.prefs.Prefs
 import com.qm.updater.search.SearchQuery
+import com.qm.updater.util.RequestDeviceInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -58,8 +61,10 @@ import kotlin.coroutines.resumeWithException
  * 响应体上限 5 MB，模板只支持固定占位符。
  */
 class SourceExtensionRepository(
-    private val client: OkHttpClient,
-    private val store: SourceExtensionStore
+	private val client: OkHttpClient,
+	private val store: SourceExtensionStore,
+	private val prefs: Prefs,
+	private val deviceInfo: RequestDeviceInfo
 ) {
 
     companion object {
@@ -274,18 +279,38 @@ class SourceExtensionRepository(
         endpoint: ExtensionEndpoint,
         values: Map<String, String>
     ): List<ExtensionItem> {
-        val requestUrl = expandTemplate(endpoint.url, values, encodeForUrl = true)
-        val headers = LinkedHashMap<String, String>()
-        headers.putAll(extension.manifest.headers)
-        headers.putAll(endpoint.headers)
-        val body = if (endpoint.method == "POST") {
-            expandTemplate(endpoint.body, values, encodeForUrl = false)
-        } else {
-            ""
-        }
-        val text = fetchText(requestUrl, endpoint.method, headers, body)
-        return parseItems(extension, endpoint, text, requestUrl)
-    }
+        val values = resolveRequestValues(values)
+		val requestUrl = expandTemplate(endpoint.url, values, encodeForUrl = true)
+		val headers = LinkedHashMap<String, String>()
+		extension.manifest.headers.forEach { (name, value) ->
+			headers[name] = expandHeaderTemplate(value, values)
+		}
+		endpoint.headers.forEach { (name, value) ->
+			headers[name] = expandHeaderTemplate(value, values)
+		}
+		val body = if (endpoint.method == "POST") {
+			expandTemplate(endpoint.body, values, encodeForUrl = false)
+		} else {
+			""
+		}
+		val text = fetchText(requestUrl, endpoint.method, headers, body)
+		return parseItems(extension, endpoint, text, requestUrl)
+	}
+
+	/** 开发者模式下按开关向自定义源请求注入设备信息占位符。 */
+	private fun resolveRequestValues(baseValues: Map<String, String>): Map<String, String> {
+		val includeDeviceInfo = prefs.developerMode.get() && prefs.extensionDeviceInfo.get()
+		if (!includeDeviceInfo) return baseValues
+		return mergeExtensionRequestValues(baseValues, deviceInfo.current().placeholders(), true)
+	}
+
+	private fun expandHeaderTemplate(template: String, values: Map<String, String>): String =
+		PLACEHOLDER.replace(template) { match ->
+			values[match.groupValues[1]]
+				?.replace("\r", "")
+				?.replace("\n", "")
+				?: match.value
+		}
 
     private suspend fun fetchText(
         url: String,

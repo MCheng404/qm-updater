@@ -2,7 +2,9 @@ package com.qm.updater.util.net
 
 import android.os.SystemClock
 import androidx.annotation.StringRes
+import com.qm.updater.BuildConfig
 import com.qm.updater.R
+import com.qm.updater.domain.AppIdentity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -55,7 +57,7 @@ class NetworkDiagnostics(private val plainClient: OkHttpClient) {
          * 用它换整体等待时间减半是划算的。
          */
         private const val PROBE_TIMEOUT_MS = 5_000
-        private const val UA = "APKUpdater"
+        private val UA = AppIdentity.userAgent(BuildConfig.VERSION_NAME)
 
         /**
          * 诊断并发上限。GitHub 节点现在有 78+ 条，若一次性全开，既吃用户流量也拖慢整体耗时。

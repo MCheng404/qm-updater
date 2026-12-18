@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
 import com.qm.updater.ui.component.SettingsSubPage
+import com.qm.updater.ui.frontend.AppearanceLimits
 import com.qm.updater.ui.frontend.LocalSettingsListState
 import com.qm.updater.ui.frontend.BackgroundStyle
 import com.qm.updater.ui.frontend.UiArrowRow
@@ -190,10 +191,126 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 						enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
 						onCheckedChange = vm::setGpuAcceleration
 					)
+					ColorPickerRow(
+						title = stringResource(R.string.appearance_accent_color_title),
+						selectedColor = s.accentColor,
+						presets = ACCENT_COLOR_PRESETS,
+						onPick = vm::setAccentColor
+					)
+					UiSliderRow(
+						title = stringResource(R.string.appearance_font_scale),
+						summary = stringResource(R.string.appearance_percent_value, s.fontScale),
+						value = s.fontScale.toFloat().coerceIn(
+							AppearanceLimits.FONT_SCALE_MIN.toFloat(),
+							AppearanceLimits.FONT_SCALE_MAX.toFloat()
+						),
+						onValueChange = { vm.setFontScale(it.roundToInt()) },
+						valueRange = AppearanceLimits.FONT_SCALE_MIN.toFloat()..AppearanceLimits.FONT_SCALE_MAX.toFloat()
+					)
+					UiSliderRow(
+						title = stringResource(R.string.appearance_icon_corner),
+						summary = stringResource(R.string.appearance_percent_value, s.appIconCorner),
+						value = s.appIconCorner.toFloat().coerceIn(
+							AppearanceLimits.APP_ICON_CORNER_MIN.toFloat(),
+							AppearanceLimits.APP_ICON_CORNER_MAX.toFloat()
+						),
+						onValueChange = { vm.setAppIconCorner(it.roundToInt()) },
+						valueRange = AppearanceLimits.APP_ICON_CORNER_MIN.toFloat()..AppearanceLimits.APP_ICON_CORNER_MAX.toFloat()
+					)
+				}
+				UiNote(stringResource(R.string.appearance_accent_color_note))
+				if (s.theme == ThemePref.DYNAMIC && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+					UiNote(stringResource(R.string.theme_dynamic_fallback_note))
 				}
 				if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
 					UiNote(stringResource(R.string.gpu_acceleration_unsupported))
 				}
+			}
+
+			// 模糊与遮罩：Miuix 顶栏 / 底栏的 Haze 参数（原硬编码 26/28dp、0.72、0.6）
+			item {
+				UiSectionTitle(stringResource(R.string.ui_group_blur))
+				UiGroup {
+					UiSliderRow(
+						title = stringResource(R.string.blur_top_bar_radius),
+						summary = stringResource(R.string.blur_radius_value, s.topBarBlurRadius),
+						value = s.topBarBlurRadius.toFloat().coerceIn(
+							AppearanceLimits.BLUR_RADIUS_MIN.toFloat(),
+							AppearanceLimits.BLUR_RADIUS_MAX.toFloat()
+						),
+						onValueChange = { vm.setTopBarBlurRadius(it.roundToInt()) },
+						valueRange = AppearanceLimits.BLUR_RADIUS_MIN.toFloat()..AppearanceLimits.BLUR_RADIUS_MAX.toFloat()
+					)
+					UiSliderRow(
+						title = stringResource(R.string.blur_dock_radius),
+						summary = stringResource(R.string.blur_radius_value, s.dockBlurRadius),
+						value = s.dockBlurRadius.toFloat().coerceIn(
+							AppearanceLimits.BLUR_RADIUS_MIN.toFloat(),
+							AppearanceLimits.BLUR_RADIUS_MAX.toFloat()
+						),
+						onValueChange = { vm.setDockBlurRadius(it.roundToInt()) },
+						valueRange = AppearanceLimits.BLUR_RADIUS_MIN.toFloat()..AppearanceLimits.BLUR_RADIUS_MAX.toFloat()
+					)
+					UiSliderRow(
+						title = stringResource(R.string.blur_tint_alpha),
+						summary = stringResource(R.string.appearance_percent_value, s.blurTintAlpha),
+						value = s.blurTintAlpha.toFloat().coerceIn(
+							AppearanceLimits.BLUR_TINT_MIN.toFloat(),
+							AppearanceLimits.BLUR_TINT_MAX.toFloat()
+						),
+						onValueChange = { vm.setBlurTintAlpha(it.roundToInt()) },
+						valueRange = AppearanceLimits.BLUR_TINT_MIN.toFloat()..AppearanceLimits.BLUR_TINT_MAX.toFloat()
+					)
+					UiDropdownRow(
+						title = stringResource(R.string.blur_quality),
+						items = listOf(
+							stringResource(R.string.blur_quality_low),
+							stringResource(R.string.blur_quality_balanced),
+							stringResource(R.string.blur_quality_high)
+						),
+						selectedIndex = s.blurQuality.coerceIn(0, AppearanceLimits.BLUR_QUALITY_MAX),
+						onSelectedIndexChange = vm::setBlurQuality
+					)
+				}
+				UiNote(stringResource(R.string.blur_note))
+			}
+
+			// 液态玻璃与壁纸：Liquid Glass 前端的玻璃卡片底色、极光壁纸色斑强度与模糊半径
+			item {
+				UiSectionTitle(stringResource(R.string.ui_group_glass))
+				UiGroup {
+					UiSliderRow(
+						title = stringResource(R.string.glass_card_intensity),
+						summary = stringResource(R.string.appearance_percent_value, s.glassCardIntensity),
+						value = s.glassCardIntensity.toFloat().coerceIn(
+							AppearanceLimits.GLASS_INTENSITY_MIN.toFloat(),
+							AppearanceLimits.GLASS_INTENSITY_MAX.toFloat()
+						),
+						onValueChange = { vm.setGlassCardIntensity(it.roundToInt()) },
+						valueRange = AppearanceLimits.GLASS_INTENSITY_MIN.toFloat()..AppearanceLimits.GLASS_INTENSITY_MAX.toFloat()
+					)
+					UiSliderRow(
+						title = stringResource(R.string.wallpaper_intensity),
+						summary = stringResource(R.string.appearance_percent_value, s.wallpaperIntensity),
+						value = s.wallpaperIntensity.toFloat().coerceIn(
+							AppearanceLimits.WALLPAPER_INTENSITY_MIN.toFloat(),
+							AppearanceLimits.WALLPAPER_INTENSITY_MAX.toFloat()
+						),
+						onValueChange = { vm.setWallpaperIntensity(it.roundToInt()) },
+						valueRange = AppearanceLimits.WALLPAPER_INTENSITY_MIN.toFloat()..AppearanceLimits.WALLPAPER_INTENSITY_MAX.toFloat()
+					)
+					UiSliderRow(
+						title = stringResource(R.string.wallpaper_blur_radius),
+						summary = stringResource(R.string.blur_radius_value, s.wallpaperBlurRadius),
+						value = s.wallpaperBlurRadius.toFloat().coerceIn(
+							AppearanceLimits.WALLPAPER_BLUR_MIN.toFloat(),
+							AppearanceLimits.WALLPAPER_BLUR_MAX.toFloat()
+						),
+						onValueChange = { vm.setWallpaperBlurRadius(it.roundToInt()) },
+						valueRange = AppearanceLimits.WALLPAPER_BLUR_MIN.toFloat()..AppearanceLimits.WALLPAPER_BLUR_MAX.toFloat()
+					)
+				}
+				UiNote(stringResource(R.string.glass_note))
 			}
 
 			// 启动默认界面：下次冷启动时由 MainViewModel.getStartRoute() 读取
@@ -273,8 +390,10 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 					)
 
 					if (s.backgroundStyle == BackgroundStyle.SOLID) {
-						BackgroundColorPicker(
+						ColorPickerRow(
+							title = stringResource(R.string.background_color_title),
 							selectedColor = s.backgroundSolidColor,
+							presets = BACKGROUND_COLOR_PRESETS,
 							onPick = vm::setBackgroundSolidColor
 						)
 					}
@@ -318,6 +437,15 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	}
 }
 
+/** 主题强调色预设：HyperOS 品牌蓝（默认）+ 常用色相 + 灰阶。 */
+private val ACCENT_COLOR_PRESETS = listOf(
+	AppearanceLimits.ACCENT_COLOR_DEFAULT,
+	0xFF2196F3.toInt(), 0xFF00BCD4.toInt(), 0xFF009688.toInt(), 0xFF4CAF50.toInt(),
+	0xFF8BC34A.toInt(), 0xFF7C4DFF.toInt(), 0xFF9C27B0.toInt(), 0xFFE91E63.toInt(),
+	0xFFFF5722.toInt(), 0xFFFF9800.toInt(), 0xFFFFC107.toInt(), 0xFF3F51B5.toInt(),
+	0xFF607D8B.toInt(), 0xFF9E9E9E.toInt(), 0xFF37474F.toInt()
+)
+
 /** 纯色背景预设色板（覆盖深色 / 浅色主题常用底色）+ 自定义 #RRGGBB / #AARRGGBB 输入。 */
 private val BACKGROUND_COLOR_PRESETS = listOf(
 	0xFF0F172A.toInt(), 0xFF111827.toInt(), 0xFF1E293B.toInt(), 0xFF312E81.toInt(),
@@ -327,8 +455,10 @@ private val BACKGROUND_COLOR_PRESETS = listOf(
 )
 
 @Composable
-private fun BackgroundColorPicker(
+private fun ColorPickerRow(
+	title: String,
 	selectedColor: Int,
+	presets: List<Int>,
 	onPick: (Int) -> Unit
 ) {
 	val colors = frontendColors()
@@ -339,9 +469,9 @@ private fun BackgroundColorPicker(
 		modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
 		verticalArrangement = Arrangement.spacedBy(8.dp)
 	) {
-		UiText(text = stringResource(R.string.background_color_title), style = UiTextStyle.Body)
+		UiText(text = title, style = UiTextStyle.Body)
 		LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-			items(BACKGROUND_COLOR_PRESETS) { argb ->
+			items(presets) { argb ->
 				val selected = (selectedColor and 0xFFFFFF) == (argb and 0xFFFFFF)
 				Box(
 					modifier = Modifier

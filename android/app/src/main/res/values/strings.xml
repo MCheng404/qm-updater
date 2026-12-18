@@ -227,17 +227,16 @@
     <!-- About page -->
     <string name="about_version">Version</string>
     <string name="about_package">Package</string>
-    <string name="about_upstream">Upstream project</string>
     <string name="about_project">Project home</string>
     <string name="about_license">License</string>
-    <string name="about_based_on">Rebuilt from apkupdater 3.x under GPL-3.0.</string>
+    <string name="about_based_on">Independently maintained and modernized by QM Updater under the GPL-3.0 license.</string>
     <string name="about_brand" translatable="false">QM Updater</string>
     <string name="about_tagline">Open-source app updater for Android</string>
     <string name="about_description">Aggregates app stores and official download links, with dual frontends, signature checks, and multi-threaded downloads.</string>
     <string name="about_section_app_info">App info</string>
     <string name="about_section_links">Project &amp; links</string>
     <string name="about_section_refs">Open-source references</string>
-    <string name="about_refs_summary">Third-party components, system APIs, and reference projects used by this app (%1$d total). Tap an item to open its page.</string>
+    <string name="about_refs_summary">Third-party components, system APIs, and reference projects used by this app (%1$d total). Repository descriptions are shown verbatim; tap an item to open its page.</string>
 
     <!-- Shizuku -->
     <string name="shizuku_enable">Use Shizuku for silent install</string>
@@ -314,13 +313,14 @@
     <string name="ui_frontend_glass_summary">Liquid glass material with live refraction; requires Android 12+</string>
     <string name="ui_frontend_unsupported">Android 12 or newer is required for Liquid Glass; Miuix is used on this device.</string>
     <string name="ui_frontend_current">In use</string>
-    <string name="ui_group_style">Theme</string>
+    <string name="ui_group_style">Theme and typography</string>
 
     <!-- About: open-source references -->
     <string name="about_refs_ui">UI and design</string>
+    <string name="about_refs_text">Search and text</string>
     <string name="about_refs_core">Build and runtime</string>
     <string name="about_refs_system">System interfaces</string>
-    <string name="about_refs_upstream">Upstream and references</string>
+    <string name="about_refs_upstream">References and credits</string>
 
     <!-- GPU acceleration (Haze blur dock + RenderEffect wallpaper) -->
     <string name="gpu_acceleration">GPU acceleration</string>
@@ -335,6 +335,7 @@
     <string name="signature_installed_sha256">Installed signature SHA-256</string>
     <string name="signature_installed_sha1">Installed signature SHA-1</string>
     <string name="signature_candidate">Update candidate</string>
+    <string name="signature_release_notes">Release notes</string>
     <string name="signature_file_sha256">Package file SHA-256</string>
     <string name="signature_hash_unavailable">Not provided by source</string>
     <string name="signature_not_installed">Not installed on this device</string>
@@ -388,6 +389,29 @@
     <string name="card_opacity">Card opacity</string>
     <string name="card_opacity_value">%1$d%%</string>
     <string name="background_note">Background and opacity apply instantly on both frontends. Images are accessed through the system file picker.</string>
+
+    <!-- Advanced appearance: accent, font, blur, glass -->
+    <string name="appearance_accent_color_title">Accent color</string>
+    <string name="appearance_accent_color_note">Accent color applies to Miuix and to Liquid Glass in non-dynamic themes; dynamic color follows the system wallpaper.</string>
+    <string name="theme_dynamic_fallback_note">Dynamic color requires Android 12+. This device falls back to the custom accent color above.</string>
+    <string name="appearance_font_scale">Font scale</string>
+    <string name="appearance_icon_corner">App icon corner radius</string>
+    <string name="appearance_percent_value">%1$d%%</string>
+    <string name="ui_group_blur">Blur and tint</string>
+    <string name="blur_top_bar_radius">Top bar blur radius</string>
+    <string name="blur_dock_radius">Bottom bar blur radius</string>
+    <string name="blur_radius_value">%1$d dp</string>
+    <string name="blur_tint_alpha">Blur tint opacity</string>
+    <string name="blur_quality">Blur quality</string>
+    <string name="blur_quality_low">Battery saver</string>
+    <string name="blur_quality_balanced">Balanced</string>
+    <string name="blur_quality_high">High quality</string>
+    <string name="blur_note">Applies to the Miuix frontend’s blurred top and bottom bars. Higher blur quality uses more GPU.</string>
+    <string name="ui_group_glass">Liquid Glass and wallpaper</string>
+    <string name="glass_card_intensity">Glass card tint density</string>
+    <string name="wallpaper_intensity">Aurora wallpaper intensity</string>
+    <string name="wallpaper_blur_radius">Aurora wallpaper blur radius</string>
+    <string name="glass_note">Applies to the Liquid Glass frontend. Wallpaper blur requires GPU acceleration and Android 12+.</string>
     <string name="source_official">Official websites</string>
     <string name="official_sites_group">Official sites</string>
     <string name="official_sites_presets_note">Built-in adapters are ready to use. Search by app name, package name, or official URL to fetch the latest APK.</string>
@@ -487,41 +511,9 @@
     <string name="official_site_name_wps">WPS Office</string>
     <string name="official_site_name_xunlei">Xunlei</string>
 
-    <!-- About page: open-source reference descriptions -->
-    <string name="about_ref_miuix_desc">HyperOS-style Compose UI library — Frontend A (top.yukonga.miuix.kmp 0.9.5-rc06: ui / preference / squircle / nav; icons 0.9.5-rc02)</string>
-    <string name="about_ref_glasmio_desc">Liquid Glass UI components — Frontend B (io.github.neoruaa.glasmio:glasmio-ui 0.1.7)</string>
-    <string name="about_ref_backdrop_desc">Background sampling, blur, and lens refraction (io.github.kyant0:backdrop 2.0.2)</string>
-    <string name="about_ref_shapes_desc">Morphing shapes (androidx.graphics:graphics-shapes 1.1.0): continuous rounded corners and progress morphing</string>
-    <string name="about_ref_haze_desc">Hardware-accelerated background blur for the Miuix bottom bar (dev.chrisbanes.haze:haze / haze-blur 2.2.0)</string>
-    <string name="about_ref_baseline_desc">Installs the bundled Baseline Profile to speed up first frame and reduce list jank (androidx.profileinstaller:profileinstaller 1.4.1)</string>
-    <string name="about_ref_compose_desc">Declarative UI runtime and Material 3 (androidx.compose BOM 2026.09.00: ui / material3 / icons)</string>
-    <string name="about_ref_androidx_desc">activity-compose · core-ktx · lifecycle-runtime · navigation-compose · work-runtime · tv-foundation · graphics-core</string>
-    <string name="about_ref_coil_desc">Compose image loading (io.coil-kt.coil3:coil-compose / coil-network-okhttp 3.6.3)</string>
-    <string name="about_ref_koin_desc">Dependency injection (io.insert-koin:koin-android / koin-androidx-compose 4.2.2)</string>
-    <string name="about_ref_retrofit_desc">HTTP API client (com.squareup.retrofit2:retrofit / converter-gson 3.0.0)</string>
-    <string name="about_ref_okhttp_desc">HTTP stack and logging interceptor (com.squareup.okhttp3:logging-interceptor 5.5.1)</string>
-    <string name="about_ref_gson_desc">JSON serialization (com.google.code.gson:gson 2.15.0)</string>
-    <string name="about_ref_jsoup_desc">HTML parsing for APKMirror / APKPure and official-site pages (org.jsoup:jsoup 1.23.2)</string>
-    <string name="about_ref_versioncompare_desc">Version comparison (io.github.g00fy2:versioncompare 1.5.0)</string>
-    <string name="about_ref_libsu_desc">Root command execution (com.github.topjohnwu.libsu:core 6.0.0)</string>
-    <string name="about_ref_shizuku_desc">Silent install without root (dev.rikka.shizuku:api / provider 13.1.0)</string>
-    <string name="about_ref_kryptoprefs_desc">Encrypted preference storage (com.github.rumboalla.KryptoPrefs 0.4.3)</string>
-    <string name="about_ref_gplayapi_desc">Google Play API parser (com.auroraoss:gplayapi 3.6.4)</string>
-    <string name="about_ref_tests_desc">Unit and UI tests (junit 4.13.2 / espresso-core 3.7.0 / androidx.test.ext:junit 1.3.0)</string>
-    <string name="about_ref_yukitoki_desc">Multi-threaded segmented download engine (HTTP Range chunks, single-stream fallback, retry and verification; io.github.darkryh.yukitoki:download-manager 1.0.0-beta08)</string>
-    <string name="about_ref_ktor_desc">HTTP client used by Yukitoki (io.ktor:ktor-client-core / ktor-client-okhttp 3.6.1; reuses OkHttp 5.5.1 for mirrors and proxy)</string>
-    <string name="about_ref_gradle_desc">Build system and compiler (Kotlin 2.x · Compose Compiler Gradle Plugin · JDK 17 bytecode)</string>
-    <string name="about_ref_coroutines_desc">Coroutine scheduling and reactive streams (bundled with Kotlin / Compose)</string>
-    <string name="about_ref_android_sdk_desc">PackageManager, JobScheduler, notifications, and other platform APIs (minSdk 26 · targetSdk 37)</string>
+    <!-- About page: localized reference names (descriptions come verbatim from repository metadata) -->
     <string name="about_ref_android_pm_name">Android package manager</string>
-    <string name="about_ref_android_pm_desc">Installed apps, icons, and version info (PackageManager / ApplicationInfo)</string>
     <string name="about_ref_android_session_name">Android install sessions</string>
-    <string name="about_ref_android_session_desc">Silent installs via PackageInstaller.Session (auto / session / root modes)</string>
-    <string name="about_ref_workmanager_desc">Scheduled update checks and background work (androidx.work:work-runtime-ktx 2.12.0)</string>
-    <string name="about_ref_apkupdater_desc">The upstream project (rumboalla/apkupdater) and origin of the app and source model</string>
-    <string name="about_ref_appmarket_desc">Update-logic reference (HSSkyBoy/AppMarket): MyApp / F-Droid signature checks, Xiaomi candidate merging, and delta info</string>
-    <string name="about_ref_fdroid_desc">Official F-Droid index (index-v1.jar) and signature verification model</string>
-    <string name="about_ref_izzy_desc">F-Droid-compatible repository (IzzyOnDroid Repo)</string>
 
     <!-- Download and install error messages -->
     <string name="download_error_empty">Download returned no data</string>
@@ -598,4 +590,37 @@
     <string name="extension_invalid_json">Invalid manifest: %1$s</string>
     <string name="extension_pull_failed">Could not pull manifest: %1$s</string>
     <string name="extension_refresh_failed">Could not refresh extension: %1$s</string>
+<string name="developer_settings">Developer settings</string>
+    <string name="settings_group_developer">Developer</string>
+    <string name="developer_mode">Developer mode</string>
+    <string name="developer_mode_summary">Show developer settings for custom-source debugging, request device info and diagnostics.</string>
+    <string name="developer_settings_summary">Custom sources, request device info, logs and debugging tools</string>
+    <string name="developer_mode_active">Developer mode is on. These tools expose debugging information and change request behavior; use them only while troubleshooting.</string>
+    <string name="developer_section_custom_sources">Custom sources</string>
+    <string name="developer_custom_source_manage">Manage custom sources</string>
+    <string name="developer_custom_source_manage_summary">Install, refresh or remove declarative JSON extensions</string>
+    <string name="developer_builtin_sources">Built-in sources</string>
+    <string name="developer_builtin_sources_summary">Toggle built-in update sources and manage official-site matching</string>
+    <string name="developer_send_device_info">Send device info to custom sources</string>
+    <string name="developer_send_device_info_summary">When on, custom source URL, header and body templates can use device placeholders. Off by default to protect privacy.</string>
+    <string name="developer_placeholders_note">Supported placeholders: {deviceManufacturer} {deviceModel} {device} {androidVersion} {sdkInt} {abi} {appVersion} {appVersionCode} {appPackage} {userAgent} {locale} {timeZone}</string>
+    <string name="developer_section_device_info">Request device info</string>
+    <string name="developer_device_info_summary">Values available to custom source requests when enabled. Tap a row to copy its value.</string>
+    <string name="developer_device_model">Device model</string>
+    <string name="developer_device_name">Device codename</string>
+    <string name="developer_android">Android version</string>
+    <string name="developer_abi">ABI</string>
+    <string name="developer_app_version">App version</string>
+    <string name="developer_package">Package name</string>
+    <string name="developer_user_agent">User-Agent</string>
+    <string name="developer_locale">Locale</string>
+    <string name="developer_timezone">Time zone</string>
+    <string name="developer_copy_device_info">Copy device info</string>
+    <string name="developer_section_tools">Debugging tools</string>
+    <string name="developer_logs">Recent business logs</string>
+    <string name="developer_logs_summary">View, copy or clear the in-memory event log</string>
+    <string name="developer_logs_refresh">Refresh</string>
+    <string name="developer_logs_copy">Copy logs</string>
+    <string name="developer_logs_clear">Clear logs</string>
+    <string name="developer_logs_empty">No logs yet</string>
 </resources>

@@ -81,12 +81,12 @@ cd android
 │   │   └── ui/            # Compose screens
 │   └── gradle/            # Gradle wrapper 9.7.1 (mirrored)
 ├── .github/workflows/     # auto-tag.yml: push to release branch auto-tags; release.yml: tag → desktop + Android same-version Release
-└── scripts/               # version sync helpers
+└── scripts/               # version sync and release notes helpers
 ```
 
 ## CI / Release
 
-**Push-to-release**: `package.json` `version` is the single source of truth. Bump the version and push the `refactor/vue-frontend` branch — [auto-tag.yml](.github/workflows/auto-tag.yml) creates the `vX.Y.Z` tag automatically (skipped when the version is unchanged) and triggers [release.yml](.github/workflows/release.yml) to build the desktop installer/portable (x64 + ARM64, optional Authenticode signing) and the Android release APK in parallel, then publish **one Release with both platforms** under the same version number. A manual `workflow_dispatch` trigger is also available. `SHA256SUMS.txt` at the release root covers all 5 artifacts.
+**Push-to-release**: `package.json` `version` is the single source of truth. Bump the version and push the `refactor/vue-frontend` branch — [auto-tag.yml](.github/workflows/auto-tag.yml) creates the `vX.Y.Z` tag automatically (skipped when the version is unchanged) and triggers [release.yml](.github/workflows/release.yml) to build the desktop installer/portable (x64 + ARM64, optional Authenticode signing) and the Android release APK in parallel, then publish **one Release with both platforms** under the same version number. A manual `workflow_dispatch` trigger is also available. `SHA256SUMS.txt` at the release root covers all 9 artifacts. Release notes include a default "Device Installation Guide" table whose links download the matching assets directly (test builds generate a table for their actual artifacts).
 
 ## License
 

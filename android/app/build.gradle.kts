@@ -2,7 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
 
-// Miuix (HyperOS 风格 Compose UI 库) 版本。要求 Kotlin >= 2.4.20 + Compose 1.12.x
+// Miuix (HyperOS 风格 Compose UI 库) 版本。0.9.5-rc06 依赖 Kotlin 2.5.0 + Compose Multiplatform 1.13.0
 // 0.9.5-rc06 为当前最新发布（含 PR #524 平滑圆角/边缘高光、#534 对话框系统栏适配等修复）；
 // miuix-icons 最新发布仍停留在 0.9.5-rc02，两者独立升版本。
 val miuixVersion = "0.9.5-rc06"
@@ -13,10 +13,18 @@ val glasmioVersion = "0.1.7"
 val graphicsShapesVersion = "1.1.0"
 // Haze —— GitHub chrisbanes/haze：Compose 硬件加速背景模糊/玻璃特效库。
 // Android 12+ 走 RenderEffect（GPU RenderNode），Android 17 可走原生 Backdrop；用于 Miuix 前端底部导航栏的
-// GPU 模糊玻璃材质。固定 2.2.0：与 Miuix 同一 Compose Multiplatform 1.12.x 线（2.3.0 要求 1.13.0）。
-val hazeVersion = "2.2.0"
+// GPU 模糊玻璃材质。2.3.0 与 Miuix 0.9.5-rc06 共同对齐 Compose Multiplatform 1.13.0。
+val hazeVersion = "2.3.0"
 // AndroidX ProfileInstaller —— 安装随 AAR 打包的 Baseline Profile，加速首帧并减少列表滚动掉帧
 val profileInstallerVersion = "1.4.1"
+// Shimmer —— 骨架屏流光动画（Compose Multiplatform，基于 CMP 1.11 线，与当前 1.12 兼容）
+val shimmerVersion = "1.5.0"
+// multiplatform-markdown-renderer —— 把 GitHub / GitLab 更新说明按原生 Compose 渲染
+val markdownRendererVersion = "0.46.0"
+// pinyin4j —— 汉字转拼音（中文应用名支持全拼 / 首字母检索）
+val pinyin4jVersion = "2.5.1"
+// java-string-similarity —— Jaro-Winkler / 编辑距离等字符串相似度算法（搜索拼写容错）
+val stringSimilarityVersion = "2.0.0"
 
 plugins {
     id("com.android.application")
@@ -163,8 +171,8 @@ dependencies {
     implementation("dev.rikka.shizuku:api:13.1.0")
     implementation("dev.rikka.shizuku:provider:13.1.0")
 
-    // Compose BOM 2026.09.00 -> androidx.compose 1.12.1，与 Miuix 依赖的 CMP 1.12.0 对齐
-    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
+    // Compose BOM 2026.12.00 -> androidx.compose 1.13.x，与 Miuix 依赖的 CMP 1.13.0 对齐
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.material3:material3")
@@ -188,46 +196,46 @@ dependencies {
     // androidx graphics-shapes —— RoundedPolygon / Morph 形变路径（更换前端与安装进度的形变动画）
     implementation("androidx.graphics:graphics-shapes:$graphicsShapesVersion")
 
-    // Haze —— GPU 硬件加速模糊（chrisbanes/haze 2.2.0）：haze 负责采样源层，haze-blur 提供 RenderEffect 模糊
+    // Haze —— GPU 硬件加速模糊（chrisbanes/haze 2.3.0）：haze 负责采样源层，haze-blur 提供 RenderEffect 模糊
     implementation("dev.chrisbanes.haze:haze:$hazeVersion")
     implementation("dev.chrisbanes.haze:haze-blur:$hazeVersion")
     // Baseline Profile 安装器：让 Compose 等 AAR 自带的启动/滚动 profile 在真机上生效
     implementation("androidx.profileinstaller:profileinstaller:$profileInstallerVersion")
+
+    // Shimmer：应用列表骨架屏的流光动效（替代原先的静态占位卡片）
+    implementation("com.valentinilk.shimmer:compose-shimmer:$shimmerVersion")
+    // multiplatform-markdown-renderer (Material 3)：以原生 Compose 渲染更新说明 Markdown
+    implementation("com.mikepenz:multiplatform-markdown-renderer-m3:$markdownRendererVersion")
+    // pinyin4j：中文应用名转全拼 / 首字母，供本地与在线搜索复用
+    implementation("com.belerweb:pinyin4j:$pinyin4jVersion")
+    // java-string-similarity：Jaro-Winkler 相似度用于搜索拼写容错（遮挡字符顺序写错等情况）
+    implementation("info.debatty:java-string-similarity:$stringSimilarityVersion")
 
     // Yukitoki Download Manager —— GitHub 开源多线程分段下载加速（HTTP Range 并行分块 + 自动回退单流，
     // 3 次指数退避重试、空闲超时、SHA-256 校验；Apache-2.0）。用于前台/后台安装的下载后端，
     // 默认开启 4 线程分段（设置中 2–8 可调）。Ktor OkHttp 引擎复用项目现有 OkHttp 5.5.1 网络栈
     // （镜像改写 / 代理 / UA 拦截器全部继承）。
     implementation("io.github.darkryh.yukitoki:download-manager:1.0.0-beta08")
-    implementation("io.ktor:ktor-client-okhttp:3.6.1")
-    implementation("androidx.core:core-ktx:1.19.1")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
+    implementation("io.ktor:ktor-client-okhttp:3.6.3")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.navigation:navigation-compose:2.10.2")
     implementation("androidx.navigation:navigation-runtime-ktx:2.10.2")
     implementation("androidx.tv:tv-foundation:1.0.0")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
-    // KryptoPrefs 是 Kotlin 1.3 时代的上游库，传递引入 kotlin-android-extensions-runtime:1.3.50，
-    // 与 gplayapi 的 kotlin-parcelize-runtime 冲突（Duplicate class kotlinx.android.parcel.*，
-    // Gradle 9.8+ 严格校验直接报错）。本项目未用 @Parcelize，排除该旧运行时。
-    implementation("com.github.rumboalla.KryptoPrefs:kryptoprefs-gson:0.4.3") {
-        exclude(group = "org.jetbrains.kotlin", module = "kotlin-android-extensions-runtime")
-    }
-    implementation("com.github.rumboalla.KryptoPrefs:kryptoprefs:0.4.3") {
-        exclude(group = "org.jetbrains.kotlin", module = "kotlin-android-extensions-runtime")
-    }
     implementation("com.github.topjohnwu.libsu:core:6.0.0")
-    implementation("com.auroraoss:gplayapi:3.6.4")
+    implementation("com.auroraoss:gplayapi:4.0.1")
     implementation("com.google.code.gson:gson:2.15.0")
     implementation("com.squareup.okhttp3:logging-interceptor:5.5.1")
     implementation("com.squareup.retrofit2:converter-gson:3.0.0")
     implementation("com.squareup.retrofit2:retrofit:3.0.0")
-    implementation("io.coil-kt.coil3:coil-compose:3.6.3")
-    implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
+    implementation("io.coil-kt.coil3:coil-compose:3.7.0")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
     implementation("io.github.g00fy2:versioncompare:1.5.0")
     implementation("io.insert-koin:koin-android:4.2.2")
     implementation("io.insert-koin:koin-androidx-compose:4.2.2")
-    implementation("org.jsoup:jsoup:1.23.2")
+    implementation("org.jsoup:jsoup:1.24.1")
 
     testImplementation("junit:junit:4.13.2")
 

@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.Dp
  * 界面 GPU 加速层。
  *
  * 第三方库（GitHub 现成方案）：
- *  - Haze 2.2.0（chrisbanes/haze，引入见 app/build.gradle.kts）：Miuix 前端底部导航栏的背景模糊，
+ *  - Haze 2.3.0（chrisbanes/haze，引入见 app/build.gradle.kts）：Miuix 前端底部导航栏的背景模糊，
  *    Android 12+ 走 RenderEffect / RenderNode（GPU），Android 17 可走原生 Backdrop；见 [UiScaffold]。
  *
  * 本文件补齐库未覆盖的部分（自写轻量实现，全部走 GPU RenderNode，不分配 CPU 位图）：

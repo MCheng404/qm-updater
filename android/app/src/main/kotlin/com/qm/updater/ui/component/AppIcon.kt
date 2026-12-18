@@ -30,6 +30,7 @@ import com.qm.updater.data.ui.AppInstalled
 import com.qm.updater.data.ui.AppUpdate
 import com.qm.updater.data.ui.Source
 import com.qm.updater.ui.frontend.UiPill
+import com.qm.updater.ui.frontend.LocalAppearanceConfig
 import com.qm.updater.ui.frontend.frontendColors
 import com.qm.updater.ui.frontend.squircleShape
 import com.qm.updater.util.getAppIcon
@@ -112,7 +113,7 @@ fun AppIcon(
 	modifier: Modifier = Modifier,
 	fallbackIconRes: Int = R.drawable.ic_empty
 ) {
-	val shape = squircleShape()
+	val shape = squircleShape(radiusFraction = LocalAppearanceConfig.current.appIconCorner)
 	val context = LocalContext.current
 	val sizePx = with(LocalDensity.current) { size.roundToPx() }
 	val hasRemoteIcon = iconUri.toString().isNotEmpty()

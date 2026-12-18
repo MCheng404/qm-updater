@@ -74,6 +74,42 @@ class LocalSearchTest {
 	}
 
 	@Test
+	fun searchesChineseNamesByPinyinAndInitials() {
+		val items = listOf(
+			Entry("微信", "com.tencent.mm"),
+			Entry("QQ", "com.tencent.mobileqq"),
+			Entry("支付宝", "com.eg.android.AlipayGphone"),
+			Entry("重庆公交", "com.example.cqbus")
+		)
+		// 全拼
+		assertEquals(listOf("微信"), search(items, "weixin").map { it.name })
+		// 首字母缩写
+		assertEquals(listOf("微信"), search(items, "wx").map { it.name })
+		assertEquals(listOf("支付宝"), search(items, "zfb").map { it.name })
+		// 全拼前缀
+		assertEquals(listOf("支付宝"), search(items, "zhifu").map { it.name })
+		// 多音字：重庆同时支持 chongqing / zhongqing
+		assertEquals(listOf("重庆公交"), search(items, "chongqing").map { it.name })
+		assertEquals(listOf("重庆公交"), search(items, "cq").map { it.name })
+	}
+
+	@Test
+	fun toleratesTransposedLettersWithJaroWinkler() {
+		val items = listOf(
+			Entry("Telegram", "org.telegram.messenger"),
+			Entry("WhatsApp", "com.whatsapp"),
+			Entry("Settings", "com.android.settings")
+		)
+		// 字母顺序写错（ar -> ra）不再只能靠子序列碰运气
+		assertEquals(listOf("Telegram"), search(items, "telegarm").map { it.name })
+		assertEquals(listOf("WhatsApp"), search(items, "whatsppa").map { it.name })
+		// 短查询不启用拼写容错，避免误召回
+		assertTrue(search(items, "qq").isEmpty())
+		// 完全无关的查询仍不应召回
+		assertTrue(search(items, "zzzzzz").isEmpty())
+	}
+
+	@Test
 	fun tieBreakIsAppliedForEqualScores() {
 		val items = listOf(
 			Entry("Beta", "com.example.beta"),

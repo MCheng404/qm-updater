@@ -21,6 +21,7 @@ object SettingsRoute {
 	const val ALARM = "settings/alarm"
 	const val APPEARANCE = "settings/appearance"
 	const val ABOUT = "settings/about"
+	const val DEVELOPER = "settings/developer"
 }
 
 /** 二级页标题，供路由与页面共用，避免标题字符串写两份。 */
@@ -35,4 +36,5 @@ object SettingsPage {
 	@StringRes val alarmTitle = R.string.settings_alarm
 	@StringRes val appearanceTitle = R.string.settings_ui
 	@StringRes val aboutTitle = R.string.about
+	@StringRes val developerTitle = R.string.developer_settings
 }

@@ -1,5 +1,6 @@
 package com.qm.updater.search
 
+import info.debatty.java.stringsimilarity.JaroWinkler
 import java.net.URI
 import java.net.URLDecoder
 import java.text.Normalizer
@@ -46,8 +47,9 @@ class SearchQuery private constructor(
 	 *
 	 * 档位设计（从高到低）：
 	 * - 包名精确/前缀、名称精确/紧凑精确、关键词精确
-	 * - 名称前缀、单词首字母缩写、包名分段、名称包含
-	 * - 关键词/来源包含、多词元命中、子序列模糊匹配
+	 * - 名称前缀、中文名称的拼音全拼/首字母（pinyin4j）、单词首字母缩写、包名分段、名称包含
+	 * - 拼音包含、关键词/来源包含、多词元命中
+	 * - Jaro-Winkler 拼写容错（java-string-similarity，处理字母顺序写错）与子序列模糊匹配
 	 * - 多词元部分命中（只要命中至少一个词元就返回正值，保持本地搜索“宽进”）
 	 */
 	fun relevance(name: String, packageName: String, keywords: String = ""): Int {
@@ -56,6 +58,9 @@ class SearchQuery private constructor(
 		val nameCompact = SearchText.compact(nameLower)
 		val pkgLower = SearchText.normalize(packageName).replace(" ", "")
 		val keywordsLower = SearchText.normalize(keywords)
+		// 纯字母/数字查询才参与拼音投影匹配，中文查询不查拼音
+		val latinCompact = compact.takeIf { q -> q.isNotEmpty() && q.all { it in 'a'..'z' || it in '0'..'9' } }
+		val pinyin = latinCompact?.let { PinyinSearch.projection(nameLower) }
 
 		if (pkgLower.isNotEmpty()) {
 			if (pkgLower == normalized || pkgLower == compact) return 1200
@@ -76,6 +81,14 @@ class SearchQuery private constructor(
 		if (nameLower.startsWith(normalized)) return 900
 		if (nameCompact.isNotEmpty() && compact.isNotEmpty() && nameCompact.startsWith(compact)) return 895
 
+		// 中文名称的拼音：全拼精确 > 首字母精确 > 全拼前缀 > 首字母前缀
+		if (pinyin != null) {
+			if (pinyin.fulls.any { it == latinCompact }) return 890
+			if (pinyin.initials.any { it == latinCompact }) return 880
+			if (pinyin.fulls.any { it.startsWith(latinCompact.orEmpty()) }) return 860
+			if (pinyin.initials.any { it.startsWith(latinCompact.orEmpty()) }) return 840
+		}
+
 		val nameWords = splitNameWords(nameLower)
 		val initials = nameWords.mapNotNull { it.firstOrNull() }.joinToString("")
 		if (initials.length >= 2 && compact.length >= 2 &&
@@ -86,6 +99,7 @@ class SearchQuery private constructor(
 		if (nameWords.any { it.startsWith(normalized) }) return 800
 		if (nameLower.contains(normalized)) return 650
 		if (nameCompact.isNotEmpty() && compact.length >= 2 && nameCompact.contains(compact)) return 640
+		if (pinyin != null && pinyin.fulls.any { it.contains(latinCompact.orEmpty()) }) return 635
 		if (keywordsLower.isNotEmpty() && keywordsLower.contains(normalized)) return 640
 		if (keywordTerms.any { it.length >= 2 && it.startsWith(normalized) }) return 620
 
@@ -99,18 +113,58 @@ class SearchQuery private constructor(
 			if (matched > 0) return 300 + matched * 40
 		}
 
+		// 容错匹配：字母顺序写错（如 telegram -> telegarm）无法被子序列命中，
+		// 交给 Jaro-Winkler 相似度兜底，分数落在 500..600，低于包含匹配。
+		val typoScore = typoSimilarity(nameCompact, pinyin, latinCompact)
+		if (typoScore > 0) return maxOf(typoScore, subsequenceScore(nameCompact, pinyin, keywordsLower, pkgLower))
+
 		// 模糊子序列：拉丁词至少 3 个字符，CJK 至少 2 个字符，防止过短输入误召回。
 		// 只拿查询去匹配候选字段，绝不能把查询本身放进候选列表（否则任意条目都会命中）。
+		return subsequenceScore(nameCompact, pinyin, keywordsLower, pkgLower)
+	}
+
+	private fun subsequenceScore(
+		nameCompact: String,
+		pinyin: PinyinSearch.PinyinProjection?,
+		keywordsLower: String,
+		pkgLower: String
+	): Int {
 		val fuzzyNeedle = compact
 		val fuzzyMin = if (normalized.any { it.isCjk() }) 2 else 3
-		if (fuzzyNeedle.length >= fuzzyMin) {
-			val nameHit = isSubsequence(fuzzyNeedle, nameCompact)
-			val keywordHit = keywordsLower.isNotEmpty() &&
-				isSubsequence(fuzzyNeedle, keywordsLower.filterNot { it.isWhitespace() })
-			if (nameHit || keywordHit) return 420
-			if (pkgLower.isNotEmpty() && isSubsequence(fuzzyNeedle, pkgLower)) return 300
-		}
+		if (fuzzyNeedle.length < fuzzyMin) return 0
+		if (isSubsequence(fuzzyNeedle, nameCompact)) return 420
+		if (pinyin != null && pinyin.fulls.any { isSubsequence(fuzzyNeedle, it) }) return 400
+		if (keywordsLower.isNotEmpty() && isSubsequence(fuzzyNeedle, keywordsLower.filterNot { it.isWhitespace() })) return 420
+		if (pkgLower.isNotEmpty() && isSubsequence(fuzzyNeedle, pkgLower)) return 300
 		return 0
+	}
+
+	/** 名称 / 拼音全拼的 Jaro-Winkler 拼写容错评分；不达到阈值返回 0。 */
+	private fun typoSimilarity(
+		nameCompact: String,
+		pinyin: PinyinSearch.PinyinProjection?,
+		latinCompact: String?
+	): Int {
+		if (compact.length < 4) return 0
+		var best = 0.0
+		if (nameCompact.length >= 4 &&
+			kotlin.math.abs(compact.length - nameCompact.length) <= maxOf(2, compact.length / 2)
+		) {
+			best = maxOf(best, JARO_WINKLER.similarity(compact, nameCompact))
+		}
+		if (pinyin != null && latinCompact != null) {
+			for (full in pinyin.fulls) {
+				if (full.length < 4 ||
+					kotlin.math.abs(latinCompact.length - full.length) > maxOf(2, latinCompact.length / 2)
+				) {
+					continue
+				}
+				best = maxOf(best, JARO_WINKLER.similarity(latinCompact, full))
+			}
+		}
+		if (best < TYPO_THRESHOLD) return 0
+		val normalizedScore = ((best - TYPO_THRESHOLD) / (1.0 - TYPO_THRESHOLD)).coerceIn(0.0, 1.0)
+		return (500 + normalizedScore * 100).toInt()
 	}
 
 	/** 兼容旧调用：给 AppUpdate 打分。 */
@@ -164,6 +218,10 @@ class SearchQuery private constructor(
 
 	companion object {
 		private val STOP_WORDS = setOf("the", "of", "for", "and", "or", "to", "in", "on", "a", "an")
+
+		/** Jaro-Winkler 拼写容错阈值：低于 0.88 的相似度噪声过大，不召回。 */
+		private const val TYPO_THRESHOLD = 0.88
+		private val JARO_WINKLER = JaroWinkler()
 
 		private val URL_BODY = Regex(
 			"^(?:https?://)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?::\\d+)?(?:[/?#].*)?$",

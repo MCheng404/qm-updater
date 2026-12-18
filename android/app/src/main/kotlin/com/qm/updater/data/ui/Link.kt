@@ -1,7 +1,11 @@
 package com.qm.updater.data.ui
 
-import com.aurora.gplayapi.data.models.PlayFile
-
+/** Play 投递解析出的单个安装文件（base APK / split APK）。 */
+data class PlayFile(
+    val url: String,
+    val name: String = "",
+    val size: Long = 0L
+)
 
 sealed class Link {
     data object Empty: Link()
@@ -13,5 +17,6 @@ sealed class Link {
      */
     data class Url(val link: String, val size: Long = 0L, val referer: String = ""): Link()
     data class Xapk(val link: String, val referer: String = ""): Link()
-    data class Play(val getInstallFiles: () -> List<PlayFile>): Link()
+    /** Play 投递解析需要异步网络请求，因此这里是挂起函数。 */
+    data class Play(val getInstallFiles: suspend () -> List<PlayFile>): Link()
 }

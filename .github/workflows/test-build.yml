@@ -213,12 +213,16 @@ jobs:
           prev=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
           range="${prev}..HEAD"
           [ -z "$prev" ] && range="HEAD"
-          {
-            echo "## Test build"
-            echo "> 自动测试版：版本号为 CI 编号，非正式发布。"
-            git log --pretty=format:"- %s (%h)" "$range"
-            echo
-          } > RELEASE_NOTES.md
+          git log --pretty=format:"- %s (%h)" "$range" > CHANGES.md
+          echo >> CHANGES.md
+          # 测试版同样附带按实际产物生成的「设备安装指导」表格（仅 x64 便携包 + Android 分包）
+          node scripts/release-notes.mjs \
+            --tag "${{ needs.desktop.outputs.tag }}" \
+            --version "${{ needs.desktop.outputs.version }}" \
+            --variant test \
+            --repo "${{ github.repository }}" \
+            --changes-file CHANGES.md \
+            --output RELEASE_NOTES.md
           cat RELEASE_NOTES.md
 
       - name: Publish prerelease

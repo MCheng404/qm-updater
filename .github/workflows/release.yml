@@ -332,11 +332,16 @@ jobs:
           prev=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
           range="${prev}..HEAD"
           [ -z "$prev" ] && range="HEAD"
-          {
-            echo "## What's Changed"
-            git log --pretty=format:"- %s (%h)" "$range"
-            echo
-          } > RELEASE_NOTES.md
+          git log --pretty=format:"- %s (%h)" "$range" > CHANGES.md
+          echo >> CHANGES.md
+          # 默认附带「设备安装指导」表格，链接直指本 tag 的 Release 资产，点击即可下载
+          node scripts/release-notes.mjs \
+            --tag "${{ needs.desktop.outputs.tag }}" \
+            --version "${{ needs.desktop.outputs.version }}" \
+            --variant release \
+            --repo "${{ github.repository }}" \
+            --changes-file CHANGES.md \
+            --output RELEASE_NOTES.md
           cat RELEASE_NOTES.md
 
       - name: Publish release

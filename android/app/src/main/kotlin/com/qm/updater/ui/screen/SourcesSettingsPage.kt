@@ -17,6 +17,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
 import com.qm.updater.data.official.OfficialSitePresets
 import com.qm.updater.data.official.parseOfficialCustomSites
+import com.qm.updater.data.ui.BuiltInSource
+import com.qm.updater.data.ui.SourceCategory
 import com.qm.updater.ui.component.SettingsSubPage
 import com.qm.updater.ui.frontend.LocalSettingsListState
 import com.qm.updater.ui.frontend.UiArrowRow
@@ -45,76 +47,21 @@ fun SourcesSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 
 	SettingsSubPage(title = stringResource(R.string.settings_sources), onBack = onBack) { pad ->
 		LazyColumn(modifier = Modifier, state = LocalSettingsListState.current, contentPadding = pad) {
-			item {
-				UiSectionTitle(stringResource(R.string.sources_group_domestic))
-				UiGroup {
-					UiSwitchRow(
-						title = stringResource(R.string.source_official),
-						checked = s.useOfficial,
-						onCheckedChange = vm::setUseOfficial
-					)
-					UiSwitchRow(
-						title = stringResource(R.string.source_tencent),
-						checked = s.useTencent,
-						onCheckedChange = vm::setUseTencent
-					)
-					UiSwitchRow(
-						title = stringResource(R.string.source_vivo),
-						checked = s.useVivo,
-						onCheckedChange = vm::setUseVivo
-					)
-					UiSwitchRow(
-						title = stringResource(R.string.source_xiaomi),
-						checked = s.useXiaomi,
-						onCheckedChange = vm::setUseXiaomi
-					)
-					UiSwitchRow(
-						title = stringResource(R.string.source_apkmirror),
-						checked = s.useApkMirror,
-						onCheckedChange = vm::setUseApkMirror
-					)
-				}
-			}
-
-			item {
-				UiSectionTitle(stringResource(R.string.sources_group_global))
-				UiGroup {
-					UiSwitchRow(
-						title = stringResource(R.string.source_github),
-						checked = s.useGitHub,
-						onCheckedChange = vm::setUseGitHub
-					)
-					UiSwitchRow(
-						title = stringResource(R.string.source_fdroid),
-						checked = s.useFdroid,
-						onCheckedChange = vm::setUseFdroid
-					)
-					UiSwitchRow(
-						title = stringResource(R.string.source_izzy),
-						checked = s.useIzzy,
-						onCheckedChange = vm::setUseIzzy
-					)
-					UiSwitchRow(
-						title = stringResource(R.string.source_gitlab),
-						checked = s.useGitLab,
-						onCheckedChange = vm::setUseGitLab
-					)
-					UiSwitchRow(
-						title = stringResource(R.string.source_aptoide),
-						checked = s.useAptoide,
-						onCheckedChange = vm::setUseAptoide
-					)
-					UiSwitchRow(
-						title = stringResource(R.string.source_apkpure),
-						checked = s.useApkPure,
-						onCheckedChange = vm::setUseApkPure
-					)
-					UiSwitchRow(
-						title = stringResource(R.string.source_play),
-						summary = stringResource(R.string.source_play_summary),
-						checked = s.usePlay,
-						onCheckedChange = vm::setUsePlay
-					)
+			SourceCategory.entries.forEach { category ->
+				item(key = "sources-${category.name}") {
+					UiSectionTitle(stringResource(category.titleRes))
+					UiGroup {
+						BuiltInSource.entries
+							.filter { it.category == category }
+							.forEach { source ->
+								UiSwitchRow(
+									title = stringResource(source.titleRes),
+									summary = source.summaryRes?.let { stringResource(it) },
+									checked = source.isEnabled(s),
+									onCheckedChange = { vm.setSourceEnabled(source, it) }
+								)
+							}
+					}
 				}
 			}
 

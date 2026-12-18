@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
+import com.qm.updater.data.ui.BuiltInSource
 import com.qm.updater.data.ui.SettingsRoute
 import com.qm.updater.data.ui.SettingsSnapshot
 import com.qm.updater.ui.frontend.ReportPageListState
@@ -49,11 +50,8 @@ fun SettingsScreen(
 	val mcp by viewModel.mcpState().collectAsStateWithLifecycle()
 	val extensions by viewModel.extensions().collectAsStateWithLifecycle()
 
-	// 12 个内置来源开关的启用数，两个入口共用一个统计
-	val sourceFlags = listOf(
-		s.useGitHub, s.useFdroid, s.useIzzy, s.useGitLab, s.useAptoide, s.useApkPure,
-		s.useVivo, s.useXiaomi, s.useTencent, s.useApkMirror, s.usePlay, s.useOfficial
-	)
+	// 内置来源开关的启用数，两个入口共用同一个声明式目录
+	val sourceFlags = BuiltInSource.entries.map { it.isEnabled(s) }
 	val onCount = sourceFlags.count { it }
 	val sourceCountText = stringResource(R.string.sources_enabled_count, onCount, sourceFlags.size)
 	val extensionSummary = stringResource(
@@ -190,6 +188,13 @@ fun SettingsScreen(
 						summary = versionText(),
 						onClick = { onNavigate(SettingsRoute.ABOUT) }
 					)
+					if (s.developerMode) {
+						UiArrowRow(
+							title = stringResource(R.string.developer_settings),
+							summary = stringResource(R.string.developer_settings_summary),
+							onClick = { onNavigate(SettingsRoute.DEVELOPER) }
+						)
+					}
 					// 复制应用列表是独立工具，不属于任何设置分组，也不值得单开一页，
 					// 所以留在主页面末尾。
 					UiArrowRow(

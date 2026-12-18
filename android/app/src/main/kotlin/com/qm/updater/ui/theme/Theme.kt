@@ -9,9 +9,11 @@ import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -41,21 +43,33 @@ object ThemePref {
 /** 纯黑背景色。 */
 val PureBlack = Color(0xFF000000)
 
+/** 当前是否处于纯黑（AMOLED）主题；供 Scaffold / 页面背景 / 壁纸层统一读取。 */
+val LocalPureBlackTheme = compositionLocalOf { false }
+
+/** 当前实际生效的强调色（动态取色且系统支持时为系统壁纸主色，否则为自定义强调色）。 */
+val LocalEffectiveAccentColor = compositionLocalOf { KeyColor }
+
 /**
  * 系统动态色（Material You）。
  *
  * 读 `android.R.color.system_accent1_500` —— 这是系统按**壁纸**算出的强调色，
- * Android 12+ 才有。低于 12 时该资源不存在，直接回落到品牌蓝。
+ * Android 12+ 才有。低于 12 或 OEM 资源不可用时返回 null，调用方回落到自定义强调色。
+ * 把 LocalConfiguration 作为 remember key，系统深浅/壁纸配色变化触发重组时会重新读取。
  */
 @Composable
-fun systemKeyColor(): Color {
-	if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return KeyColor
+fun systemKeyColorOrNull(): Color? {
+	if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
 	val context = LocalContext.current
-	return remember(context) {
+	val configuration = LocalConfiguration.current
+	return remember(context, configuration) {
 		runCatching { Color(context.resources.getColor(android.R.color.system_accent1_500, context.theme)) }
-			.getOrDefault(KeyColor)
+			.getOrNull()
 	}
 }
+
+/** 系统动态色；不可用时回落品牌蓝（兼容旧调用）。 */
+@Composable
+fun systemKeyColor(): Color = systemKeyColorOrNull() ?: KeyColor
 
 @Composable
 fun isDarkTheme(theme: Int): Boolean = when (theme) {
@@ -78,13 +92,19 @@ fun isPureBlackTheme(theme: Int) = theme == ThemePref.DARK_PURE
 @Composable
 fun AppTheme(
 	theme: Int,
+	accentColor: Color = KeyColor,
 	content: @Composable () -> Unit
 ) {
 	val mode = colorSchemeModeOf(theme)
 	val pureBlack = isPureBlackTheme(theme)
-	// 动态取色模式下把种子色换成系统壁纸主色；其余保持品牌蓝。
-	// seedColor 放进 remember 的 key，改主题或系统取色变化都会重建 controller。
-	val seed = systemKeyColor().takeIf { theme == ThemePref.DYNAMIC } ?: KeyColor
+	// 动态取色模式下把种子色换成系统壁纸主色；系统不支持或资源不可用时回落自定义强调色
+	// （而不是写死品牌蓝），其余主题直接使用外观设置里的自定义强调色（默认品牌蓝）。
+	// seedColor 放进 remember 的 key，改主题、强调色或系统取色变化都会重建 controller。
+	val seed = if (theme == ThemePref.DYNAMIC) {
+		systemKeyColorOrNull() ?: accentColor
+	} else {
+		accentColor
+	}
 
 	// ThemeController 的 colorSchemeMode 对外是只读属性，切换主题只能重建实例，
 	// 因此把影响它的量都放进 key。
@@ -96,7 +116,8 @@ fun AppTheme(
 		)
 	}
 
-	// 状态栏 / 导航栏图标明暗跟随主题
+	// 状态栏 / 导航栏图标明暗跟随主题，同时把窗口底色恢复为纯黑或透明，
+	// 避免从纯黑主题切回浅色/动态后窗口背景仍残留黑色导致转场闪黑。
 	val view = LocalView.current
 	val dark = isDarkTheme(theme)
 	if (!view.isInEditMode) {
@@ -105,6 +126,9 @@ fun AppTheme(
 			val controllerInsets = WindowCompat.getInsetsController(activity.window, view)
 			controllerInsets.isAppearanceLightStatusBars = !dark
 			controllerInsets.isAppearanceLightNavigationBars = !dark
+			activity.window.setBackgroundDrawableResource(
+				if (pureBlack) android.R.color.black else android.R.color.transparent
+			)
 		}
 	}
 
@@ -112,11 +136,6 @@ fun AppTheme(
 		// Miuix 的深色 token 里 surface 并不是纯黑（有一层浅灰），
 		// 所以纯黑主题要把**窗口底色**和**内容底色**都压成 #000000，
 		// 否则卡片周围仍会露出一圈灰。
-		val view2 = LocalView.current
-		SideEffect {
-			val activity = view2.context as? Activity ?: return@SideEffect
-			activity.window.setBackgroundDrawableResource(android.R.color.black)
-		}
 		MiuixTheme(controller = controller) {
 			Box(Modifier.fillMaxSize().background(PureBlack)) { content() }
 		}

@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -39,6 +42,9 @@ import com.qm.updater.ui.frontend.UiIcon
 import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextStyle
 import com.qm.updater.ui.frontend.frontendColors
+import com.valentinilk.shimmer.ShimmerBounds
+import com.valentinilk.shimmer.rememberShimmer
+import com.valentinilk.shimmer.shimmer
 
 /**
  * 统一的应用列表容器（两套前端共用；卡片本身由 [UiCard] 负责观感差异）。
@@ -65,18 +71,55 @@ fun AppList(
 	content = content
 )
 
-/** 骨架屏：用几张空卡片占位，避免整屏白。 */
+/** 骨架屏：用带流光动效的占位卡片占位，避免整屏白与静态卡片的「假死」感。 */
 @Composable
 fun LoadingList(modifier: Modifier = Modifier, contentPadding: PaddingValues? = null) {
+	// Shimmer（com.valentinilk/compose-shimmer）：所有骨架项共享同一动画时钟，流光整屏同步扫过
+	val shimmer = rememberShimmer(shimmerBounds = ShimmerBounds.Window)
+	val colors = frontendColors()
 	val content: LazyListScope.() -> Unit = {
 		items(8, key = { "skeleton-$it" }, contentType = { "skeleton" }) {
+			val cardShape = RoundedCornerShape(22.dp)
 			Box(
 				Modifier
 					.fillMaxWidth()
 					.height(76.dp)
-					.clip(RoundedCornerShape(22.dp))
-					.background(frontendColors().cardContainer)
-			)
+					.clip(cardShape)
+					.shimmer(shimmer)
+					.background(colors.cardContainer)
+			) {
+				Row(
+					modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+					verticalAlignment = Alignment.CenterVertically
+				) {
+					Box(
+						Modifier
+							.size(46.dp)
+							.clip(RoundedCornerShape(14.dp))
+							.background(colors.divider)
+					)
+					Spacer(Modifier.width(14.dp))
+					Column(
+						modifier = Modifier.weight(1f),
+						verticalArrangement = Arrangement.spacedBy(9.dp)
+					) {
+						Box(
+							Modifier
+								.fillMaxWidth(0.56f)
+								.height(15.dp)
+								.clip(RoundedCornerShape(8.dp))
+								.background(colors.divider)
+						)
+						Box(
+							Modifier
+								.fillMaxWidth(0.82f)
+								.height(11.dp)
+								.clip(RoundedCornerShape(6.dp))
+								.background(colors.divider.copy(alpha = 0.62f))
+						)
+					}
+				}
+			}
 		}
 	}
 	if (contentPadding != null) {

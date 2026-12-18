@@ -1,6 +1,8 @@
 package com.qm.updater.util.net
 
 import android.util.Log
+import com.qm.updater.BuildConfig
+import com.qm.updater.domain.AppIdentity
 import com.qm.updater.prefs.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -137,7 +139,7 @@ object NodeRefresher {
             .build()
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "APKUpdater")
+            .header("User-Agent", AppIdentity.userAgent(BuildConfig.VERSION_NAME))
             .build()
         http.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code}")

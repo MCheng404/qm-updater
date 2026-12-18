@@ -53,6 +53,7 @@ import com.qm.updater.data.ui.ActiveInstallState
 import com.qm.updater.data.ui.Screen
 import com.qm.updater.data.ui.SettingsRoute
 import com.qm.updater.ui.component.InstallProgressBanner
+import com.qm.updater.ui.frontend.AppearanceConfig
 import com.qm.updater.ui.frontend.FrontendTheme
 import com.qm.updater.ui.frontend.GlassSnackbarHost
 import com.qm.updater.ui.frontend.UiBackground
@@ -69,6 +70,7 @@ import com.qm.updater.ui.frontend.effective
 import com.qm.updater.util.Badger
 import com.qm.updater.util.SnackBar
 import com.qm.updater.util.Themer
+import com.qm.updater.viewmodel.AboutViewModel
 import com.qm.updater.viewmodel.AppsViewModel
 import com.qm.updater.viewmodel.MainViewModel
 import com.qm.updater.viewmodel.SearchViewModel
@@ -86,6 +88,7 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 	val updatesViewModel: UpdatesViewModel = koinViewModel()
 	val searchViewModel: SearchViewModel = koinViewModel()
 	val settingsViewModel: SettingsViewModel = koinViewModel()
+	val aboutViewModel: AboutViewModel = koinViewModel()
 
 	val navController = rememberNavController()
 	val backStackEntry = navController.currentBackStackEntryAsState().value
@@ -101,6 +104,20 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 	val theme = koinInject<Themer>().flow().collectAsStateWithLifecycle().value
 	// 双前端架构：0 = Miuix，1 = Liquid Glass。切前端与切主题一样，整棵树即时重组，无需重启。
 	val settings = settingsViewModel.state().collectAsStateWithLifecycle().value
+	val appearance = remember(settings) {
+		AppearanceConfig.fromSettings(
+			accentColor = settings.accentColor,
+			fontScalePercent = settings.fontScale,
+			topBarBlurRadius = settings.topBarBlurRadius,
+			dockBlurRadius = settings.dockBlurRadius,
+			blurTintPercent = settings.blurTintAlpha,
+			blurQualityLevel = settings.blurQuality,
+			glassCardIntensityPercent = settings.glassCardIntensity,
+			wallpaperIntensityPercent = settings.wallpaperIntensity,
+			wallpaperBlurRadius = settings.wallpaperBlurRadius,
+			appIconCornerPercent = settings.appIconCorner
+		)
+	}
 	val frontend = UiFrontend.fromId(settings.uiFrontend).effective()
 	// 悬浮底栏：Liquid Glass 始终悬浮；Miuix 由设置开关控制（默认开启）
 	val floatingBottomBar = frontend == UiFrontend.LIQUID_GLASS || settings.floatingBottomBar
@@ -166,7 +183,8 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 			imageUri = settings.backgroundImageUri,
 			dim = settings.backgroundDim / 100f
 		),
-		cardOpacity = settings.cardOpacity / 100f
+		cardOpacity = settings.cardOpacity / 100f,
+		appearance = appearance
 	) {
 		Box(Modifier.fillMaxSize()) {
 			UiScaffold(
@@ -212,6 +230,7 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 						updatesViewModel = updatesViewModel,
 						searchViewModel = searchViewModel,
 						settingsViewModel = settingsViewModel,
+						aboutViewModel = aboutViewModel,
 						appsSearchToken = appsSearchToken,
 						updatesSearchToken = updatesSearchToken,
 						appsSearchResetToken = appsSearchResetToken,
@@ -341,6 +360,7 @@ fun NavHost(
 	updatesViewModel: UpdatesViewModel,
 	searchViewModel: SearchViewModel,
 	settingsViewModel: SettingsViewModel,
+	aboutViewModel: AboutViewModel,
 	appsSearchToken: Long = 0L,
 	updatesSearchToken: Long = 0L,
 	appsSearchResetToken: Long = 0L,
@@ -401,7 +421,20 @@ fun NavHost(
 		AppearanceSettingsPage(settingsViewModel) { navController.popBackStack() }
 	}
 	composable(SettingsRoute.ABOUT) {
-		AboutSettingsPage { navController.popBackStack() }
+		AboutSettingsPage(
+			viewModel = settingsViewModel,
+			aboutViewModel = aboutViewModel,
+			onBack = { navController.popBackStack() },
+			onOpenDeveloper = { navController.navigate(SettingsRoute.DEVELOPER) }
+		)
+	}
+	composable(SettingsRoute.DEVELOPER) {
+		DeveloperSettingsPage(
+			vm = settingsViewModel,
+			onBack = { navController.popBackStack() },
+			onNavigate = { navController.navigate(it) },
+			onOpenOnboarding = onOpenOnboarding
+		)
 	}
 }
 

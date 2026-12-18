@@ -211,17 +211,16 @@
     // 关于弹窗
     <string name="about_version">版本</string>
     <string name="about_package">包名</string>
-    <string name="about_upstream">上游项目</string>
     <string name="about_project">项目主页</string>
     <string name="about_license">开源许可</string>
-    <string name="about_based_on">基于 apkupdater 3.x 重构，遵循 GPL-3.0 许可。</string>
+    <string name="about_based_on">由 QM Updater 独立维护与现代重构，遵循 GPL-3.0 许可。</string>
     <string name="about_brand" translatable="false">QM Updater</string>
     <string name="about_tagline">开源 Android 应用更新器</string>
     <string name="about_description">聚合应用商店与官网下载链接，支持双前端、签名校验和多线程下载。</string>
     <string name="about_section_app_info">应用信息</string>
     <string name="about_section_links">项目与链接</string>
     <string name="about_section_refs">开源引用</string>
-    <string name="about_refs_summary">以下为应用使用的全部第三方组件、系统接口与参考项目，共 %1$d 项，点按可打开对应页面。</string>
+    <string name="about_refs_summary">以下为应用使用的全部第三方组件、系统接口与参考项目，共 %1$d 项；仓库描述使用项目原文，点按可打开对应页面。</string>
 
     <string name="shizuku_enable">使用 Shizuku 静默安装</string>
     <string name="shizuku_enable_summary">无 Root 时通过 Shizuku（shell 身份）静默安装。</string>
@@ -297,13 +296,14 @@
     <string name="ui_frontend_glass_summary">液态玻璃材质与动态折射，需 Android 12 及以上</string>
     <string name="ui_frontend_unsupported">当前系统低于 Android 12，暂不支持 Liquid Glass，已自动使用 Miuix。</string>
     <string name="ui_frontend_current">当前</string>
-    <string name="ui_group_style">主题</string>
+    <string name="ui_group_style">主题与字体</string>
 
     <!-- 关于页：开源引用 -->
     <string name="about_refs_ui">界面与设计</string>
+    <string name="about_refs_text">搜索与文本</string>
     <string name="about_refs_core">构建与运行时</string>
     <string name="about_refs_system">系统接口</string>
-    <string name="about_refs_upstream">上游与参考项目</string>
+    <string name="about_refs_upstream">参考项目与致谢</string>
 
     <!-- GPU 加速（Haze 模糊底栏 + RenderEffect 壁纸柔化） -->
     <string name="gpu_acceleration">GPU 加速</string>
@@ -318,6 +318,7 @@
     <string name="signature_installed_sha256">已安装签名 SHA-256</string>
     <string name="signature_installed_sha1">已安装签名 SHA-1</string>
     <string name="signature_candidate">更新候选</string>
+    <string name="signature_release_notes">更新说明</string>
     <string name="signature_file_sha256">安装包文件 SHA-256</string>
     <string name="signature_hash_unavailable">来源未提供摘要</string>
     <string name="signature_not_installed">设备尚未安装该应用</string>
@@ -370,6 +371,29 @@
     <string name="card_opacity">卡片不透明度</string>
     <string name="card_opacity_value">%1$d%%</string>
     <string name="background_note">背景与透明度即时生效，两套前端通用；图片通过系统文件选择器授权读取。</string>
+
+    <!-- 高级外观：强调色、字体、模糊、玻璃 -->
+    <string name="appearance_accent_color_title">强调色</string>
+    <string name="appearance_accent_color_note">强调色作用于 Miuix 前端及非动态取色的 Liquid Glass 前端；动态取色时跟随系统壁纸主色。</string>
+    <string name="theme_dynamic_fallback_note">动态取色需要 Android 12 及以上；当前系统版本会回落为上方自定义的强调色。</string>
+    <string name="appearance_font_scale">字体缩放</string>
+    <string name="appearance_icon_corner">应用图标圆角</string>
+    <string name="appearance_percent_value">%1$d%%</string>
+    <string name="ui_group_blur">模糊与遮罩</string>
+    <string name="blur_top_bar_radius">顶栏模糊半径</string>
+    <string name="blur_dock_radius">底栏模糊半径</string>
+    <string name="blur_radius_value">%1$d dp</string>
+    <string name="blur_tint_alpha">模糊遮罩浓度</string>
+    <string name="blur_quality">模糊质量</string>
+    <string name="blur_quality_low">省电</string>
+    <string name="blur_quality_balanced">均衡</string>
+    <string name="blur_quality_high">高清</string>
+    <string name="blur_note">作用于 Miuix 前端的模糊顶栏与底栏；模糊质量越高，GPU 开销越大。</string>
+    <string name="ui_group_glass">液态玻璃与壁纸</string>
+    <string name="glass_card_intensity">玻璃卡片底色浓度</string>
+    <string name="wallpaper_intensity">极光壁纸强度</string>
+    <string name="wallpaper_blur_radius">极光壁纸模糊半径</string>
+    <string name="glass_note">作用于 Liquid Glass 前端；壁纸模糊需开启 GPU 加速且系统为 Android 12 及以上。</string>
     <string name="source_official">官网直链</string>
     <string name="official_sites_group">官网直链站点</string>
     <string name="official_sites_presets_note">以下内置站点已适配，在搜索中输入应用名、包名或官网地址即可获取最新安装包。</string>
@@ -462,41 +486,9 @@
     <string name="official_site_name_wps">WPS Office</string>
     <string name="official_site_name_xunlei">迅雷</string>
 
-    <!-- 关于页：开源引用说明 -->
-    <string name="about_ref_miuix_desc">HyperOS 风格 Compose UI 库 · 前端 A（top.yukonga.miuix.kmp 0.9.5-rc06：ui / preference / squircle / nav；icons 0.9.5-rc02）</string>
-    <string name="about_ref_glasmio_desc">液态玻璃 UI 组件库 · 前端 B（io.github.neoruaa.glasmio:glasmio-ui 0.1.7）</string>
-    <string name="about_ref_backdrop_desc">背景采样、模糊与透镜折射（io.github.kyant0:backdrop 2.0.2）</string>
-    <string name="about_ref_shapes_desc">可变形图形（androidx.graphics:graphics-shapes 1.1.0）：连续圆角与进度形变</string>
-    <string name="about_ref_haze_desc">GPU 硬件加速背景模糊（dev.chrisbanes.haze:haze / haze-blur 2.2.0）：Miuix 底栏</string>
-    <string name="about_ref_baseline_desc">安装随包附带的 Baseline Profile，加速首帧并减少列表掉帧（androidx.profileinstaller:profileinstaller 1.4.1）</string>
-    <string name="about_ref_compose_desc">声明式 UI 运行时与 Material 3（androidx.compose BOM 2026.09.00：ui / material3 / 图标）</string>
-    <string name="about_ref_androidx_desc">activity-compose · core-ktx · lifecycle-runtime · navigation-compose · work-runtime · tv-foundation · graphics-core</string>
-    <string name="about_ref_coil_desc">Compose 图片加载（io.coil-kt.coil3:coil-compose / coil-network-okhttp 3.6.3）</string>
-    <string name="about_ref_koin_desc">依赖注入（io.insert-koin:koin-android / koin-androidx-compose 4.2.2）</string>
-    <string name="about_ref_retrofit_desc">HTTP 接口客户端（com.squareup.retrofit2:retrofit / converter-gson 3.0.0）</string>
-    <string name="about_ref_okhttp_desc">HTTP 网络层与日志拦截器（com.squareup.okhttp3:logging-interceptor 5.5.1）</string>
-    <string name="about_ref_gson_desc">JSON 序列化（com.google.code.gson:gson 2.15.0）</string>
-    <string name="about_ref_jsoup_desc">HTML 解析，用于 APKMirror / APKPure 与官网页面（org.jsoup:jsoup 1.23.2）</string>
-    <string name="about_ref_versioncompare_desc">版本号比较（io.github.g00fy2:versioncompare 1.5.0）</string>
-    <string name="about_ref_libsu_desc">Root 命令执行（com.github.topjohnwu.libsu:core 6.0.0）</string>
-    <string name="about_ref_shizuku_desc">无 Root 静默安装通道（dev.rikka.shizuku:api / provider 13.1.0）</string>
-    <string name="about_ref_kryptoprefs_desc">加密偏好存储（com.github.rumboalla.KryptoPrefs 0.4.3）</string>
-    <string name="about_ref_gplayapi_desc">Google Play 接口解析（com.auroraoss:gplayapi 3.6.4）</string>
-    <string name="about_ref_tests_desc">单元测试与界面测试（junit 4.13.2 / espresso-core 3.7.0 / androidx.test.ext:junit 1.3.0）</string>
-    <string name="about_ref_yukitoki_desc">多线程分段下载引擎（HTTP Range 分块、自动回退单流、重试与校验；io.github.darkryh.yukitoki:download-manager 1.0.0-beta08）</string>
-    <string name="about_ref_ktor_desc">Yukitoki 的 HTTP 客户端（io.ktor:ktor-client-core / ktor-client-okhttp 3.6.1，复用项目 OkHttp 5.5.1 以继承镜像与代理配置）</string>
-    <string name="about_ref_gradle_desc">构建系统与编译器（Kotlin 2.x · Compose Compiler Gradle Plugin · JDK 17 字节码）</string>
-    <string name="about_ref_coroutines_desc">协程调度与响应式数据流（随 Kotlin / Compose 引入）</string>
-    <string name="about_ref_android_sdk_desc">PackageManager、JobScheduler、通知等系统能力（minSdk 26 · targetSdk 37）</string>
+    <!-- 关于页：开源引用本地化名称（描述由仓库 description 原文提供） -->
     <string name="about_ref_android_pm_name">Android 包管理器</string>
-    <string name="about_ref_android_pm_desc">已安装应用列表、图标与版本信息（PackageManager / ApplicationInfo）</string>
     <string name="about_ref_android_session_name">Android 安装会话</string>
-    <string name="about_ref_android_session_desc">通过 PackageInstaller.Session 静默安装（自动 / 会话 / Root 模式）</string>
-    <string name="about_ref_workmanager_desc">定时检查更新与后台任务（androidx.work:work-runtime-ktx 2.12.0）</string>
-    <string name="about_ref_apkupdater_desc">本项目上游（rumboalla/apkupdater）——应用与来源模型的原型</string>
-    <string name="about_ref_appmarket_desc">更新逻辑参考（HSSkyBoy/AppMarket）：应用宝 / F-Droid 签名校验、小米候选合并与增量信息</string>
-    <string name="about_ref_fdroid_desc">F-Droid 官方索引（index-v1.jar）与签名校验模型</string>
-    <string name="about_ref_izzy_desc">F-Droid 兼容仓库（IzzyOnDroid Repo）</string>
 
     <!-- 下载与安装错误提示 -->
     <string name="download_error_empty">下载内容为空</string>
@@ -573,4 +565,37 @@
     <string name="extension_invalid_json">清单无效：%1$s</string>
     <string name="extension_pull_failed">拉取清单失败：%1$s</string>
     <string name="extension_refresh_failed">刷新扩展失败：%1$s</string>
+<string name="developer_settings">开发者设置</string>
+    <string name="settings_group_developer">开发者</string>
+    <string name="developer_mode">开发者模式</string>
+    <string name="developer_mode_summary">显示开发者设置，包含自定义源调试、请求设备信息与诊断工具。</string>
+    <string name="developer_settings_summary">自定义源、请求设备信息、日志与调试工具</string>
+    <string name="developer_mode_active">开发者模式已开启。以下工具会暴露调试信息并改变请求行为，请仅在排查问题时使用。</string>
+    <string name="developer_section_custom_sources">自定义源</string>
+    <string name="developer_custom_source_manage">管理自定义源与扩展</string>
+    <string name="developer_custom_source_manage_summary">安装、刷新或删除声明式 JSON 扩展源</string>
+    <string name="developer_builtin_sources">内置来源与官网匹配</string>
+    <string name="developer_builtin_sources_summary">开关内置更新来源，管理官网自定义匹配</string>
+    <string name="developer_send_device_info">自定义源请求携带设备信息</string>
+    <string name="developer_send_device_info_summary">开启后，自定义源的 URL、请求头与请求体模板可使用设备占位符；默认关闭以保护隐私。</string>
+    <string name="developer_placeholders_note">支持占位符：{deviceManufacturer} {deviceModel} {device} {androidVersion} {sdkInt} {abi} {appVersion} {appVersionCode} {appPackage} {userAgent} {locale} {timeZone}</string>
+    <string name="developer_section_device_info">请求设备信息</string>
+    <string name="developer_device_info_summary">开启后可用于自定义源请求的设备信息；点按条目可复制对应值。</string>
+    <string name="developer_device_model">设备型号</string>
+    <string name="developer_device_name">设备代号</string>
+    <string name="developer_android">Android 版本</string>
+    <string name="developer_abi">ABI</string>
+    <string name="developer_app_version">应用版本</string>
+    <string name="developer_package">包名</string>
+    <string name="developer_user_agent">User-Agent</string>
+    <string name="developer_locale">语言环境</string>
+    <string name="developer_timezone">时区</string>
+    <string name="developer_copy_device_info">复制设备信息</string>
+    <string name="developer_section_tools">调试工具</string>
+    <string name="developer_logs">最近业务日志</string>
+    <string name="developer_logs_summary">查看、复制或清空内存中的业务事件日志</string>
+    <string name="developer_logs_refresh">刷新</string>
+    <string name="developer_logs_copy">复制日志</string>
+    <string name="developer_logs_clear">清空日志</string>
+    <string name="developer_logs_empty">暂无日志</string>
 </resources>

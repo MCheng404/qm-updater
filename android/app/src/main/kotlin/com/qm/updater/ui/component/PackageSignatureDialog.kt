@@ -211,6 +211,8 @@ fun PackageSignatureDialog(
 						value = stringResource(R.string.official_pending_note)
 					)
 				}
+				// 更新说明：GitHub / GitLab release body 等 Markdown 内容以原生排版展示
+				ReleaseNotesSection(notes = candidate.whatsNew)
 			}
 
 			UiText(

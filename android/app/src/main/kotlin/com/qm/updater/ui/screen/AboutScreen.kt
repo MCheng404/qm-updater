@@ -2,7 +2,6 @@ package com.qm.updater.ui.screen
 
 import android.content.Intent
 import android.util.Log
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +25,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -38,8 +38,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.BuildConfig
 import com.qm.updater.R
+import com.qm.updater.data.references.ProjectReference
+import com.qm.updater.data.references.ReferenceCatalog
+import com.qm.updater.data.references.resolveReferenceDescriptions
 import com.qm.updater.ui.component.AppIcon
 import com.qm.updater.ui.component.InstalledSignatureInfo
 import com.qm.updater.ui.component.SettingsSubPage
@@ -52,10 +56,13 @@ import com.qm.updater.ui.frontend.UiCard
 import com.qm.updater.ui.frontend.UiFrontend
 import com.qm.updater.ui.frontend.UiGroup
 import com.qm.updater.ui.frontend.UiSectionTitle
+import com.qm.updater.ui.frontend.UiSwitchRow
 import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextButton
 import com.qm.updater.ui.frontend.UiTextStyle
 import com.qm.updater.ui.frontend.frontendColors
+import com.qm.updater.viewmodel.AboutViewModel
+import com.qm.updater.viewmodel.SettingsViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -63,14 +70,25 @@ import kotlinx.coroutines.withContext
  * 关于页（双前端共用）。
  *
  * 结构按信息优先级排列：
- *  1. 顶部品牌卡：应用图标、名称、版本 / 当前前端 / 许可证标签，以及项目主页与上游入口；
+ *  1. 顶部品牌卡：应用图标、名称、版本 / 当前前端 / 许可证标签，以及项目主页与许可入口；
  *  2. 应用信息与签名：版本、包名（均可点击复制）、本应用签名 SHA-256；
- *  3. 项目与链接：项目主页、上游项目、GPL-3.0 许可；
- *  4. 全部开源引用：界面与设计、构建与运行时、系统接口、上游与参考项目，逐项可点击。
+ *  3. 项目与链接：项目主页、GPL-3.0 许可；
+ *  4. 开发者模式开关：开启后显示开发者设置入口；
+ *  5. 全部开源引用：目录集中维护，仓库描述实时拉取并保持原文，逐项可点击。
  */
 @Composable
-fun AboutSettingsPage(onBack: () -> Unit) {
+fun AboutSettingsPage(
+	viewModel: SettingsViewModel,
+	aboutViewModel: AboutViewModel,
+	onBack: () -> Unit,
+	onOpenDeveloper: () -> Unit = {}
+) {
 	val context = LocalContext.current
+	val settings = viewModel.state().collectAsStateWithLifecycle().value
+	val referenceDescriptions by aboutViewModel.referenceDescriptions().collectAsStateWithLifecycle()
+	LaunchedEffect(aboutViewModel) {
+		aboutViewModel.refreshReferenceDescriptions()
+	}
 	val signatureState by produceState<Pair<Boolean, InstalledSignatureInfo?>>(initialValue = false to null) {
 		val info = withContext(Dispatchers.IO) {
 			readInstalledSignatureInfo(context, context.packageName)
@@ -128,11 +146,6 @@ fun AboutSettingsPage(onBack: () -> Unit) {
 						onClick = { openUrl(context, PROJECT_URL) }
 					)
 					UiArrowRow(
-						title = stringResource(R.string.about_upstream),
-						summary = UPSTREAM_URL,
-						onClick = { openUrl(context, UPSTREAM_URL) }
-					)
-					UiArrowRow(
 						title = stringResource(R.string.about_license),
 						summary = "GPL-3.0",
 						onClick = { openUrl(context, LICENSE_URL) }
@@ -140,26 +153,42 @@ fun AboutSettingsPage(onBack: () -> Unit) {
 				}
 			}
 
+			item(key = "about-developer") {
+				UiSectionTitle(stringResource(R.string.settings_group_developer))
+				UiGroup {
+					UiSwitchRow(
+						title = stringResource(R.string.developer_mode),
+						summary = stringResource(R.string.developer_mode_summary),
+						checked = settings.developerMode,
+						onCheckedChange = viewModel::setDeveloperMode
+					)
+					if (settings.developerMode) {
+						UiArrowRow(
+							title = stringResource(R.string.developer_settings),
+							summary = stringResource(R.string.developer_settings_summary),
+							onClick = onOpenDeveloper
+						)
+					}
+				}
+			}
+
 			item(key = "about-refs-header") {
 				UiSectionTitle(stringResource(R.string.about_section_refs))
 				UiText(
-					text = stringResource(R.string.about_refs_summary, TOTAL_REFS),
+					text = stringResource(R.string.about_refs_summary, ReferenceCatalog.total),
 					style = UiTextStyle.Tiny,
 					color = frontendColors().secondaryText,
 					modifier = Modifier.fillMaxWidth().padding(horizontal = 26.dp, vertical = 6.dp)
 				)
 			}
-			item(key = "about-refs-ui") {
-				AboutRefGroup(stringResource(R.string.about_refs_ui), UI_REFS)
-			}
-			item(key = "about-refs-core") {
-				AboutRefGroup(stringResource(R.string.about_refs_core), CORE_REFS)
-			}
-			item(key = "about-refs-system") {
-				AboutRefGroup(stringResource(R.string.about_refs_system), SYSTEM_REFS)
-			}
-			item(key = "about-refs-upstream") {
-				AboutRefGroup(stringResource(R.string.about_refs_upstream), UPSTREAM_REFS)
+			ReferenceCatalog.sections.forEach { section ->
+				item(key = "about-refs-${section.group.name.lowercase()}") {
+					AboutRefGroup(
+						title = stringResource(section.group.titleRes),
+						refs = section.references,
+						descriptions = referenceDescriptions
+					)
+				}
 			}
 
 			item(key = "about-footer") {
@@ -237,8 +266,8 @@ private fun AboutHeroCard(frontend: UiFrontend, modifier: Modifier = Modifier) {
 				modifier = Modifier.weight(1f)
 			)
 			AboutActionButton(
-				text = stringResource(R.string.about_upstream),
-				onClick = { openUrl(context, UPSTREAM_URL) },
+				text = stringResource(R.string.about_license),
+				onClick = { openUrl(context, LICENSE_URL) },
 				modifier = Modifier.weight(1f)
 			)
 		}
@@ -394,17 +423,26 @@ private fun AboutSignatureCard(loaded: Boolean, info: InstalledSignatureInfo?) {
 }
 
 @Composable
-private fun AboutRefGroup(title: String, refs: List<OssRef>) {
+private fun AboutRefGroup(
+	title: String,
+	refs: List<ProjectReference>,
+	descriptions: Map<String, String>
+) {
+	val resolved = resolveReferenceDescriptions(refs, descriptions)
 	UiSectionTitle(title)
 	UiGroup {
 		refs.forEachIndexed { index, ref ->
-			AboutRefRow(ref = ref, showDivider = index < refs.lastIndex)
+			AboutRefRow(
+				ref = ref,
+				description = resolved[ref.id].orEmpty(),
+				showDivider = index < refs.lastIndex
+			)
 		}
 	}
 }
 
 @Composable
-private fun AboutRefRow(ref: OssRef, showDivider: Boolean) {
+private fun AboutRefRow(ref: ProjectReference, description: String, showDivider: Boolean) {
 	val context = LocalContext.current
 	val colors = frontendColors()
 	Column(
@@ -427,12 +465,14 @@ private fun AboutRefRow(ref: OssRef, showDivider: Boolean) {
 					color = colors.primary
 				)
 			}
-			UiText(
-				text = stringResource(ref.descRes),
-				style = UiTextStyle.Tiny,
-				color = colors.secondaryText,
-				modifier = Modifier.padding(top = 2.dp)
-			)
+			if (description.isNotBlank()) {
+				UiText(
+					text = description,
+					style = UiTextStyle.Tiny,
+					color = colors.secondaryText,
+					modifier = Modifier.padding(top = 2.dp)
+				)
+			}
 			UiText(
 				text = ref.url.removePrefix("https://").removePrefix("http://"),
 				style = UiTextStyle.Tiny,
@@ -452,193 +492,6 @@ private fun AboutRefRow(ref: OssRef, showDivider: Boolean) {
 	}
 }
 
-/** 一条开源引用：名称 + 用途说明（均走本地化资源），点击打开仓库地址。 */
-private data class OssRef(
-	val name: String = "",
-	@StringRes val nameRes: Int = 0,
-	@StringRes val descRes: Int,
-	val url: String
-)
-
-/** 界面与设计（双前端 + 形变）。 */
-private val UI_REFS = listOf(
-	OssRef(
-		name = "Miuix",
-		descRes = R.string.about_ref_miuix_desc,
-		url = "https://github.com/compose-miuix-ui/miuix"
-	),
-	OssRef(
-		name = "Glasmio",
-		descRes = R.string.about_ref_glasmio_desc,
-		url = "https://github.com/NEORUAA/Glasmio"
-	),
-	OssRef(
-		name = "AndroidLiquidGlass (backdrop)",
-		descRes = R.string.about_ref_backdrop_desc,
-		url = "https://github.com/Kyant0/AndroidLiquidGlass"
-	),
-	OssRef(
-		name = "androidx graphics-shapes",
-		descRes = R.string.about_ref_shapes_desc,
-		url = "https://github.com/androidx/androidx/tree/androidx-main/graphics/graphics-shapes"
-	),
-	OssRef(
-		name = "Haze",
-		descRes = R.string.about_ref_haze_desc,
-		url = "https://github.com/chrisbanes/haze"
-	),
-	OssRef(
-		name = "AndroidX ProfileInstaller (Baseline Profile)",
-		descRes = R.string.about_ref_baseline_desc,
-		url = "https://github.com/androidx/androidx/tree/androidx-main/profileinstaller"
-	),
-	OssRef(
-		name = "Jetpack Compose",
-		descRes = R.string.about_ref_compose_desc,
-		url = "https://github.com/androidx/androidx"
-	),
-	OssRef(
-		name = "AndroidX",
-		descRes = R.string.about_ref_androidx_desc,
-		url = "https://github.com/androidx/androidx"
-	),
-	OssRef(
-		name = "Coil 3",
-		descRes = R.string.about_ref_coil_desc,
-		url = "https://github.com/coil-kt/coil"
-	),
-	OssRef(
-		name = "Koin",
-		descRes = R.string.about_ref_koin_desc,
-		url = "https://github.com/InsertKoinIO/koin"
-	),
-	OssRef(
-		name = "Retrofit",
-		descRes = R.string.about_ref_retrofit_desc,
-		url = "https://github.com/square/retrofit"
-	),
-	OssRef(
-		name = "OkHttp",
-		descRes = R.string.about_ref_okhttp_desc,
-		url = "https://github.com/square/okhttp"
-	),
-	OssRef(
-		name = "Gson",
-		descRes = R.string.about_ref_gson_desc,
-		url = "https://github.com/google/gson"
-	),
-	OssRef(
-		name = "Jsoup",
-		descRes = R.string.about_ref_jsoup_desc,
-		url = "https://github.com/jhy/jsoup"
-	),
-	OssRef(
-		name = "versioncompare",
-		descRes = R.string.about_ref_versioncompare_desc,
-		url = "https://github.com/g00fy2/versioncompare"
-	),
-	OssRef(
-		name = "libsu",
-		descRes = R.string.about_ref_libsu_desc,
-		url = "https://github.com/topjohnwu/libsu"
-	),
-	OssRef(
-		name = "Shizuku",
-		descRes = R.string.about_ref_shizuku_desc,
-		url = "https://github.com/RikkaApps/Shizuku"
-	),
-	OssRef(
-		name = "KryptoPrefs",
-		descRes = R.string.about_ref_kryptoprefs_desc,
-		url = "https://github.com/rumboalla/KryptoPrefs"
-	),
-	OssRef(
-		name = "gplayapi",
-		descRes = R.string.about_ref_gplayapi_desc,
-		url = "https://github.com/whyorean/gplayapi"
-	),
-	OssRef(
-		name = "JUnit · Espresso · AndroidX Test",
-		descRes = R.string.about_ref_tests_desc,
-		url = "https://github.com/androidx/androidx"
-	)
-)
-
-/** 应用程序架构与构建辅助（与界面无直接关系，但同属随包引入的依赖）。 */
-private val CORE_REFS = listOf(
-	OssRef(
-		name = "Yukitoki Download Manager",
-		descRes = R.string.about_ref_yukitoki_desc,
-		url = "https://github.com/darkryh/yukitoki"
-	),
-	OssRef(
-		name = "Ktor Client",
-		descRes = R.string.about_ref_ktor_desc,
-		url = "https://github.com/ktorio/ktor"
-	),
-	OssRef(
-		name = "Gradle / Android Gradle Plugin / Kotlin",
-		descRes = R.string.about_ref_gradle_desc,
-		url = "https://github.com/JetBrains/kotlin"
-	),
-	OssRef(
-		name = "kotlinx.coroutines",
-		descRes = R.string.about_ref_coroutines_desc,
-		url = "https://github.com/Kotlin/kotlinx.coroutines"
-	),
-	OssRef(
-		name = "Android SDK",
-		descRes = R.string.about_ref_android_sdk_desc,
-		url = "https://developer.android.com/"
-	)
-)
-
-/** 运行时与系统接口。 */
-private val SYSTEM_REFS = listOf(
-	OssRef(
-		nameRes = R.string.about_ref_android_pm_name,
-		descRes = R.string.about_ref_android_pm_desc,
-		url = "https://developer.android.com/reference/android/content/pm/PackageManager"
-	),
-	OssRef(
-		nameRes = R.string.about_ref_android_session_name,
-		descRes = R.string.about_ref_android_session_desc,
-		url = "https://developer.android.com/reference/android/content/pm/PackageInstaller"
-	),
-	OssRef(
-		name = "WorkManager",
-		descRes = R.string.about_ref_workmanager_desc,
-		url = "https://developer.android.com/topic/libraries/architecture/workmanager"
-	)
-)
-
-/** 上游项目与更新逻辑参考。 */
-private val UPSTREAM_REFS = listOf(
-	OssRef(
-		name = "ApkUpdater",
-		descRes = R.string.about_ref_apkupdater_desc,
-		url = UPSTREAM_URL
-	),
-	OssRef(
-		name = "AppMarket",
-		descRes = R.string.about_ref_appmarket_desc,
-		url = "https://github.com/HSSkyBoy/AppMarket"
-	),
-	OssRef(
-		name = "F-Droid",
-		descRes = R.string.about_ref_fdroid_desc,
-		url = "https://f-droid.org/"
-	),
-	OssRef(
-		name = "IzzyOnDroid",
-		descRes = R.string.about_ref_izzy_desc,
-		url = "https://gitlab.com/IzzyOnDroid/repo"
-	)
-)
-
-private val TOTAL_REFS = UI_REFS.size + CORE_REFS.size + SYSTEM_REFS.size + UPSTREAM_REFS.size
-
-internal const val UPSTREAM_URL = "https://github.com/rumboalla/apkupdater"
 internal const val PROJECT_URL = "https://github.com/MCheng404/qm-updater"
 private const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 
