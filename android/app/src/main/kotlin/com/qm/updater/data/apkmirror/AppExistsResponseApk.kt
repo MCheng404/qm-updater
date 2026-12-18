@@ -12,6 +12,7 @@ data class AppExistsResponseApk(
 	@SerializedName("publish_date") val publishDate: String? = null,
 	val arches: List<String> = emptyList(),
 	val dpis: List<String>? = null,
+	@SerializedName("download_types") val downloadTypes: List<String> = emptyList(),
 	val minapi: String = "0",
 	val description: String? = null,
 	val capabilities: List<String>? = null,
@@ -21,15 +22,20 @@ data class AppExistsResponseApk(
 	val signaturesSha256: List<String>? = emptyList()
 )
 
-fun AppExistsResponseApk.toAppUpdate(app: AppInstalled, release: AppExistsResponseRelease) = AppUpdate(
-	app.name,
-	app.packageName,
-	release.version,
-	app.version,
-	versionCode,
-	app.versionCode,
-	ApkMirrorSource,
-	app.iconUri,
-	Link.Url("https://www.apkmirror.com$link"),
-	release.whatsNew.orEmpty()
-)
+fun AppExistsResponseApk.toAppUpdate(app: AppInstalled, release: AppExistsResponseRelease): AppUpdate {
+	val url = "https://www.apkmirror.com$link"
+	val isBundle = downloadTypes.any { it.equals("bundle", true) } &&
+		downloadTypes.none { it.equals("apk", true) }
+	return AppUpdate(
+		app.name,
+		app.packageName,
+		release.version,
+		app.version,
+		versionCode,
+		app.versionCode,
+		ApkMirrorSource,
+		app.iconUri,
+		if (isBundle) Link.Xapk(url) else Link.Url(url),
+		release.whatsNew.orEmpty()
+	)
+}

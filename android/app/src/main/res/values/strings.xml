@@ -405,6 +405,8 @@
     <string name="signature_installed_sha1">Installed signature SHA-1</string>
     <string name="signature_candidate">Update candidate</string>
     <string name="signature_release_notes">Release notes</string>
+    <string name="release_notes_expand">Show all</string>
+    <string name="release_notes_collapse">Show less</string>
     <string name="signature_file_sha256">Package file SHA-256</string>
     <string name="signature_hash_unavailable">Not provided by source</string>
     <string name="signature_not_installed">Not installed on this device</string>
@@ -726,11 +728,15 @@
     <string name="developer_copy_device_info">Copy device info</string>
     <string name="developer_section_tools">Debugging tools</string>
     <string name="developer_logs">Recent business logs</string>
-    <string name="developer_logs_summary">View, copy or clear the in-memory event log</string>
+    <string name="developer_logs_summary">View, copy or clear persisted event logs (including previous sessions)</string>
     <string name="developer_logs_refresh">Refresh</string>
     <string name="developer_logs_copy">Copy logs</string>
     <string name="developer_logs_clear">Clear logs</string>
     <string name="developer_logs_empty">No logs yet</string>
+    <string name="developer_logs_export">Export logs</string>
+    <string name="developer_logs_export_summary">Save persisted logs as a .txt file with sensitive data redacted</string>
+    <string name="developer_logs_exported">Log file exported</string>
+    <string name="developer_logs_export_failed">Failed to export log file</string>
     <!-- 安装方式：ADB（无线调试） -->
     <string name="install_mode_adb">Wireless ADB</string>
     <string name="install_error_no_adb">Wireless ADB is not connected. Pair and discover the connect port under Settings → Developer settings → Wireless debugging ADB first.</string>
@@ -942,6 +948,18 @@
     <string name="github_token_save">Save token</string>
     <string name="github_token_clear">Clear</string>
     <string name="github_auth_note">The token is sent only to api.github.com and is never written to logs.</string>
+    <string name="github_rate_limit_title">API hourly quota</string>
+    <string name="github_rate_limit_refresh">Refresh</string>
+    <string name="github_rate_limit_refreshing">Refreshing…</string>
+    <string name="github_rate_limit_loading">Checking current quota…</string>
+    <string name="github_rate_limit_auth_token">Authenticated with access token</string>
+    <string name="github_rate_limit_auth_anonymous">No token · anonymous quota (60 requests/hour)</string>
+    <string name="github_rate_limit_used">Used</string>
+    <string name="github_rate_limit_remaining">Remaining</string>
+    <string name="github_rate_limit_limit">Limit</string>
+    <string name="github_rate_limit_reset">Resets at %1$s</string>
+    <string name="github_rate_limit_updated">Updated %1$s</string>
+    <string name="github_rate_limit_error">Couldn\'t load quota: %1$s</string>
     <string name="apkmirror_settings_group">APKMirror source options</string>
     <string name="apkmirror_mode">Download method</string>
     <string name="apkmirror_mode_summary">Choose how APKMirror packages are obtained</string>

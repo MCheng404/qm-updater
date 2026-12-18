@@ -13,8 +13,10 @@ import com.qm.updater.data.ui.SettingsUiState
 import com.qm.updater.prefs.Prefs
 import com.qm.updater.repository.AppsRepository
 import com.qm.updater.repository.SourceExtensionRepository
+import com.qm.updater.service.GitHubService
 import com.qm.updater.ui.frontend.AppearanceLimits
 import com.qm.updater.util.ApkCache
+import com.qm.updater.util.AppLog
 import com.qm.updater.util.Clipboard
 import com.qm.updater.util.RootShell
 import com.qm.updater.util.ShizukuShell
@@ -50,7 +52,8 @@ class SettingsViewModel(
 	private val resolver: MirrorResolver,
 	private val mcpServer: McpServer,
 	private val extensionRepository: SourceExtensionRepository,
-	private val apkCache: ApkCache
+	private val apkCache: ApkCache,
+	private val githubService: GitHubService
 ) : ViewModel() {
 
 	companion object {
@@ -79,6 +82,18 @@ class SettingsViewModel(
 		) : DiagnosticsState
 	}
 
+	/** GitHub REST API 每小时配额状态（`/rate_limit` 不计入配额）。 */
+	data class GithubRateLimitState(
+		val loading: Boolean = false,
+		val authenticated: Boolean = false,
+		val limit: Int = 0,
+		val used: Int = 0,
+		val remaining: Int = 0,
+		val resetEpochSec: Long = 0L,
+		val updatedAtMs: Long = 0L,
+		val error: String? = null
+	)
+
 	/** Root 授权状态；null 表示尚未探测。 */
 	sealed interface RootState {
 		data object Unknown : RootState
@@ -93,6 +108,8 @@ class SettingsViewModel(
 	private val rootState = MutableStateFlow<RootState>(RootState.Unknown)
 	private val extensionOperation = MutableStateFlow(ExtensionOperation())
 	private val mirrorRevision = MutableStateFlow(0)
+	private val githubRateLimitState = MutableStateFlow(GithubRateLimitState())
+	private var githubRateLimitJob: Job? = null
 
 	fun state(): StateFlow<SettingsSnapshot> = snapshot.asStateFlow()
 
@@ -105,6 +122,8 @@ class SettingsViewModel(
 	fun root(): StateFlow<RootState> = rootState.asStateFlow()
 
 	fun extensionOperation(): StateFlow<ExtensionOperation> = extensionOperation.asStateFlow()
+
+	fun githubRateLimit(): StateFlow<GithubRateLimitState> = githubRateLimitState.asStateFlow()
 
 	fun extensions(): StateFlow<List<InstalledSourceExtension>> = extensionRepository.extensions()
 
@@ -123,7 +142,58 @@ class SettingsViewModel(
 	fun setUseApkMirror(v: Boolean) = put { prefs.useApkMirror.put(v) }
 	fun setApkMirrorMode(v: Int) = put { prefs.apkMirrorMode.put(v.coerceIn(0, 2)) }
 	fun setUseGitHub(v: Boolean) = put { prefs.useGitHub.put(v) }
-	fun setGithubToken(v: String) = put { prefs.githubToken.put(v.trim()) }
+	fun setGithubToken(v: String) {
+		put { prefs.githubToken.put(v.trim()) }
+		githubRateLimitState.value = GithubRateLimitState()
+		refreshGithubRateLimit()
+	}
+
+	/** 读取当前 GitHub 凭据的每小时配额（未配置令牌时返回匿名配额；仅点击/进入设置或小时刷新时调用）。 */
+	fun refreshGithubRateLimit() {
+		githubRateLimitJob?.cancel()
+		githubRateLimitJob = viewModelScope.launch(Dispatchers.IO) {
+			val previous = githubRateLimitState.value
+			val tokenPresent = prefs.githubToken.get().isNotBlank()
+			githubRateLimitState.value = previous.copy(loading = true, error = null)
+			try {
+				val response = githubService.getRateLimit()
+				val core = response.resources?.core ?: response.rate
+				if (core == null || core.limit <= 0) {
+					val now = System.currentTimeMillis()
+					githubRateLimitState.value = GithubRateLimitState(
+						loading = false,
+						authenticated = tokenPresent,
+						updatedAtMs = now,
+						error = "empty response"
+					)
+					return@launch
+				}
+				val remaining = core.remaining.coerceAtLeast(0)
+				val used = (core.used ?: (core.limit - remaining)).coerceAtLeast(0)
+				githubRateLimitState.value = GithubRateLimitState(
+					loading = false,
+					authenticated = tokenPresent,
+					limit = core.limit,
+					used = used,
+					remaining = remaining,
+					resetEpochSec = core.reset,
+					updatedAtMs = System.currentTimeMillis(),
+					error = null
+				)
+				AppLog.log("GitHub", "API 每小时配额：已访问 $used / ${core.limit}，剩余 $remaining")
+			} catch (cancel: CancellationException) {
+				throw cancel
+			} catch (e: Exception) {
+				val message = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+				githubRateLimitState.value = previous.copy(
+					loading = false,
+					authenticated = tokenPresent,
+					error = message
+				)
+				AppLog.log("GitHub", "获取 API 配额失败：$message")
+			}
+		}
+	}
 	fun setGithubUseReleases(v: Boolean) = put { prefs.githubUseReleases.put(v) }
 	fun setGithubUseWorkflows(v: Boolean) = put { prefs.githubUseWorkflows.put(v) }
 
@@ -838,6 +908,23 @@ class SettingsViewModel(
 	fun copyToClipboard(text: String) {
 		clipboard.copy(text)
 		snackBar.snackBar(viewModelScope, stringer.get(com.qm.updater.R.string.copied))
+	}
+
+	/** 生成已脱敏的完整日志文本（含持久化历史），用于复制或导出文件。 */
+	fun buildLogExport(): String = AppLog.exportText(
+		listOf(
+			prefs.githubToken.get(),
+			prefs.mcpToken.get(),
+			prefs.cloudCookieQuark.get(),
+			prefs.cloudCookieBaidu.get(),
+			prefs.cloudCookiePan123.get()
+		)
+	)
+
+	fun notifyLogExport(ok: Boolean) {
+		val res = if (ok) com.qm.updater.R.string.developer_logs_exported
+		else com.qm.updater.R.string.developer_logs_export_failed
+		snackBar.snackBar(viewModelScope, stringer.get(res))
 	}
 
 	fun copyAppList() = viewModelScope.launch(Dispatchers.IO) {

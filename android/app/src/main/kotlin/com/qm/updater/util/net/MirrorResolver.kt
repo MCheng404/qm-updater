@@ -150,11 +150,14 @@ class MirrorInterceptor(private val prefs: Prefs) : Interceptor {
         val original = request.url.toString()
         val host = request.url.host
         val isGithub = host in Mirrors.GITHUB_HOSTS
-        val mirrorEnabled = prefs.useChinaMirror.get()
+        // `/rate_limit` 必须直连 api.github.com 才能携带 Authorization 查询到令牌配额；
+        // 公益镜像会剥离 Authorization，返回的只是匿名 60 次/小时，不能用于展示密钥额度。
+        val rateLimitRequest = isGithub && host == API_HOST && request.url.encodedPath == "/rate_limit"
+        val mirrorEnabled = prefs.useChinaMirror.get() && !rateLimitRequest
         val apiRequest = isGithub && host == API_HOST
         val allowGithubRouting = isGithub && mirrorEnabled &&
             (apiRequest || prefs.githubProxyDownloads.get())
-        val resolved = resolver.resolve(original)
+        val resolved = if (rateLimitRequest) original else resolver.resolve(original)
 
         var lastFailure: Response? = null
         var lastError: IOException? = null

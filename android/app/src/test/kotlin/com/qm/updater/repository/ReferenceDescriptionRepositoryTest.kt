@@ -2,6 +2,7 @@ package com.qm.updater.repository
 
 import com.google.gson.Gson
 import com.qm.updater.data.github.GitHubArtifactsResponse
+import com.qm.updater.data.github.GitHubRateLimitResponse
 import com.qm.updater.data.github.GitHubWorkflowRunDetail
 import com.qm.updater.data.github.GitHubRelease
 import com.qm.updater.data.github.GitHubRepositoryInfo
@@ -34,6 +35,8 @@ class ReferenceDescriptionRepositoryTest {
 		private val descriptions: Map<String, String?>,
 		private val calls: () -> Unit = {}
 	) : GitHubService {
+		override suspend fun getRateLimit(): GitHubRateLimitResponse = GitHubRateLimitResponse()
+
 		override suspend fun getReleases(user: String, repo: String): List<GitHubRelease> = emptyList()
 
 		override suspend fun getArtifacts(user: String, repo: String, perPage: Int): GitHubArtifactsResponse =

@@ -1,6 +1,9 @@
 package com.qm.updater.ui.screen
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +11,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +29,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,6 +52,7 @@ import com.qm.updater.data.ui.BuiltInSource
 import com.qm.updater.data.ui.SourceCategory
 import com.qm.updater.ui.component.SettingsSubPage
 import com.qm.updater.ui.frontend.LocalSettingsListState
+import com.qm.updater.ui.frontend.LocalUiFrontend
 import com.qm.updater.ui.frontend.UiArrowRow
 import com.qm.updater.ui.frontend.UiButton
 import com.qm.updater.ui.frontend.UiCard
@@ -57,10 +65,16 @@ import com.qm.updater.ui.frontend.UiSectionTitle
 import com.qm.updater.ui.frontend.UiSwitchRow
 import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextField
+import com.qm.updater.ui.frontend.UiTextButton
 import com.qm.updater.ui.frontend.UiTextStyle
+import com.qm.updater.ui.frontend.UiFrontend
 import com.qm.updater.ui.frontend.frontendColors
+import io.github.neoruaa.glasmio.core.LocalGlassColors
 import com.qm.updater.util.play.PlayRegions
 import com.qm.updater.viewmodel.SettingsViewModel
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 /**
@@ -169,6 +183,8 @@ fun SourcesSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 						}
 					}
 					UiNote(stringResource(R.string.github_token_summary) + "\n" + stringResource(R.string.github_auth_note))
+					Spacer(Modifier.height(6.dp))
+					GitHubRateLimitCard(vm, s.githubToken)
 				}
 			}
 
@@ -534,3 +550,222 @@ private fun OfficialSiteAddForm(onAdd: (String, String, String) -> Boolean) {
 		}
 	}
 }
+
+/**
+ * GitHub REST API 每小时配额卡片。
+ *
+ * 进入页面、保存/清除 Token 时立即查询 `/rate_limit`；之后按配额的 reset 时间自动刷新，
+ * 最多每小时刷新一次。`used` 反映当前小时窗口内已访问次数（重置后由 GitHub 重新计数）。
+ */
+@Composable
+private fun GitHubRateLimitCard(vm: SettingsViewModel, token: String) {
+	val state by vm.githubRateLimit().collectAsStateWithLifecycle()
+	val colors = frontendColors()
+	val errorMessage = state.error
+
+	LaunchedEffect(token) {
+		vm.refreshGithubRateLimit()
+	}
+	LaunchedEffect(token, state.updatedAtMs, state.resetEpochSec, state.error) {
+		if (state.updatedAtMs <= 0L || state.error != null) return@LaunchedEffect
+		val untilReset = if (state.resetEpochSec > 0L) {
+			state.resetEpochSec * 1000L - System.currentTimeMillis() + 1_500L
+		} else {
+			3_600_000L
+		}
+		delay(untilReset.coerceIn(5_000L, 3_600_000L))
+		vm.refreshGithubRateLimit()
+	}
+
+	val isGlass = LocalUiFrontend.current == UiFrontend.LIQUID_GLASS
+
+	UiGroup(modifier = Modifier.padding(top = 6.dp)) {
+		Column(
+			modifier = Modifier
+				.fillMaxWidth()
+				.padding(horizontal = 14.dp, vertical = 12.dp),
+			verticalArrangement = Arrangement.spacedBy(12.dp)
+		) {
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				Column(modifier = Modifier.weight(1f)) {
+					UiText(
+						text = stringResource(R.string.github_rate_limit_title),
+						style = UiTextStyle.Label,
+						color = colors.onSurface
+					)
+					UiText(
+						text = stringResource(
+							if (token.isNotBlank()) R.string.github_rate_limit_auth_token
+							else R.string.github_rate_limit_auth_anonymous
+						),
+						style = UiTextStyle.Caption,
+						color = colors.secondaryText
+					)
+				}
+				UiTextButton(
+					text = stringResource(
+						if (state.loading) R.string.github_rate_limit_refreshing
+						else R.string.github_rate_limit_refresh
+					),
+					onClick = { vm.refreshGithubRateLimit() },
+					enabled = !state.loading
+				)
+			}
+
+			when {
+				state.limit > 0 -> {
+					Row(
+						modifier = Modifier.fillMaxWidth(),
+						horizontalArrangement = Arrangement.spacedBy(8.dp)
+					) {
+						RateLimitStat(state.used, stringResource(R.string.github_rate_limit_used), colors.onSurface)
+						RateLimitStat(
+							state.remaining,
+							stringResource(R.string.github_rate_limit_remaining),
+							if (state.remaining == 0) colors.error else colors.primary
+						)
+						RateLimitStat(state.limit, stringResource(R.string.github_rate_limit_limit), colors.onSurface)
+					}
+					val fraction = (state.used.toFloat() / state.limit.toFloat()).coerceIn(0f, 1f)
+					val animatedFraction by animateFloatAsState(
+						targetValue = fraction,
+						animationSpec = tween(durationMillis = 420),
+						label = "githubRateProgress"
+					)
+					Box(
+						modifier = Modifier
+							.fillMaxWidth()
+							.height(7.dp)
+							.clip(RoundedCornerShape(99.dp))
+							.background(colors.divider.copy(alpha = if (isGlass) 0.28f else 0.55f))
+					) {
+						Box(
+							modifier = Modifier
+								.fillMaxWidth(animatedFraction)
+								.height(7.dp)
+								.clip(RoundedCornerShape(99.dp))
+								.then(
+									if (isGlass) {
+										Modifier.background(
+											Brush.horizontalGradient(
+												listOf(
+													colors.primary.copy(alpha = 0.72f),
+													colors.primary
+												)
+											)
+										)
+									} else {
+										Modifier.background(colors.primary)
+									}
+								)
+						)
+					}
+					Row(
+						modifier = Modifier.fillMaxWidth(),
+						horizontalArrangement = Arrangement.spacedBy(10.dp),
+						verticalAlignment = Alignment.CenterVertically
+					) {
+						if (state.resetEpochSec > 0L) {
+							UiText(
+								text = stringResource(
+									R.string.github_rate_limit_reset,
+									formatLocalTime(state.resetEpochSec * 1000L, "HH:mm")
+								),
+								style = UiTextStyle.Caption,
+								color = colors.secondaryText,
+								modifier = Modifier.weight(1f)
+							)
+						}
+						if (state.updatedAtMs > 0L) {
+							UiText(
+								text = stringResource(
+									R.string.github_rate_limit_updated,
+									formatLocalTime(state.updatedAtMs, "HH:mm:ss")
+								),
+								style = UiTextStyle.Caption,
+								color = colors.secondaryText
+							)
+						}
+					}
+					if (errorMessage != null) {
+						RateLimitErrorBox(errorMessage)
+					}
+				}
+				errorMessage != null -> {
+					RateLimitErrorBox(errorMessage)
+				}
+				else -> {
+					UiText(
+						text = stringResource(R.string.github_rate_limit_loading),
+						style = UiTextStyle.Caption,
+						color = colors.secondaryText
+					)
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun RowScope.RateLimitStat(value: Int, label: String, accent: Color) {
+	val colors = frontendColors()
+	val tileShape = RoundedCornerShape(15.dp)
+	val baseTile = when (LocalUiFrontend.current) {
+		UiFrontend.MIUIX -> Modifier
+			.weight(1f)
+			.clip(tileShape)
+			.background(colors.chipContainer)
+
+		UiFrontend.LIQUID_GLASS -> {
+			val glass = LocalGlassColors.current
+			Modifier
+				.weight(1f)
+				.clip(tileShape)
+				.background(Color.White.copy(alpha = if (glass.isDark) 0.07f else 0.28f))
+				.border(
+					width = 0.8.dp,
+					color = Color.White.copy(alpha = if (glass.isDark) 0.14f else 0.5f),
+					shape = tileShape
+				)
+		}
+	}
+	Column(
+		modifier = baseTile.padding(vertical = 10.dp, horizontal = 6.dp),
+		horizontalAlignment = Alignment.CenterHorizontally
+	) {
+		UiText(
+			text = value.toString(),
+			style = UiTextStyle.Heading,
+			color = accent,
+			maxLines = 1
+		)
+		UiText(
+			text = label,
+			style = UiTextStyle.Tiny,
+			color = colors.secondaryText,
+			maxLines = 1,
+			overflow = TextOverflow.Ellipsis
+		)
+	}
+}
+
+@Composable
+private fun RateLimitErrorBox(message: String) {
+	val colors = frontendColors()
+	Box(
+		modifier = Modifier
+			.fillMaxWidth()
+			.clip(RoundedCornerShape(12.dp))
+			.background(colors.error.copy(alpha = 0.09f))
+			.padding(horizontal = 10.dp, vertical = 8.dp)
+	) {
+		UiText(
+			text = stringResource(R.string.github_rate_limit_error, message),
+			style = UiTextStyle.Caption,
+			color = colors.error
+		)
+	}
+}
+
+private fun formatLocalTime(ms: Long, pattern: String): String =
+	SimpleDateFormat(pattern, Locale.getDefault()).format(Date(ms))

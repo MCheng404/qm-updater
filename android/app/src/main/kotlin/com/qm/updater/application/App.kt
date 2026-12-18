@@ -6,8 +6,10 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import android.util.Log
+import com.qm.updater.BuildConfig
 import com.qm.updater.di.mainModule
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.util.AppLog
 import com.qm.updater.util.mcp.McpServer
 import com.qm.updater.util.Migrations
 import com.topjohnwu.superuser.Shell
@@ -28,6 +30,16 @@ class App : Application(), SingletonImageLoader.Factory, KoinComponent {
 	override fun onCreate() {
 		super.onCreate()
 		instance = this
+
+		// 初始化持久化业务日志（载入上次日志、开启轮转写入），供开发者设置导出排查。
+		runCatching { AppLog.init(this) }
+			.onFailure { Log.w("App", "日志系统初始化失败", it) }
+		AppLog.log(
+			"App",
+			"应用启动 v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · " +
+				"Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) · " +
+				android.os.Build.SUPPORTED_ABIS.joinToString("/")
+		)
 
 		// 注入后台下载/安装前台服务所需的应用上下文（无界面的 MCP 安装也能拉起 FGS）。
 		com.qm.updater.util.InstallForegroundController.attach(this)

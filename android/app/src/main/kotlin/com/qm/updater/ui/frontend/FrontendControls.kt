@@ -12,10 +12,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -436,12 +440,28 @@ fun UiDialog(
 			Column(content = content)
 		}
 
-		UiFrontend.LIQUID_GLASS -> GlasmioAlertDialog(
-			onDismissRequest = onDismissRequest,
-			title = title,
-			message = summary,
-			content = content
-		)
+		UiFrontend.LIQUID_GLASS -> {
+			// GlasmioAlertDialog 自身没有高度上限：内容一长，整个弹窗会超过屏幕并被裁切。
+			// 这里统一按屏幕高度限制弹窗与内容滚动区，保证任意页面调用 UiDialog 都不会溢出。
+			val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+			val dialogMaxHeight = minOf(screenHeight * 0.82f, 680.dp).coerceAtLeast(240.dp)
+			val contentMaxHeight = (dialogMaxHeight - 118.dp).coerceAtLeast(160.dp)
+			GlasmioAlertDialog(
+				onDismissRequest = onDismissRequest,
+				title = title,
+				message = summary,
+				modifier = Modifier.heightIn(max = dialogMaxHeight)
+			) {
+				Column(
+					modifier = Modifier
+						.fillMaxWidth()
+						.heightIn(max = contentMaxHeight)
+						.verticalScroll(rememberScrollState())
+				) {
+					content()
+				}
+			}
+		}
 	}
 }
 

@@ -219,11 +219,13 @@ class Downloader(
 		)
 		AppLog.log(TAG, "开始下载（${connections} 线程，${if (foreground) "前台" else "后台"}）：$url")
 		return try {
-			gate.withPermit {
+			val file = gate.withPermit {
 				engine.download(spec, { progress ->
 					onProgress?.invoke(progress.bytes, progress.total)
 				}, control)
-			}.also { file ->
+			}
+			if (apkMirrorPageUrl != null) validateApkMirrorDownload(file)
+			file.also {
 				AppLog.log(TAG, "下载完成 ${file.name}（${file.length()} 字节）")
 			}
 		} catch (paused: DownloadPausedException) {
@@ -240,6 +242,27 @@ class Downloader(
 			AppLog.log(TAG, "下载失败：${e.message}")
 			throw e
 		}
+	}
+
+	/**
+	 * APKMirror 直链下载结果校验：APK / APK Bundle（apkm）都是 ZIP，魔数必须是 `PK`。
+	 * 若文件端点被 Cloudflare 拦截返回 HTML 或选到了网页而不是安装包，删除文件并报错，
+	 * 避免把 HTML 当 APK 交给安装器，也避免缓存被污染。
+	 */
+	private fun validateApkMirrorDownload(file: File) {
+		val head = ByteArray(512)
+		val read = runCatching { file.inputStream().use { it.read(head) } }.getOrDefault(0)
+		val isZip = read >= 2 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()
+		if (isZip) return
+		runCatching { file.delete() }
+		val preview = if (read > 0) String(head, 0, read, Charsets.UTF_8).lowercase() else ""
+		if (preview.contains("just a moment") || preview.contains("challenge-platform") ||
+			preview.contains("cf-chl") || preview.contains("enable javascript")
+		) {
+			AppLog.log(TAG, "APKMirror 文件端点返回 Cloudflare 验证页，按认证失败处理")
+			throw ApkMirrorChallengeException()
+		}
+		throw ApkMirrorResolveException("APKMirror 返回的不是有效的安装包")
 	}
 
 	/** 复用之前 WebView 验证留下的 cf_clearance 尝试解析；挑战时返回 null 交由上层决定是否启动验证页。 */

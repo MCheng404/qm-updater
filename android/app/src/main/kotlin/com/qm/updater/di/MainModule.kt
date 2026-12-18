@@ -371,6 +371,6 @@ val mainModule = module {
 
 	viewModel { SearchViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
-	viewModel { SettingsViewModel(get(), get(), get(), WorkManager.getInstance(androidContext()), get(), get(), get(), get(), get(), get(), get(), get()) }
+	viewModel { SettingsViewModel(get(), get(), get(), WorkManager.getInstance(androidContext()), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
 }

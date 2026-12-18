@@ -90,6 +90,69 @@ class ApkMirrorDirectResolverTest {
     }
 
     @Test
+    fun `variant page downloadButton wins over decoy direct file links`() {
+        val html = """
+            <html><body>
+              <header>
+                <a href="/wp-content/uploads/apkmirror-installer.apk">Get APKMirror Installer</a>
+                <a href="/wp-content/themes/APKMirror/download.php?id=1&key=wrong">Sponsored download</a>
+              </header>
+              <main>
+                <a class="accent_bg btn btn-flat downloadButton"
+                   href="/apk/wechat/wechat/wechat-8-0-81-release/wechat-8-0-81-android-apk-download/download/?key=right">
+                  Download APK 282.87 MB
+                </a>
+              </main>
+              <aside>
+                <a href="/apk/wechat/wechat/other-release/other-android-apk-download/download/?key=other">Other version</a>
+              </aside>
+            </body></html>
+        """.trimIndent()
+        val base = "https://www.apkmirror.com/apk/wechat/wechat/wechat-8-0-81-release/wechat-8-0-81-android-apk-download/"
+        assertEquals(
+            "https://www.apkmirror.com/apk/wechat/wechat/wechat-8-0-81-release/wechat-8-0-81-android-apk-download/download/?key=right",
+            ApkMirrorDirectResolver.extractNextUrl(html, base)
+        )
+    }
+
+    @Test
+    fun `confirmation page download-link wins over other direct links`() {
+        val html = """
+            <html><body>
+              <div class="sidebar">
+                <a href="/wp-content/themes/APKMirror/download.php?id=111&key=decoy">Recommended app</a>
+              </div>
+              <div class="card-with-tabs">
+                <a id="download-link" rel="nofollow"
+                   href="/wp-content/themes/APKMirror/download.php?id=222&amp;key=real">here</a>
+                <a href="https://play.google.com/store/apps/details?id=com.apkmirror.helper.prod">Google Play</a>
+                <a href="/apk/apkmirror/apkmirror-installer-official/">APKMirror</a>
+              </div>
+            </body></html>
+        """.trimIndent()
+        val base = "https://www.apkmirror.com/apk/google-inc/youtube/youtube-21-51-367-release/youtube-21-51-367-2-android-apk-download/download/?key=abc"
+        assertEquals(
+            "https://www.apkmirror.com/wp-content/themes/APKMirror/download.php?id=222&key=real",
+            ApkMirrorDirectResolver.extractNextUrl(html, base)
+        )
+    }
+
+    @Test
+    fun `prefers plain apk button when page has both apk and bundle buttons`() {
+        val html = """
+            <html><body>
+              <a class="downloadButton" href="/apk/app/release/download/?key=bundle">Download APK Bundle Base APK and 27 splits</a>
+              <a class="downloadButton" href="/apk/app/release/download/?key=apk&forcebaseapk=true">Download APK 203.86 MB</a>
+            </body></html>
+        """.trimIndent()
+        val base = "https://www.apkmirror.com/apk/google-inc/app/app-release/app-android-apk-download/"
+        assertEquals(
+            "https://www.apkmirror.com/apk/app/release/download/?key=apk&forcebaseapk=true",
+            ApkMirrorDirectResolver.extractNextUrl(html, base)
+        )
+    }
+
+    @Test
     fun `handles form action and distinguishes download pages from direct files`() {
         val html = """
             <html><body>

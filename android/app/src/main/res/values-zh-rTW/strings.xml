@@ -223,11 +223,15 @@
     <string name="developer_copy_device_info">複製裝置資訊</string>
     <string name="developer_section_tools">偵錯工具</string>
     <string name="developer_logs">最近業務日誌</string>
-    <string name="developer_logs_summary">檢視、複製或清除記憶體中的業務事件日誌</string>
+    <string name="developer_logs_summary">檢視、複製或清除持久化的業務事件日誌（含上次工作階段）</string>
     <string name="developer_logs_refresh">重新整理</string>
     <string name="developer_logs_copy">複製日誌</string>
     <string name="developer_logs_clear">清除日誌</string>
     <string name="developer_logs_empty">尚無日誌</string>
+    <string name="developer_logs_export">匯出日誌</string>
+    <string name="developer_logs_export_summary">將持久化日誌儲存為 .txt 檔案，匯出前自動遮蔽敏感資訊</string>
+    <string name="developer_logs_exported">日誌已匯出</string>
+    <string name="developer_logs_export_failed">日誌匯出失敗</string>
 
     <!-- 進階外觀：強調色、字體、模糊、玻璃 -->
     <string name="ui_group_style">顏色與顯示</string>
@@ -252,6 +256,8 @@
     <string name="wallpaper_blur_radius">動態桌布柔化程度</string>
     <string name="glass_note">作用於 Liquid Glass 前端的玻璃卡片底色。</string>
 <string name="signature_release_notes">更新說明</string>
+<string name="release_notes_expand">展開全部</string>
+<string name="release_notes_collapse">收起</string>
     <string name="about_refs_ui">介面與設計</string>
     <string name="about_refs_text">搜尋與文字</string>
     <string name="about_refs_core">建置與執行環境</string>
@@ -441,6 +447,18 @@
     <string name="github_token_save">儲存權杖</string>
     <string name="github_token_clear">清除</string>
     <string name="github_auth_note">權杖只會傳送給 api.github.com，不會寫入日誌。</string>
+    <string name="github_rate_limit_title">API 每小時配額</string>
+    <string name="github_rate_limit_refresh">重新整理</string>
+    <string name="github_rate_limit_refreshing">重新整理中…</string>
+    <string name="github_rate_limit_loading">正在查詢目前配額…</string>
+    <string name="github_rate_limit_auth_token">已使用存取權杖驗證</string>
+    <string name="github_rate_limit_auth_anonymous">未設定權杖 · 匿名配額（60 次/小時）</string>
+    <string name="github_rate_limit_used">已使用</string>
+    <string name="github_rate_limit_remaining">剩餘</string>
+    <string name="github_rate_limit_limit">每小時上限</string>
+    <string name="github_rate_limit_reset">重設於 %1$s</string>
+    <string name="github_rate_limit_updated">更新於 %1$s</string>
+    <string name="github_rate_limit_error">取得配額失敗：%1$s</string>
     <string name="apkmirror_settings_group">APKMirror 來源選項</string>
     <string name="apkmirror_mode">下載方式</string>
     <string name="apkmirror_mode_summary">選擇取得 APKMirror 安裝包的方式</string>

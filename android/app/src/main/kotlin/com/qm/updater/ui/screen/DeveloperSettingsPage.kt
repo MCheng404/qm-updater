@@ -1,5 +1,7 @@
 package com.qm.updater.ui.screen
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -35,6 +38,12 @@ import com.qm.updater.ui.frontend.frontendColors
 import com.qm.updater.util.AppLog
 import com.qm.updater.util.RequestDeviceInfo
 import com.qm.updater.viewmodel.SettingsViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private const val MAX_VISIBLE_LOGS = 80
 
@@ -64,6 +73,24 @@ fun DeveloperSettingsPage(
 
 	var showLogs by rememberSaveable { mutableStateOf(false) }
 	var logs by remember { mutableStateOf<List<String>>(emptyList()) }
+	val scope = rememberCoroutineScope()
+	val exportLogLauncher = rememberLauncherForActivityResult(
+		ActivityResultContracts.CreateDocument("text/plain")
+	) { uri ->
+		if (uri != null) {
+			scope.launch {
+				val ok = withContext(Dispatchers.IO) {
+					runCatching {
+						val payload = vm.buildLogExport()
+						val stream = context.contentResolver.openOutputStream(uri)
+							?: error("openOutputStream returned null")
+						stream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+					}.isSuccess
+				}
+				vm.notifyLogExport(ok)
+			}
+		}
+	}
 
 	SettingsSubPage(title = stringResource(R.string.developer_settings), onBack = onBack) { pad ->
 		LazyColumn(
@@ -219,6 +246,14 @@ fun DeveloperSettingsPage(
 						}
 					)
 					UiArrowRow(
+						title = stringResource(R.string.developer_logs_export),
+						summary = stringResource(R.string.developer_logs_export_summary),
+						onClick = {
+							val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.getDefault()).format(Date())
+							exportLogLauncher.launch("qm-updater-log-$stamp.txt")
+						}
+					)
+					UiArrowRow(
 						title = stringResource(R.string.settings_onboarding),
 						summary = stringResource(R.string.settings_onboarding_summary),
 						onClick = onOpenOnboarding
@@ -255,8 +290,15 @@ fun DeveloperSettingsPage(
 								)
 								UiTextButton(
 									text = stringResource(R.string.developer_logs_copy),
-									onClick = { vm.copyToClipboard(logs.joinToString("\n")) },
+									onClick = { vm.copyToClipboard(vm.buildLogExport()) },
 									enabled = logs.isNotEmpty()
+								)
+								UiTextButton(
+									text = stringResource(R.string.developer_logs_export),
+									onClick = {
+										val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.getDefault()).format(Date())
+										exportLogLauncher.launch("qm-updater-log-$stamp.txt")
+									}
 								)
 								UiTextButton(
 									text = stringResource(R.string.developer_logs_clear),

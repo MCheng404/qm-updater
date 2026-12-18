@@ -1,6 +1,7 @@
 package com.qm.updater.service
 
 import com.qm.updater.data.github.GitHubArtifactsResponse
+import com.qm.updater.data.github.GitHubRateLimitResponse
 import com.qm.updater.data.github.GitHubRelease
 import com.qm.updater.data.github.GitHubRepositoryInfo
 import com.qm.updater.data.github.GitHubWorkflowRunDetail
@@ -9,6 +10,10 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface GitHubService {
+
+    /** 当前凭据的 REST API 每小时配额（`/rate_limit` 自身不计入配额）。 */
+    @GET("/rate_limit")
+    suspend fun getRateLimit(): GitHubRateLimitResponse
 
     @GET("/repos/{user}/{repo}/releases")
     suspend fun getReleases(

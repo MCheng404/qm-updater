@@ -19,9 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -155,7 +153,6 @@ fun PackageSignatureDialog(
 		Column(
 			modifier = Modifier
 				.fillMaxWidth()
-				.verticalScroll(rememberScrollState())
 				.padding(top = 4.dp),
 			verticalArrangement = Arrangement.spacedBy(10.dp)
 		) {
@@ -281,15 +278,9 @@ fun PackageSignatureDialog(
 				}
 			}
 
-			// ② 应用信息
-			SignatureSection(stringResource(R.string.signature_section_app)) {
-				SignatureRow(
-					label = stringResource(R.string.signature_package),
-					value = displayPackage,
-					copyable = !synthetic,
-					showDivider = update?.officialUrl?.isNotBlank() == true
-				)
-				update?.officialUrl?.takeIf { it.isNotBlank() }?.let { officialUrl ->
+			// ② 应用信息：包名/来源/版本已在头部卡片展示，这里只补充官网地址，避免重复占高
+			update?.officialUrl?.takeIf { it.isNotBlank() }?.let { officialUrl ->
+				SignatureSection(stringResource(R.string.signature_section_app)) {
 					SignatureRow(
 						label = stringResource(R.string.signature_official_url),
 						value = officialUrl,

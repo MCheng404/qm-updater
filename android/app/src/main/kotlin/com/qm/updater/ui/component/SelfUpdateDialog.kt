@@ -11,10 +11,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,7 +68,6 @@ fun SelfUpdateDialogHost(
 		Column(
 			modifier = Modifier
 				.fillMaxWidth()
-				.verticalScroll(rememberScrollState())
 				.padding(top = 4.dp),
 			verticalArrangement = Arrangement.spacedBy(10.dp)
 		) {
@@ -173,13 +171,14 @@ fun SelfUpdateDialogHost(
 				}
 			}
 
-			// ③ 更新日志（Markdown）
+			// ③ 更新日志（Markdown，过滤默认模板内容并默认折叠）
 			UiCard(
 				modifier = Modifier.fillMaxWidth(),
 				contentPadding = PaddingValues(14.dp)
 			) {
 				val title = stringResource(R.string.self_update_changelog)
-				if (update.whatsNew.isBlank()) {
+				val hasNotes = remember(update.whatsNew) { hasDisplayableReleaseNotes(update.whatsNew) }
+				if (!hasNotes) {
 					UiText(
 						text = title,
 						style = UiTextStyle.Tiny,

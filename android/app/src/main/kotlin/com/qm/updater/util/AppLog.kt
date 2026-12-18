@@ -1,54 +1,144 @@
 package com.qm.updater.util
 
-import java.util.ArrayDeque
-import java.time.LocalTime
+import android.content.Context
+import android.os.Build
+import com.qm.updater.BuildConfig
+import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.ArrayDeque
 import java.util.Locale
 
 /**
- * 进程内的轻量业务日志环形缓冲。
+ * 进程内的轻量业务日志缓冲 + 持久化文件落盘。
  *
- * 为什么需要它：MCP 的 `get_recent_logs` 要能让远端的 Agent 自查「为什么没有更新」。
- * 直接读 logcat 需要 root，而本应用在未授权时读不到自己的日志；
- * 因此这里自己留一份关键事件，保证在任何情况下都能给出可用的上下文。
+ * 为什么需要它：MCP 的 `get_recent_logs` 要能让远端的 Agent 自查「为什么没有更新」，
+ * 开发者设置里也要能导出日志排查问题。直接读 logcat 需要 root，而本应用在未授权时
+ * 读不到自己的日志，因此这里自己维护一份业务事件日志：
  *
- * 只记录**业务事件**（扫描结果、安装动作、Root 探测、MCP 请求），不记录高频内容。
+ *  - 内存环形缓冲保留最近 [CAPACITY] 条，界面/MCP 实时读取；
+ *  - 同时追加到 `files/logs/qm-updater.log`，应用重启后仍可保留；
+ *  - 超过 [MAX_FILE_BYTES] 自动轮转一份 `qm-updater.log.1`，避免无限增长；
+ *  - [exportText] 导出时拼接应用/设备元信息，并经 [SensitiveLogFilter] 脱敏。
+ *
+ * 只记录**业务事件**（扫描结果、安装动作、网络解析、MCP 请求），不记录高频内容。
  */
 object AppLog {
 
-    private const val CAPACITY = 300
+    private const val CAPACITY = 1000
+    private const val MAX_FILE_BYTES = 1_000_000L
+    private const val MAX_EXPORT_LINES = 5_000
+    private const val LOG_DIR_NAME = "logs"
+    private const val LOG_FILE_NAME = "qm-updater.log"
+    private const val OLD_LOG_FILE_NAME = "qm-updater.log.1"
 
+    private val lock = Any()
     private val buffer = ArrayDeque<String>(CAPACITY)
+    private var logFile: File? = null
+    private var oldLogFile: File? = null
 
-    /**
-     * 时间戳。
-     *
-     * 这里原本是一个共享的 `SimpleDateFormat`，同时有两个问题：
-     *  1. **它不是线程安全的**，而 `log()` 会被 MCP 工作线程、IO 线程、APKMirror 的解析线程
-     *     并发调用；`synchronized` 只保护了 buffer，格式化发生在锁外 → 数据竞争，
-     *     可能输出错乱的时间戳。
-     *  2. Locale 在构造时被固化，用户改了系统语言后日志时间仍按旧语言渲染。
-     *
-     * `DateTimeFormatter` 不可变且线程安全，并且可以每次按当前默认 Locale 取值；
-     * minSdk 26 已有 `java.time`，无需 desugaring。
-     */
-    private fun stamp(): String =
-        DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
-            .withLocale(Locale.getDefault())
-            .format(LocalTime.now())
+    private fun timeFormatter(): DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS").withLocale(Locale.getDefault())
+
+    private fun stamp(): String = LocalDateTime.now().format(timeFormatter())
+
+    /** 在 Application.onCreate 中调用一次，开启持久化日志并载入上次会话的末尾日志。 */
+    fun init(context: Context) {
+        synchronized(lock) {
+            val dir = File(context.filesDir, LOG_DIR_NAME)
+            logFile = File(dir, LOG_FILE_NAME)
+            oldLogFile = File(dir, OLD_LOG_FILE_NAME)
+            if (buffer.isEmpty()) {
+                val current = runCatching {
+                    val file = logFile
+                    if (file?.exists() == true) file.readLines() else emptyList()
+                }.getOrDefault(emptyList())
+                current.takeLast(CAPACITY).forEach { buffer.addLast(it) }
+            }
+        }
+    }
 
     fun log(tag: String, message: String) {
-        val line = stamp() + " [" + tag + "] " + message
-        synchronized(buffer) {
+        val normalized = message.replace("\r\n", "\n").replace('\r', '\n').trimEnd()
+        val line = "${stamp()} [$tag] $normalized"
+        synchronized(lock) {
             if (buffer.size >= CAPACITY) buffer.removeFirst()
             buffer.addLast(line)
+            appendToFileLocked(line)
+        }
+    }
+
+    private fun appendToFileLocked(line: String) {
+        val file = logFile ?: return
+        runCatching {
+            file.parentFile?.mkdirs()
+            if (file.exists() && file.length() >= MAX_FILE_BYTES) {
+                val old = oldLogFile ?: File(file.parentFile, OLD_LOG_FILE_NAME)
+                if (old.exists()) old.delete()
+                file.renameTo(old)
+            }
+            file.appendText(line + "\n")
         }
     }
 
     /** 取最近 [limit] 条，按时间正序（最旧的在前）。 */
-    fun recent(limit: Int): List<String> = synchronized(buffer) {
+    fun recent(limit: Int): List<String> = synchronized(lock) {
         if (limit <= 0 || limit >= buffer.size) buffer.toList() else buffer.toList().takeLast(limit)
     }
 
-    fun clear() = synchronized(buffer) { buffer.clear() }
+    /** 读取持久化日志（含轮转文件末尾）作为导出数据源；文件不可用时回退内存缓冲。 */
+    private fun exportLinesLocked(): List<String> {
+        val current = runCatching {
+            val file = logFile
+            if (file?.exists() == true) file.readLines() else emptyList()
+        }.getOrDefault(emptyList())
+        val previous = runCatching {
+            val old = oldLogFile
+            if (old?.exists() == true && current.size < MAX_EXPORT_LINES) {
+                old.readLines().takeLast(MAX_EXPORT_LINES - current.size)
+            } else {
+                emptyList()
+            }
+        }.getOrDefault(emptyList())
+        val combined = previous + current
+        return when {
+            combined.isNotEmpty() -> combined.takeLast(MAX_EXPORT_LINES)
+            else -> buffer.toList()
+        }
+    }
+
+    /**
+     * 生成可导出的日志全文：带应用/设备信息的文件头 + 历史日志，并自动做敏感过滤。
+     *
+     * @param extraSecrets 额外按原值替换的凭据（用户设置中的 GitHub Token、MCP Token、网盘 Cookie 等）。
+     */
+    fun exportText(extraSecrets: List<String> = emptyList()): String {
+        val lines = synchronized(lock) { exportLinesLocked() }
+        val now = LocalDateTime.now().atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss XXX"))
+        val device = listOfNotNull(
+            Build.MANUFACTURER?.takeIf { it.isNotBlank() },
+            Build.MODEL?.takeIf { it.isNotBlank() }
+        ).joinToString(" ").trim().ifBlank { "Unknown" }
+        val abis = runCatching { Build.SUPPORTED_ABIS.joinToString("/") }.getOrDefault("")
+        val header = buildString {
+            appendLine("QM Updater 调试日志")
+            appendLine("导出时间: $now")
+            appendLine("应用版本: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("设备信息: $device · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})" +
+                if (abis.isNotBlank()) " · ABI $abis" else "")
+            appendLine("日志行数: ${lines.size}")
+            appendLine("敏感信息过滤: 已自动脱敏 Token / Cookie / 签名参数")
+            appendLine("----")
+        }
+        val raw = header + lines.joinToString("\n")
+        return SensitiveLogFilter.redact(raw, extraSecrets)
+    }
+
+    fun clear() = synchronized(lock) {
+        buffer.clear()
+        runCatching { logFile?.takeIf { it.exists() }?.delete() }
+        runCatching { oldLogFile?.takeIf { it.exists() }?.delete() }
+    }
 }

@@ -94,7 +94,7 @@ abstract class InstallViewModel(
     fun install(update: AppUpdate, uriHandler: UriHandler) {
         val id = update.id
         if (update.source == ApkMirrorSource && prefs.apkMirrorMode.get() == 2) {
-            (update.link as? Link.Url)?.let { uriHandler.openUri(it.link) }
+            linkUrl(update.link)?.let { uriHandler.openUri(it) }
             return
         }
         val displayName = update.name.ifBlank { update.packageName }
@@ -251,7 +251,7 @@ abstract class InstallViewModel(
             InstallForegroundController.stop(update.id)
             // 先让界面复位（不弹失败条），再按设置决定是否在浏览器打开原下载页。
             installLog.emitStatus(AppInstallStatus(false, update.id, snack = false, message = null))
-            val webUrl = (update.link as? Link.Url)?.link
+            val webUrl = linkUrl(update.link)
             val fallbackToWeb = prefs.apkMirrorMode.get() == 0 && !webUrl.isNullOrBlank()
             if (fallbackToWeb) {
                 val handler = pendingUriHandlers[update.id]
@@ -534,6 +534,13 @@ abstract class InstallViewModel(
         }
         if (url.isBlank() && update.packageName.isBlank()) return null
         return cache.keyFor(update.packageName, update.versionCode, url)
+    }
+
+    /** 可交给浏览器打开的下载页地址（APK 直链与分卷包都保留原始下载页）。 */
+    private fun linkUrl(link: Link): String? = when (link) {
+        is Link.Url -> link.link
+        is Link.Xapk -> link.link
+        else -> null
     }
 
     /** 把下载结果放进缓存；失败则保持原路径（调用方按未命中处理并负责删除）。 */

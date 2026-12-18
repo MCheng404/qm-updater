@@ -1,6 +1,7 @@
 package com.qm.updater.repository
 
 import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.os.Build
 import android.util.Log
 import androidx.core.net.toUri
@@ -53,35 +54,16 @@ class ApkMirrorRepository(
         else -> "arm"
     }
 
-    /**
-     * 变体的架构优先度，数字越大越优先。
-     *
-     * 为什么必须有它：同一发布的 `armeabi-v7a` 与 `arm64-v8a` 变体
-     * **versionCode 完全相同**，而原来的挑选逻辑只有 `maxByOrNull { it.versionCode }`，
-     * 并列时返回列表里先出现的那个 —— APKMirror 的列表顺序经常把 v7a 排在前面，
-     * 于是 arm64 设备被下到了 32 位包（这正是「跳转到了 arm-v7」的原因）。
-     *
-     * 依据用 `Build.SUPPORTED_ABIS` 的**顺序**：它本身就是按「由优到劣」排列的
-     * （arm64 设备上是 [arm64-v8a, armeabi-v7a, armeabi]），所以下标越小越优先。
-     */
-    private fun abiScore(apk: AppExistsResponseApk): Int {
-        val arches = apk.arches
-        if (arches.isEmpty()) return 0
-        // universal / noarch 视为中性：能装，但不比明确匹配本机主 ABI 的更优
-        if (arches.any { it.equals("universal", true) || it.equals("noarch", true) }) return 0
-        var best = -1
-        arches.forEach { a ->
-            val index = Build.SUPPORTED_ABIS.indexOfFirst { it.equals(a, ignoreCase = true) }
-            if (index >= 0) {
-                val score = Build.SUPPORTED_ABIS.size - index
-                if (score > best) best = score
-            }
-        }
-        return best
-    }
-
     private val isAndroidTV = packageManager.isAndroidTv()
     private val api = Build.VERSION.SDK_INT
+    private val supportedAbis = Build.SUPPORTED_ABIS.toList()
+    private val densityDpi = Resources.getSystem().displayMetrics.densityDpi
+
+    private fun abiScore(apk: AppExistsResponseApk): Int =
+        apkMirrorAbiScore(apk.arches, supportedAbis)
+
+    private fun dpiScore(apk: AppExistsResponseApk): Int =
+        apkMirrorDpiScore(apk.description, apk.dpis, densityDpi)
 
     suspend fun updates(apps: List<AppInstalled>) = flow {
         apps.chunked(100)
@@ -170,17 +152,24 @@ class ApkMirrorRepository(
                 .filter { filterMinApi(it) }
                 .filter { filterAndroidTv(it) }
                 .filter { filterWearOS(it) }
-                // 先比版本号，版本号相同再比架构优先度 ——
-                // 同一发布的 arm64-v8a 与 armeabi-v7a 变体 versionCode 相同，
-                // 只有补上第二个比较键才不会随机落到 32 位包上。
+                // 先比版本号；同版本时：单文件 APK > Bundle > 更匹配本机主 ABI > 更匹配屏幕密度。
+                // 同一发布的 arm64-v8a / armeabi-v7a、APK / Bundle、多个 dpi 变体
+                // versionCode 相同，不能只按列表顺序取第一个，否则很容易下载到错误变体。
                 .maxWithOrNull(
-                    compareBy<AppExistsResponseApk> { it.versionCode }.thenBy { abiScore(it) }
+                    compareBy<AppExistsResponseApk> { it.versionCode }
+                        .thenBy { apkMirrorTypeScore(it.downloadTypes) }
+                        .thenBy { abiScore(it) }
+                        .thenBy { dpiScore(it) }
                 )
                 ?.also {
                     Log.i(
                         TAG,
                         "选中变体 " + data.pname + " v" + it.versionCode +
-                            " arches=" + it.arches + " 本机ABI=" + Build.SUPPORTED_ABIS.toList() +
+                            " types=" + it.downloadTypes +
+                            " arches=" + it.arches +
+                            " desc=" + it.description +
+                            " 本机ABI=" + supportedAbis +
+                            " dpi=" + densityDpi +
                             " link=" + it.link
                     )
                 }
@@ -204,7 +193,7 @@ class ApkMirrorRepository(
     private fun filterArch(app: AppExistsResponseApk) = when {
         app.arches.isEmpty() -> true
         app.arches.any { it.equals("universal", true) || it.equals("noarch", true) } -> true
-        app.arches.any { a -> Build.SUPPORTED_ABIS.any { it.equals(a, ignoreCase = true) } } -> true
+        app.arches.any { a -> supportedAbis.any { it.equals(a, ignoreCase = true) } } -> true
         app.arches.any { a -> a.equals(arch, ignoreCase = true) } -> true
         else -> false
     }
@@ -243,4 +232,74 @@ class ApkMirrorRepository(
         if (prefs.ignoreBeta.get()) add("beta")
     }
 
+}
+
+/** 下载类型偏好：同一版本同时提供单文件 APK 与 Bundle 时优先 APK，避免把分卷包当普通 APK 安装。 */
+internal fun apkMirrorTypeScore(downloadTypes: List<String>): Int = when {
+    downloadTypes.any { it.equals("apk", ignoreCase = true) } -> 2
+    downloadTypes.any { it.equals("bundle", ignoreCase = true) } -> 1
+    else -> 1
+}
+
+/**
+ * 架构匹配分，数字越大越优先。`supportedAbis` 按系统优先级排列（arm64 设备首位为 arm64-v8a）。
+ * 明确的单架构匹配 > 包含主 ABI 的多架构包 > 仅匹配次选 ABI > universal/noarch/未知。
+ */
+internal fun apkMirrorAbiScore(arches: List<String>, supportedAbis: List<String>): Int {
+    if (arches.isEmpty()) return 0
+    if (arches.any { it.equals("universal", true) || it.equals("noarch", true) }) return 0
+    val primary = supportedAbis.firstOrNull() ?: return 0
+    if (arches.any { it.equals(primary, ignoreCase = true) }) {
+        return if (arches.size == 1) 100 else 90
+    }
+    supportedAbis.forEachIndexed { index, abi ->
+        if (index > 0 && arches.any { it.equals(abi, ignoreCase = true) }) {
+            return (60 - (index - 1) * 10).coerceAtLeast(10)
+        }
+    }
+    return 5
+}
+
+private val APK_MIRROR_DPI_RANGE = Regex("""\(\s*(\d+)\s*-\s*(\d+)\s*dpi\s*\)""", RegexOption.IGNORE_CASE)
+private val APK_MIRROR_DPI_EXACT = Regex("""\(\s*(\d+)\s*dpi\s*\)""", RegexOption.IGNORE_CASE)
+
+/**
+ * 屏幕密度匹配分。APKMirror 的变体描述形如 `(arm64-v8a) (480-640dpi) (Android 10+)`
+ * 或 `(480dpi)`，`dpis` 则是离散的 dpi 值列表。nodpi 作为通用兜底给中等分。
+ */
+internal fun apkMirrorDpiScore(description: String?, dpis: List<String>?, densityDpi: Int): Int {
+    val desc = description.orEmpty()
+    val dpiList = dpis.orEmpty()
+    if (desc.contains("nodpi", ignoreCase = true) || dpiList.any { it.equals("nodpi", ignoreCase = true) }) {
+        return 30
+    }
+    if (densityDpi <= 0) return 20
+
+    val range = APK_MIRROR_DPI_RANGE.find(desc)
+    if (range != null) {
+        val low = range.groupValues[1].toIntOrNull()
+        val high = range.groupValues[2].toIntOrNull()
+        if (low != null && high != null && low <= high) {
+            if (densityDpi in low..high) {
+                // 覆盖当前密度且范围越窄越精确
+                return (90 - ((high - low) / 64).coerceAtMost(30)).coerceAtLeast(60)
+            }
+            val distance = if (densityDpi < low) low - densityDpi else densityDpi - high
+            return (60 - distance / 16).coerceAtLeast(10)
+        }
+    }
+
+    val numericDpis = dpiList.mapNotNull { it.trim().toIntOrNull() }
+    val exactFromDesc = APK_MIRROR_DPI_EXACT.find(desc)?.groupValues?.getOrNull(1)?.toIntOrNull()
+    val exact = exactFromDesc ?: numericDpis.singleOrNull()
+    if (exact != null) {
+        if (exact == densityDpi) return 100
+        return (70 - kotlin.math.abs(exact - densityDpi) / 16).coerceAtLeast(10)
+    }
+    if (numericDpis.isNotEmpty()) {
+        if (densityDpi in numericDpis) return 95
+        val distance = numericDpis.minOf { kotlin.math.abs(it - densityDpi) }
+        return (60 - distance / 16).coerceAtLeast(10)
+    }
+    return 20
 }

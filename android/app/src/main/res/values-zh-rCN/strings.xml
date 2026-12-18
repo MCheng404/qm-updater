@@ -383,6 +383,8 @@
     <string name="signature_installed_sha1">已安装签名 SHA-1</string>
     <string name="signature_candidate">更新候选</string>
     <string name="signature_release_notes">更新说明</string>
+    <string name="release_notes_expand">展开全部</string>
+    <string name="release_notes_collapse">收起</string>
     <string name="signature_file_sha256">安装包文件 SHA-256</string>
     <string name="signature_hash_unavailable">来源未提供摘要</string>
     <string name="signature_not_installed">设备尚未安装该应用</string>
@@ -696,11 +698,15 @@
     <string name="developer_copy_device_info">复制设备信息</string>
     <string name="developer_section_tools">调试工具</string>
     <string name="developer_logs">最近业务日志</string>
-    <string name="developer_logs_summary">查看、复制或清空内存中的业务事件日志</string>
+    <string name="developer_logs_summary">查看、复制或清空持久化的业务事件日志（含上次会话）</string>
     <string name="developer_logs_refresh">刷新</string>
     <string name="developer_logs_copy">复制日志</string>
     <string name="developer_logs_clear">清空日志</string>
     <string name="developer_logs_empty">暂无日志</string>
+    <string name="developer_logs_export">导出日志</string>
+    <string name="developer_logs_export_summary">将持久化日志保存为 .txt 文件，导出前自动脱敏敏感信息</string>
+    <string name="developer_logs_exported">日志已导出</string>
+    <string name="developer_logs_export_failed">日志导出失败</string>
     <!-- 安装方式：ADB（无线调试） -->
     <string name="install_mode_adb">无线 ADB</string>
     <string name="install_error_no_adb">无线 ADB 未连接：请先在「设置 → 开发者设置 → 无线调试 ADB」完成配对并发现连接端口</string>
@@ -912,6 +918,18 @@
     <string name="github_token_save">保存令牌</string>
     <string name="github_token_clear">清除</string>
     <string name="github_auth_note">令牌只会发送给 api.github.com，不会写入日志。</string>
+    <string name="github_rate_limit_title">API 每小时配额</string>
+    <string name="github_rate_limit_refresh">刷新</string>
+    <string name="github_rate_limit_refreshing">刷新中…</string>
+    <string name="github_rate_limit_loading">正在查询当前配额…</string>
+    <string name="github_rate_limit_auth_token">已使用访问令牌认证</string>
+    <string name="github_rate_limit_auth_anonymous">未配置令牌 · 匿名配额（60 次/小时）</string>
+    <string name="github_rate_limit_used">已访问</string>
+    <string name="github_rate_limit_remaining">剩余</string>
+    <string name="github_rate_limit_limit">每小时上限</string>
+    <string name="github_rate_limit_reset">重置于 %1$s</string>
+    <string name="github_rate_limit_updated">更新于 %1$s</string>
+    <string name="github_rate_limit_error">获取配额失败：%1$s</string>
     <string name="apkmirror_settings_group">APKMirror 源选项</string>
     <string name="apkmirror_mode">下载方式</string>
     <string name="apkmirror_mode_summary">选择获取 APKMirror 安装包的方式</string>
