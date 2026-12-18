@@ -67,8 +67,10 @@ data class SettingsSnapshot(
 	val updateSourcesAlwaysExpanded: Boolean = false,
 	/** 首次启动引导设置是否已完成（设置页可重新打开向导）。 */
 	val onboardingCompleted: Boolean = false,
-	/** 界面背景样式：0 = 默认，1 = 纯色，2 = 自定义图片。 */
+	/** 界面背景样式：0 = 动态壁纸（默认），1 = 纯色，2 = 自定义图片。 */
 	val backgroundStyle: Int = 0,
+	/** 动态壁纸风格：0 极光流云 / 1 星云漫游 / 2 潮汐波纹 / 3 暮色流霞 / 4 浮光掠影。 */
+	val backgroundDynamicStyle: Int = 0,
 	/** 纯色背景 ARGB。 */
 	val backgroundSolidColor: Int = 0xFF0F172A.toInt(),
 	/** 自定义背景图片 URI（空串表示未选择）。 */
@@ -77,8 +79,10 @@ data class SettingsSnapshot(
 	val backgroundDim: Int = 30,
 	/** 卡片与面板不透明度（30..100）。 */
 	val cardOpacity: Int = 100,
-	/** 主题强调色 ARGB（默认 HyperOS 品牌蓝）。 */
+	/** 主题强调色 ARGB（默认 HyperOS 品牌蓝；强调色来源为自定义时生效）。 */
 	val accentColor: Int = 0xFF3482FF.toInt(),
+	/** 强调色来源：0 = 当前应用背景（默认），1 = 系统壁纸，2 = 自定义。 */
+	val accentSource: Int = 0,
 	/** 应用内字体缩放百分比（80..140，默认 100）。 */
 	val fontScale: Int = 100,
 	/** Miuix 顶栏模糊半径（dp，2..40）。 */

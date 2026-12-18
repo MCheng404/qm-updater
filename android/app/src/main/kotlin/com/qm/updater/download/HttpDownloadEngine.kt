@@ -166,12 +166,12 @@ class HttpDownloadEngine(
 		// 段数变了（用户改了线程数）或远端文件变了还必须沿用旧段文件，拼接出来的必然是坏文件。
 		val previous = store.readMeta()
 		if (previous != null && (previous.total != probe.total || previous.segments != ranges.size ||
-				previous.etag != probe.etag || previous.url != spec.url)) {
+				previous.etag != probe.etag || previous.url != spec.identity)) {
 			store.clear()
 		}
 		store.writeMeta(
 			PartStore.PartMeta(
-				url = spec.url,
+				url = spec.identity,
 				total = probe.total,
 				segments = ranges.size,
 				etag = probe.etag,
@@ -400,6 +400,13 @@ class HttpDownloadEngine(
 		// 关掉透明压缩：Range 与 Content-Length 在 gzip 下对不上，会算出错误的偏移。
 		.header("Accept-Encoding", "identity")
 		.apply { if (spec.referer.isNotBlank()) header("Referer", spec.referer) }
+		.apply {
+			spec.headers.forEach { (name, value) ->
+				if (!name.equals("Accept-Encoding", true) && !name.equals("Range", true)) {
+					runCatching { header(name, value) }
+				}
+			}
+		}
 
 	private fun ensureSpace(total: Long, store: PartStore) {
 		// usableSpace 对不存在的目录返回 0，先确保目录存在，否则这条预检形同虚设。

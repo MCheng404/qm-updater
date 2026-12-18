@@ -13,8 +13,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,9 +25,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,11 +48,14 @@ import com.qm.updater.ui.component.SettingsSubPage
 import com.qm.updater.ui.frontend.AppearanceLimits
 import com.qm.updater.ui.frontend.LocalSettingsListState
 import com.qm.updater.ui.frontend.BackgroundStyle
+import com.qm.updater.ui.frontend.DynamicWallpaper
+import com.qm.updater.ui.frontend.DynamicWallpaperStyle
 import com.qm.updater.ui.frontend.UiArrowRow
 import com.qm.updater.ui.frontend.UiCard
 import com.qm.updater.ui.frontend.UiDropdownRow
 import com.qm.updater.ui.frontend.UiFrontend
 import com.qm.updater.ui.frontend.UiGroup
+import com.qm.updater.ui.frontend.UiIcon
 import com.qm.updater.ui.frontend.UiNote
 import com.qm.updater.ui.frontend.UiSectionTitle
 import com.qm.updater.ui.frontend.UiSliderRow
@@ -56,7 +66,9 @@ import com.qm.updater.ui.frontend.UiTextField
 import com.qm.updater.ui.frontend.UiTextStyle
 import com.qm.updater.ui.frontend.effective
 import com.qm.updater.ui.frontend.frontendColors
+import com.qm.updater.ui.theme.AccentSource
 import com.qm.updater.ui.theme.ThemePref
+import com.qm.updater.ui.theme.isDarkTheme
 import com.qm.updater.viewmodel.SettingsViewModel
 import kotlin.math.roundToInt
 
@@ -165,17 +177,16 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 
 			item {
 				UiSectionTitle(stringResource(R.string.ui_group_style))
+				val accentSource = AccentSource.normalize(s.accentSource)
 				UiGroup {
 					UiDropdownRow(
 						title = stringResource(R.string.theme),
 						items = listOf(
 							stringResource(R.string.theme_system),
 							stringResource(R.string.theme_dark),
-							stringResource(R.string.theme_light),
-							stringResource(R.string.theme_dynamic),
-							stringResource(R.string.theme_dark_pure)
+							stringResource(R.string.theme_light)
 						),
-						selectedIndex = s.theme.coerceIn(ThemePref.SYSTEM, ThemePref.DARK_PURE),
+						selectedIndex = ThemePref.normalize(s.theme),
 						onSelectedIndexChange = vm::setTheme
 					)
 					UiSwitchRow(
@@ -191,20 +202,40 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 						enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
 						onCheckedChange = vm::setGpuAcceleration
 					)
-					ColorPickerRow(
-						title = stringResource(R.string.appearance_accent_color_title),
-						selectedColor = s.accentColor,
-						presets = ACCENT_COLOR_PRESETS,
-						onPick = vm::setAccentColor
+					// 动态取色独立成「强调色来源」：默认从当前应用背景取色，也可跟随系统或自定义。
+					UiDropdownRow(
+						title = stringResource(R.string.accent_source_title),
+						summary = stringResource(R.string.accent_source_summary),
+						items = listOf(
+							stringResource(R.string.accent_source_background),
+							stringResource(R.string.accent_source_system),
+							stringResource(R.string.accent_source_custom)
+						),
+						selectedIndex = accentSource,
+						onSelectedIndexChange = vm::setAccentSource
 					)
+					if (accentSource == AccentSource.CUSTOM) {
+						ColorPickerRow(
+							title = stringResource(R.string.appearance_accent_color_title),
+							selectedColor = s.accentColor,
+							presets = ACCENT_COLOR_PRESETS,
+							onPick = vm::setAccentColor
+						)
+					}
+					// 字体缩放：拖动时只更新本地预览值，松手后再写入偏好。
+					// 直接写入会在每次拖动时改变全局 Density，导致滑块自身被重新布局而「断触」。
+					var fontScalePreview by remember(s.fontScale) {
+						mutableFloatStateOf(s.fontScale.toFloat())
+					}
 					UiSliderRow(
 						title = stringResource(R.string.appearance_font_scale),
-						summary = stringResource(R.string.appearance_percent_value, s.fontScale),
-						value = s.fontScale.toFloat().coerceIn(
+						summary = stringResource(R.string.appearance_percent_value, fontScalePreview.roundToInt()),
+						value = fontScalePreview.coerceIn(
 							AppearanceLimits.FONT_SCALE_MIN.toFloat(),
 							AppearanceLimits.FONT_SCALE_MAX.toFloat()
 						),
-						onValueChange = { vm.setFontScale(it.roundToInt()) },
+						onValueChange = { fontScalePreview = it },
+						onValueChangeFinished = { vm.setFontScale(fontScalePreview.roundToInt()) },
 						valueRange = AppearanceLimits.FONT_SCALE_MIN.toFloat()..AppearanceLimits.FONT_SCALE_MAX.toFloat()
 					)
 					UiSliderRow(
@@ -218,8 +249,8 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 						valueRange = AppearanceLimits.APP_ICON_CORNER_MIN.toFloat()..AppearanceLimits.APP_ICON_CORNER_MAX.toFloat()
 					)
 				}
-				UiNote(stringResource(R.string.appearance_accent_color_note))
-				if (s.theme == ThemePref.DYNAMIC && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+				UiNote(stringResource(R.string.accent_source_note))
+				if (accentSource == AccentSource.SYSTEM && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
 					UiNote(stringResource(R.string.theme_dynamic_fallback_note))
 				}
 				if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
@@ -391,7 +422,7 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 				UiNote(stringResource(R.string.blur_note))
 			}
 
-			// 液态玻璃与壁纸：Liquid Glass 前端的玻璃卡片底色、极光壁纸色斑强度与模糊半径
+			// 液态玻璃：Liquid Glass 前端的玻璃卡片底色强度
 			item {
 				UiSectionTitle(stringResource(R.string.ui_group_glass))
 				UiGroup {
@@ -404,26 +435,6 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 						),
 						onValueChange = { vm.setGlassCardIntensity(it.roundToInt()) },
 						valueRange = AppearanceLimits.GLASS_INTENSITY_MIN.toFloat()..AppearanceLimits.GLASS_INTENSITY_MAX.toFloat()
-					)
-					UiSliderRow(
-						title = stringResource(R.string.wallpaper_intensity),
-						summary = stringResource(R.string.appearance_percent_value, s.wallpaperIntensity),
-						value = s.wallpaperIntensity.toFloat().coerceIn(
-							AppearanceLimits.WALLPAPER_INTENSITY_MIN.toFloat(),
-							AppearanceLimits.WALLPAPER_INTENSITY_MAX.toFloat()
-						),
-						onValueChange = { vm.setWallpaperIntensity(it.roundToInt()) },
-						valueRange = AppearanceLimits.WALLPAPER_INTENSITY_MIN.toFloat()..AppearanceLimits.WALLPAPER_INTENSITY_MAX.toFloat()
-					)
-					UiSliderRow(
-						title = stringResource(R.string.wallpaper_blur_radius),
-						summary = stringResource(R.string.blur_radius_value, s.wallpaperBlurRadius),
-						value = s.wallpaperBlurRadius.toFloat().coerceIn(
-							AppearanceLimits.WALLPAPER_BLUR_MIN.toFloat(),
-							AppearanceLimits.WALLPAPER_BLUR_MAX.toFloat()
-						),
-						onValueChange = { vm.setWallpaperBlurRadius(it.roundToInt()) },
-						valueRange = AppearanceLimits.WALLPAPER_BLUR_MIN.toFloat()..AppearanceLimits.WALLPAPER_BLUR_MAX.toFloat()
 					)
 				}
 				UiNote(stringResource(R.string.glass_note))
@@ -498,7 +509,7 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 				}
 			}
 
-			// 界面背景与透明度：两套前端通用（自定义背景 + 图片遮罩 + 卡片/玻璃面板不透明度）
+			// 界面背景与透明度：两套前端通用（动态壁纸 / 纯色 / 图片 + 图片遮罩 + 卡片不透明度）
 			item {
 				UiSectionTitle(stringResource(R.string.background_group))
 				UiGroup {
@@ -561,6 +572,134 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 					)
 				}
 				UiNote(stringResource(R.string.background_note))
+			}
+
+			// 动态壁纸：仅在背景样式为「动态壁纸」时展示 5 种风格与强度/柔化设置
+			if (s.backgroundStyle != BackgroundStyle.SOLID && s.backgroundStyle != BackgroundStyle.IMAGE ||
+				s.backgroundStyle == BackgroundStyle.IMAGE && s.backgroundImageUri.isBlank()
+			) {
+				item {
+					UiSectionTitle(stringResource(R.string.dynamic_wallpaper_group))
+					DynamicWallpaperPicker(
+						selected = DynamicWallpaperStyle.normalize(s.backgroundDynamicStyle),
+						dark = isDarkTheme(s.theme),
+						onSelect = vm::setBackgroundDynamicStyle
+					)
+					Spacer(Modifier.height(10.dp))
+					UiGroup {
+						UiSliderRow(
+							title = stringResource(R.string.wallpaper_intensity),
+							summary = stringResource(R.string.appearance_percent_value, s.wallpaperIntensity),
+							value = s.wallpaperIntensity.toFloat().coerceIn(
+								AppearanceLimits.WALLPAPER_INTENSITY_MIN.toFloat(),
+								AppearanceLimits.WALLPAPER_INTENSITY_MAX.toFloat()
+							),
+							onValueChange = { vm.setWallpaperIntensity(it.roundToInt()) },
+							valueRange = AppearanceLimits.WALLPAPER_INTENSITY_MIN.toFloat()..AppearanceLimits.WALLPAPER_INTENSITY_MAX.toFloat()
+						)
+						UiSliderRow(
+							title = stringResource(R.string.wallpaper_blur_radius),
+							summary = stringResource(R.string.wallpaper_softness_value, s.wallpaperBlurRadius),
+							value = s.wallpaperBlurRadius.toFloat().coerceIn(
+								AppearanceLimits.WALLPAPER_BLUR_MIN.toFloat(),
+								AppearanceLimits.WALLPAPER_BLUR_MAX.toFloat()
+							),
+							onValueChange = { vm.setWallpaperBlurRadius(it.roundToInt()) },
+							valueRange = AppearanceLimits.WALLPAPER_BLUR_MIN.toFloat()..AppearanceLimits.WALLPAPER_BLUR_MAX.toFloat()
+						)
+					}
+					UiNote(stringResource(R.string.dynamic_wallpaper_note))
+				}
+			}
+		}
+	}
+}
+
+/** 动态壁纸的 5 种风格：id 对应 [DynamicWallpaperStyle]，预览为静态相位实时绘制。 */
+private data class DynamicWallpaperOption(
+	val id: Int,
+	val nameRes: Int,
+	val descRes: Int
+)
+
+private val DYNAMIC_WALLPAPER_OPTIONS = listOf(
+	DynamicWallpaperOption(DynamicWallpaperStyle.AURORA, R.string.dynamic_wallpaper_aurora, R.string.dynamic_wallpaper_aurora_desc),
+	DynamicWallpaperOption(DynamicWallpaperStyle.NEBULA, R.string.dynamic_wallpaper_nebula, R.string.dynamic_wallpaper_nebula_desc),
+	DynamicWallpaperOption(DynamicWallpaperStyle.TIDE, R.string.dynamic_wallpaper_tide, R.string.dynamic_wallpaper_tide_desc),
+	DynamicWallpaperOption(DynamicWallpaperStyle.SUNSET, R.string.dynamic_wallpaper_sunset, R.string.dynamic_wallpaper_sunset_desc),
+	DynamicWallpaperOption(DynamicWallpaperStyle.BOKEH, R.string.dynamic_wallpaper_bokeh, R.string.dynamic_wallpaper_bokeh_desc)
+)
+
+@Composable
+private fun DynamicWallpaperPicker(
+	selected: Int,
+	dark: Boolean,
+	onSelect: (Int) -> Unit
+) {
+	val colors = frontendColors()
+	LazyRow(
+		modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+		horizontalArrangement = Arrangement.spacedBy(10.dp)
+	) {
+		items(DYNAMIC_WALLPAPER_OPTIONS, key = { it.id }) { option ->
+			val isSelected = selected == option.id
+			val shape = RoundedCornerShape(18.dp)
+			val borderColor = if (isSelected) colors.primary else colors.divider.copy(alpha = 0.42f)
+			Column(
+				modifier = Modifier
+					.width(150.dp)
+					.clip(shape)
+					.background(colors.cardContainer.copy(alpha = if (isSelected) 0.96f else 0.80f))
+					.border(if (isSelected) 2.dp else 1.dp, borderColor, shape)
+					.clickable { onSelect(option.id) }
+					.padding(8.dp)
+			) {
+				Box(
+					modifier = Modifier
+						.fillMaxWidth()
+						.height(90.dp)
+						.clip(RoundedCornerShape(12.dp))
+				) {
+					DynamicWallpaper(
+						styleId = option.id,
+						dark = dark,
+						modifier = Modifier.fillMaxSize(),
+						animated = false,
+						previewPhase = 0.16f + option.id * 0.19f
+					)
+					if (isSelected) {
+						Box(
+							modifier = Modifier
+								.align(Alignment.TopEnd)
+								.padding(6.dp)
+								.size(22.dp)
+								.clip(CircleShape)
+								.background(colors.primary),
+							contentAlignment = Alignment.Center
+						) {
+							UiIcon(
+								imageVector = Icons.Rounded.Check,
+								contentDescription = null,
+								tint = colors.onPrimary,
+								size = 14.dp
+							)
+						}
+					}
+				}
+				Spacer(Modifier.height(8.dp))
+				UiText(
+					text = stringResource(option.nameRes),
+					style = UiTextStyle.Label,
+					color = if (isSelected) colors.primary else colors.onCardContainer,
+					maxLines = 1
+				)
+				Spacer(Modifier.height(2.dp))
+				UiText(
+					text = stringResource(option.descRes),
+					style = UiTextStyle.Tiny,
+					color = colors.secondaryText,
+					maxLines = 1
+				)
 			}
 		}
 	}

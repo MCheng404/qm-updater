@@ -7,7 +7,10 @@ import com.qm.updater.download.DownloadError
 import com.qm.updater.download.DownloadPausedException
 import com.qm.updater.download.DownloadSpec
 import com.qm.updater.download.HttpDownloadEngine
+import com.qm.updater.download.cloud.CloudDriveException
+import com.qm.updater.download.cloud.CloudDriveResolver
 import com.qm.updater.prefs.Prefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.Dispatcher
@@ -96,6 +99,9 @@ class Downloader(
 
 	private val gate = Semaphore(MAX_CONCURRENT_FILES)
 
+	/** 国内网盘分享链接解析器：懒加载，避免未使用网盘时初始化额外解析器状态。 */
+	private val cloudResolver: CloudDriveResolver by lazy { CloudDriveResolver(client, prefs) }
+
 	/**
 	 * 下载到缓存文件；失败抛 [DownloadException]，不会返回空文件。
 	 *
@@ -115,12 +121,38 @@ class Downloader(
 		} else {
 			1
 		}
+		var targetUrl = url
+		var targetHeaders: Map<String, String> = emptyMap()
+		var targetReferer = referer
+		if (cloudResolver.isSupported(url)) {
+			onProgress?.invoke(0L, -1L)
+			try {
+				val target = cloudResolver.resolve(url)
+				targetUrl = target.url
+				targetHeaders = target.headers
+				targetReferer = target.headers["Referer"] ?: referer
+				AppLog.log(TAG, "网盘直链解析完成（${target.provider.label}）：${targetUrl.take(120)}")
+			} catch (cancel: CancellationException) {
+				throw cancel
+			} catch (e: CloudDriveException) {
+				val error = DownloadError.Unknown(e.message ?: "cloud")
+				val message = e.message?.takeIf { it.isNotBlank() } ?: "网盘直链解析失败"
+				AppLog.log(TAG, "网盘直链解析失败：$message")
+				throw DownloadException(message, error, e)
+			} catch (e: Exception) {
+				val error = DownloadError.Unknown(e.message ?: e.javaClass.simpleName)
+				AppLog.log(TAG, "网盘直链解析异常：${e.message}")
+				throw DownloadException(e.message?.takeIf { it.isNotBlank() } ?: "网盘直链解析失败", error, e)
+			}
+		}
 		val spec = DownloadSpec(
-			url = url,
-			referer = referer,
+			url = targetUrl,
+			referer = targetReferer,
 			expectedSha256 = expectedSha256.trim(),
 			connections = connections,
-			foreground = foreground
+			foreground = foreground,
+			headers = targetHeaders,
+			cacheKey = url
 		)
 		AppLog.log(TAG, "开始下载（${connections} 线程，${if (foreground) "前台" else "后台"}）：$url")
 		return try {

@@ -70,6 +70,7 @@ import com.qm.updater.data.ui.Screen
 import com.qm.updater.data.ui.SettingsRoute
 import com.qm.updater.data.ui.SettingsSnapshot
 import com.qm.updater.ui.component.InstallProgressBannerHost
+import com.qm.updater.ui.component.SelfUpdateDialogHost
 import com.qm.updater.ui.frontend.AppearanceConfig
 import com.qm.updater.ui.frontend.BackExitDirection
 import com.qm.updater.ui.frontend.FrontendTheme
@@ -167,6 +168,8 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 	val floatingBottomBar = frontend == UiFrontend.LIQUID_GLASS || settings.floatingBottomBar
 	// 全局下载/安装通知栏状态：底部放在底栏上方，顶部悬浮在状态栏下方
 	val activeInstall = mainViewModel.activeInstall().collectAsStateWithLifecycle().value
+	// 应用自身更新弹窗状态（启动静默检查 / 关于页手动检查共用）
+	val selfUpdateState by aboutViewModel.selfUpdateState().collectAsStateWithLifecycle()
 	// 首次安装启动时自动进入引导设置；完成后写入偏好，设置页可随时重新打开。
 	var onboardingActive by rememberSaveable { mutableStateOf(!settings.onboardingCompleted) }
 	// 步骤状态提升到 FrontendTheme 外层，切换前端导致整棵主题子树重建时不会丢失进度。
@@ -197,6 +200,10 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 	// 首帧触发一次刷新
 	LaunchedEffect(Unit) {
 		mainViewModel.refresh(appsViewModel, updatesViewModel)
+	}
+	// 完成引导后静默检查一次应用自身更新；有新版本时弹出带更新日志的悬浮弹窗
+	LaunchedEffect(settings.onboardingCompleted) {
+		if (settings.onboardingCompleted) aboutViewModel.autoCheckSelfUpdate()
 	}
 
 	// 提示消息：两套前端各自一个宿主，按当前生效前端分流
@@ -241,12 +248,14 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 				gpuAcceleration = settings.gpuAcceleration,
 				background = UiBackground(
 					style = settings.backgroundStyle,
+					dynamicStyle = settings.backgroundDynamicStyle,
 					solidColor = Color(settings.backgroundSolidColor),
 					imageUri = settings.backgroundImageUri,
 					dim = settings.backgroundDim / 100f
 				),
 				cardOpacity = settings.cardOpacity / 100f,
-				appearance = appearance
+				appearance = appearance,
+				accentSource = settings.accentSource
 			) {
 				// 全局滑动风格：经典使用系统平台回弹，iOS / 自定义使用自研橡皮筋 + 弹簧回弹。
 				val scrollStyle = ScrollStyle.fromId(settings.scrollStyle)
@@ -367,6 +376,13 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 					}
 				)
 			}
+			SelfUpdateDialogHost(
+				state = selfUpdateState,
+				onDismiss = aboutViewModel::dismissSelfUpdateDialog,
+				onStartOrResume = aboutViewModel::startOrResumeSelfUpdate,
+				onPause = aboutViewModel::pauseSelfUpdate,
+				onCancel = aboutViewModel::cancelSelfUpdate
+			)
 			}
 		}
 		}

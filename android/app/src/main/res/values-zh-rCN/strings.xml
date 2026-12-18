@@ -44,6 +44,12 @@
     <string name="frequency">频率</string>
     <string name="theme">主题</string>
     <string name="theme_system">系统</string>
+    <string name="accent_source_title">强调色来源</string>
+    <string name="accent_source_summary">跟随当前应用背景（动态壁纸 / 纯色 / 自定义图片）自动取色。</string>
+    <string name="accent_source_background">当前应用背景（默认）</string>
+    <string name="accent_source_system">系统壁纸（Material You）</string>
+    <string name="accent_source_custom">自定义强调色</string>
+    <string name="accent_source_note">动态取色已独立为强调色来源设置：默认从当前应用背景取色；系统壁纸取色需要 Android 12 及以上，低版本回落到应用背景取色。</string>
     <string name="theme_dark">深色</string>
     <string name="theme_light">浅色</string>
 
@@ -221,6 +227,39 @@
     <string name="about_tagline">开源 Android 应用更新器</string>
     <string name="about_description">聚合应用商店与官网下载链接，支持双前端、签名校验和多线程下载。</string>
     <string name="about_section_app_info">应用信息</string>
+    <string name="about_section_update">版本更新</string>
+    <string name="about_check_version">检查版本</string>
+    <string name="about_update_version">更新版本</string>
+    <string name="about_check_version_summary">检查是否有新版本可用</string>
+    <string name="about_check_version_checking">正在检查更新…</string>
+    <string name="about_check_version_up_to_date">已是最新版本（%1$s）</string>
+    <string name="about_check_version_available">发现新版本 %1$s</string>
+    <string name="about_check_version_no_asset">版本 %1$s 暂无适配当前设备的安装包</string>
+    <string name="about_check_version_failed">检查失败，点击重试</string>
+    <string name="about_update_version_summary">打开更新弹窗并查看更新日志</string>
+    <string name="about_update_version_available">发现新版本 %1$s，点击查看更新日志并更新</string>
+    <string name="about_update_version_installing">正在更新至 %1$s…</string>
+    <string name="about_update_version_paused">已暂停更新至 %1$s</string>
+    <string name="about_update_version_checking">正在检查更新…</string>
+    <string name="about_update_version_up_to_date">当前已是最新版本</string>
+    <string name="self_update_dialog_title">发现新版本 %1$s</string>
+    <string name="self_update_dialog_summary">当前版本 %1$s → %2$s</string>
+    <string name="self_update_changelog">更新日志</string>
+    <string name="self_update_no_changelog">该版本未提供更新日志。</string>
+    <string name="self_update_package_size">安装包大小：%1$s</string>
+    <string name="self_update_now">立即更新</string>
+    <string name="self_update_later">稍后再说</string>
+    <string name="self_update_downloading">正在下载…</string>
+    <string name="self_update_downloading_progress">正在下载 %1$d%%</string>
+    <string name="self_update_downloading_bytes">正在下载 %1$d%% · %2$s / %3$s</string>
+    <string name="self_update_downloading_unknown">正在下载… · %1$s</string>
+    <string name="self_update_installing">正在安装…</string>
+    <string name="self_update_installing_progress">正在安装 %1$d%%</string>
+    <string name="self_update_paused">下载已暂停，点击继续将从断点续传</string>
+    <string name="self_update_found">发现新版本 %1$s</string>
+    <string name="self_update_up_to_date">当前已是最新版本（%1$s）</string>
+    <string name="self_update_no_asset">版本 %1$s 暂无适配当前设备的安装包</string>
+    <string name="self_update_failed">检查更新失败：%1$s</string>
     <string name="about_section_links">项目与链接</string>
     <string name="about_section_refs">开源引用</string>
     <string name="about_refs_summary">以下为应用使用的全部第三方组件、系统接口与参考项目，共 %1$d 项；仓库描述使用项目原文，点按可打开对应页面。</string>
@@ -234,9 +273,7 @@
     <string name="shizuku_disabled">已关闭</string>
 
     // 主题
-    <string name="theme_dynamic">动态取色（跟随系统）</string>
-    <string name="theme_dark_pure">纯黑（AMOLED）</string>
-
+    
     // 应用列表与刷新态
     <string name="refreshing_apps">正在读取已安装应用…</string>
     <string name="refreshing_updates">正在检查更新…</string>
@@ -286,6 +323,24 @@
     <string name="alarm_on_summary">已开启 · %1$02d:00</string>
     <string name="alarm_off_summary">未开启</string>
     <string name="mcp_running_summary">运行中 · %1$s:%2$d</string>
+    <string name="mcp_starting_summary">正在端口 %1$d 启动服务…</string>
+    <string name="mcp_stopped_summary">开启后服务将监听本机端口，电脑侧可通过 ADB 端口转发连接。</string>
+    <string name="mcp_lan_badge">局域网</string>
+    <string name="mcp_connection_group">连接信息</string>
+    <string name="mcp_endpoint_label">MCP 端点（HTTP JSON-RPC）</string>
+    <string name="mcp_endpoint_hint">GET 用于健康检查，POST 用于 JSON-RPC 请求</string>
+    <string name="mcp_adb_command_label">ADB 端口转发命令</string>
+    <string name="mcp_adb_command_hint">先在电脑上执行转发，再把 MCP 客户端指向上面的端点</string>
+    <string name="mcp_connection_note">本机回环访问无需令牌；开启局域网访问后，所有请求都必须携带访问令牌。</string>
+    <string name="mcp_lan_token_hint">已开启局域网访问：客户端必须携带访问令牌。</string>
+    <string name="mcp_copy">复制</string>
+    <string name="mcp_capabilities_group">可用工具</string>
+    <string name="mcp_capability_updates_title">扫描与列出更新</string>
+    <string name="mcp_capability_updates_summary">扫描已安装应用并列出待更新项，多来源结果自动合并为一条。</string>
+    <string name="mcp_capability_install_title">安装更新</string>
+    <string name="mcp_capability_install_summary">按包名或推荐来源安装更新，支持 Root、ADB 或系统安装确认。</string>
+    <string name="mcp_capability_diagnostics_title">来源与诊断</string>
+    <string name="mcp_capability_diagnostics_summary">查看与启停更新源、读取 Root 状态与最近业务日志。</string>
     <string name="appearance_summary">主题：%1$s</string>
     <string name="install_done">安装完成</string>
     <string name="install_failure_named">%1$s 安装失败</string>
@@ -364,7 +419,7 @@
     <!-- 界面背景与透明度 -->
     <string name="background_group">界面背景与透明度</string>
     <string name="background_style">背景样式</string>
-    <string name="background_style_default">默认壁纸</string>
+    <string name="background_style_default">动态壁纸</string>
     <string name="background_style_solid">纯色</string>
     <string name="background_style_image">自定义图片</string>
     <string name="background_color_title">背景颜色</string>
@@ -379,12 +434,24 @@
     <string name="background_dim_value">%1$d%%</string>
     <string name="card_opacity">卡片不透明度</string>
     <string name="card_opacity_value">%1$d%%</string>
-    <string name="background_note">背景与透明度即时生效，两套前端通用；图片通过系统文件选择器授权读取。</string>
+    <string name="background_note">背景与透明度即时生效，两套前端通用；动态壁纸由代码实时绘制，图片通过系统文件选择器授权读取。</string>
+    <string name="dynamic_wallpaper_group">动态壁纸</string>
+    <string name="dynamic_wallpaper_aurora">极光流云</string>
+    <string name="dynamic_wallpaper_aurora_desc">极光色斑缓慢流动</string>
+    <string name="dynamic_wallpaper_nebula">星云漫游</string>
+    <string name="dynamic_wallpaper_nebula_desc">星云与闪烁星点</string>
+    <string name="dynamic_wallpaper_tide">潮汐波纹</string>
+    <string name="dynamic_wallpaper_tide_desc">多层波纹缓缓起伏</string>
+    <string name="dynamic_wallpaper_sunset">暮色流霞</string>
+    <string name="dynamic_wallpaper_sunset_desc">日晕与山峦剪影</string>
+    <string name="dynamic_wallpaper_bokeh">浮光掠影</string>
+    <string name="dynamic_wallpaper_bokeh_desc">光斑与光环上浮消散</string>
+    <string name="wallpaper_softness_value">%1$d%%</string>
+    <string name="dynamic_wallpaper_note">纯代码实时绘制的动态壁纸，同时适配 Miuix 与 Liquid Glass；强度控制透明度，柔化程度控制光斑渐变过渡；纯黑主题保持纯黑。</string>
 
     <!-- 高级外观：强调色、字体、模糊、玻璃 -->
-    <string name="appearance_accent_color_title">强调色</string>
-    <string name="appearance_accent_color_note">强调色作用于 Miuix 前端及非动态取色的 Liquid Glass 前端；动态取色时跟随系统壁纸主色。</string>
-    <string name="theme_dynamic_fallback_note">动态取色需要 Android 12 及以上；当前系统版本会回落为上方自定义的强调色。</string>
+    <string name="appearance_accent_color_title">自定义强调色</string>
+    <string name="theme_dynamic_fallback_note">系统动态取色需要 Android 12 及以上；当前系统版本会回落为应用背景取色。</string>
     <string name="appearance_font_scale">字体缩放</string>
     <string name="appearance_icon_corner">应用图标圆角</string>
     <string name="appearance_percent_value">%1$d%%</string>
@@ -398,15 +465,18 @@
     <string name="blur_quality_balanced">均衡</string>
     <string name="blur_quality_high">高清</string>
     <string name="blur_note">作用于 Miuix 前端的模糊顶栏与底栏；模糊质量越高，GPU 开销越大。</string>
-    <string name="ui_group_glass">液态玻璃与壁纸</string>
+    <string name="ui_group_glass">液态玻璃</string>
     <string name="glass_card_intensity">玻璃卡片底色浓度</string>
-    <string name="wallpaper_intensity">极光壁纸强度</string>
-    <string name="wallpaper_blur_radius">极光壁纸模糊半径</string>
-    <string name="glass_note">作用于 Liquid Glass 前端；壁纸模糊需开启 GPU 加速且系统为 Android 12 及以上。</string>
+    <string name="wallpaper_intensity">动态壁纸强度</string>
+    <string name="wallpaper_blur_radius">动态壁纸柔化程度</string>
+    <string name="glass_note">作用于 Liquid Glass 前端的玻璃卡片底色。</string>
     <string name="source_official">官网直链</string>
     <string name="official_sites_group">官网直链站点</string>
     <string name="official_sites_presets_note">以下内置站点已适配，在搜索中输入应用名、包名或官网地址即可获取最新安装包。</string>
     <string name="official_sites_presets_builtin">内置适配：%1$s</string>
+    <string name="official_sites_presets_count">内置 %1$d 个</string>
+    <string name="official_site_form_title">填写站点信息</string>
+    <string name="official_site_form_hint">填写官网地址即可，名称与包名可留空</string>
     <string name="official_site_default_name">官网应用</string>
     <string name="official_sites_custom_group">已添加的自定义官网</string>
     <string name="official_sites_add_group">添加自定义官网</string>
@@ -415,7 +485,7 @@
     <string name="official_site_url">官网地址（如 https://example.com/download）</string>
     <string name="official_site_add">添加站点</string>
     <string name="official_site_invalid_url">地址无效，请输入完整的 http/https 地址，例如 https://example.com</string>
-    <string name="official_site_remove_hint">点击移除</string>
+    <string name="official_site_remove_hint">移除站点</string>
     <string name="official_sites_note">通用解析器会从页面与脚本中提取 APK 直链。下载前无法确认包名或版本时会显示「待下载识别」，下载后自动补全并校验。</string>
     <string name="official_version_pending">待下载识别</string>
     <string name="signature_official_url">官网地址</string>
@@ -545,19 +615,36 @@
 
     <!-- 扩展设置 -->
     <string name="settings_extensions">扩展设置</string>
+    <string name="extensions_overview_title">扩展概览</string>
     <string name="extensions_summary">已启用 %1$d / %2$d · 自写或远程拉取的源</string>
+    <string name="extensions_stat_installed">已安装 %1$d</string>
+    <string name="extensions_stat_enabled">已启用 %1$d</string>
+    <string name="extensions_stat_remote">远程 %1$d</string>
     <string name="extensions_installed">已安装扩展</string>
+    <string name="extensions_empty_title">尚未安装扩展</string>
     <string name="extensions_empty">暂无扩展。可在下方填写清单地址或粘贴 JSON。</string>
+    <string name="extensions_source_local">本地 JSON</string>
+    <string name="extensions_error_title">操作失败</string>
     <string name="extension_source_remote">远程</string>
+    <string name="extension_source_builtin">内置示例</string>
+    <string name="cloud_cookies_title">网盘直链解析</string>
+    <string name="cloud_cookies_hint">可选：夸克 / 百度 / 123 云盘的部分资源要求登录后下载。从浏览器导出对应 Cookie 粘贴即可，留空时只尝试免登录解析。</string>
+    <string name="cloud_cookie_quark">夸克网盘 Cookie</string>
+    <string name="cloud_cookie_baidu">百度网盘 Cookie（含 BDUSS）</string>
+    <string name="cloud_cookie_pan123">123 云盘 Cookie</string>
+    <string name="cloud_cookies_save">保存 Cookie</string>
+    <string name="cloud_cookies_saved">网盘 Cookie 已保存</string>
     <string name="extension_refresh">刷新</string>
     <string name="extension_refreshing">刷新中…</string>
     <string name="extension_remove">删除</string>
     <string name="extensions_add_title">添加扩展</string>
     <string name="extensions_url_group">从 URL 拉取</string>
+    <string name="extensions_url_hint">粘贴远程扩展清单地址，拉取后自动安装</string>
     <string name="extensions_url_label">清单地址</string>
     <string name="extensions_pull">拉取并安装</string>
     <string name="extensions_pulling">拉取中…</string>
     <string name="extensions_json_group">手写 JSON</string>
+    <string name="extensions_json_hint">声明式 JSON 清单，不执行任何代码</string>
     <string name="extensions_json_label">扩展清单（JSON）</string>
     <string name="extensions_json_example">填入示例</string>
     <string name="extensions_json_save">校验并保存</string>
@@ -569,6 +656,9 @@
     <string name="extensions_advanced_note">扩展与内置来源共用网络设置。请只安装或拉取你信任的清单。</string>
     <string name="extensions_saved">已保存扩展「%1$s」</string>
     <string name="extensions_removed">已删除扩展</string>
+    <string name="extensions_builtin_restore_title">恢复内置示例</string>
+    <string name="extensions_builtin_restore_summary">重新显示已删除的 %1$d 个内置扩展示例（恢复后默认关闭）</string>
+    <string name="extensions_builtin_restored">已恢复内置示例</string>
     <string name="extensions_pulled">已安装扩展「%1$s」</string>
     <string name="extensions_refreshed">已刷新扩展「%1$s」</string>
     <string name="extensions_unknown_error">未知错误</string>

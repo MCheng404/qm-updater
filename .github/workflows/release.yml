@@ -329,14 +329,22 @@ jobs:
 
       - name: Build release notes
         run: |
-          prev=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
-          range="${prev}..HEAD"
-          [ -z "$prev" ] && range="HEAD"
-          git log --pretty=format:"- %s (%h)" "$range" > CHANGES.md
-          echo >> CHANGES.md
+          tag="${{ needs.desktop.outputs.tag }}"
+          notes_source="docs/releases/${tag}.md"
+          if [ -f "$notes_source" ]; then
+            # 首选人工维护的详细发行说明（如 docs/releases/v2.5.6.md）
+            cp "$notes_source" CHANGES.md
+            echo "使用详细发行说明：$notes_source"
+          else
+            prev=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
+            range="${prev}..HEAD"
+            [ -z "$prev" ] && range="HEAD"
+            git log --pretty=format:"- %s (%h)" "$range" > CHANGES.md
+            echo >> CHANGES.md
+          fi
           # 默认附带「设备安装指导」表格，链接直指本 tag 的 Release 资产，点击即可下载
           node scripts/release-notes.mjs \
-            --tag "${{ needs.desktop.outputs.tag }}" \
+            --tag "$tag" \
             --version "${{ needs.desktop.outputs.version }}" \
             --variant release \
             --repo "${{ github.repository }}" \

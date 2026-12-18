@@ -41,13 +41,14 @@ data class SourceExtensionManifest(
     val fields: ExtensionFieldMapping = ExtensionFieldMapping()
 )
 
-/** 已安装的扩展源；[sourceUrl] 非空表示从远程清单拉取，可刷新。 */
+/** 已安装的扩展源；[sourceUrl] 非空表示从远程清单拉取，可刷新；[builtin] 为应用内置示例，可启停但不可删除。 */
 data class InstalledSourceExtension(
     val manifest: SourceExtensionManifest,
     val enabled: Boolean = true,
     val sourceUrl: String = "",
     val installedAt: Long = 0L,
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    val builtin: Boolean = false
 ) {
     val id: String get() = manifest.id
 }

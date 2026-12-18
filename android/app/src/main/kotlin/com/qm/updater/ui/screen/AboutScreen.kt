@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -55,6 +57,7 @@ import com.qm.updater.ui.frontend.UiArrowRow
 import com.qm.updater.ui.frontend.UiCard
 import com.qm.updater.ui.frontend.UiFrontend
 import com.qm.updater.ui.frontend.UiGroup
+import com.qm.updater.ui.frontend.UiIcon
 import com.qm.updater.ui.frontend.UiSectionTitle
 import com.qm.updater.ui.frontend.UiSwitchRow
 import com.qm.updater.ui.frontend.UiText
@@ -62,6 +65,8 @@ import com.qm.updater.ui.frontend.UiTextButton
 import com.qm.updater.ui.frontend.UiTextStyle
 import com.qm.updater.ui.frontend.frontendColors
 import com.qm.updater.viewmodel.AboutViewModel
+import com.qm.updater.viewmodel.SelfUpdatePhase
+import com.qm.updater.viewmodel.SelfUpdateState
 import com.qm.updater.viewmodel.SettingsViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -86,6 +91,7 @@ fun AboutSettingsPage(
 	val context = LocalContext.current
 	val settings = viewModel.state().collectAsStateWithLifecycle().value
 	val referenceDescriptions by aboutViewModel.referenceDescriptions().collectAsStateWithLifecycle()
+	val selfUpdate by aboutViewModel.selfUpdateState().collectAsStateWithLifecycle()
 	LaunchedEffect(aboutViewModel) {
 		aboutViewModel.refreshReferenceDescriptions()
 	}
@@ -128,6 +134,40 @@ fun AboutSettingsPage(
 						value = context.packageName,
 						onClick = { copyPlainText(context, "Package", context.packageName) },
 						showDivider = false
+					)
+				}
+			}
+
+			item(key = "about-update") {
+				UiSectionTitle(stringResource(R.string.about_section_update))
+				UiGroup {
+					UiArrowRow(
+						title = stringResource(R.string.about_check_version),
+						summary = checkVersionSummary(selfUpdate),
+						enabled = selfUpdate.phase != SelfUpdatePhase.CHECKING && !selfUpdate.installing,
+						leading = {
+							UiIcon(
+								imageVector = Icons.Rounded.Refresh,
+								contentDescription = null,
+								tint = frontendColors().primary,
+								size = 20.dp
+							)
+						},
+						onClick = { aboutViewModel.checkSelfUpdate() }
+					)
+					UiArrowRow(
+						title = stringResource(R.string.about_update_version),
+						summary = updateVersionSummary(selfUpdate),
+						enabled = selfUpdate.phase != SelfUpdatePhase.CHECKING,
+						leading = {
+							UiIcon(
+								imageVector = Icons.Rounded.Download,
+								contentDescription = null,
+								tint = frontendColors().primary,
+								size = 20.dp
+							)
+						},
+						onClick = { aboutViewModel.openSelfUpdateDialog() }
 					)
 				}
 			}
@@ -217,6 +257,36 @@ fun AboutSettingsPage(
 				)
 			}
 		}
+	}
+}
+
+@Composable
+private fun checkVersionSummary(state: SelfUpdateState): String {
+	val latest = state.latestVersion.ifBlank { BuildConfig.VERSION_NAME }
+	return when (state.phase) {
+		SelfUpdatePhase.IDLE -> stringResource(R.string.about_check_version_summary)
+		SelfUpdatePhase.CHECKING -> stringResource(R.string.about_check_version_checking)
+		SelfUpdatePhase.UP_TO_DATE -> stringResource(R.string.about_check_version_up_to_date, latest)
+		SelfUpdatePhase.AVAILABLE -> stringResource(
+			R.string.about_check_version_available,
+			state.update?.version?.ifBlank { latest } ?: latest
+		)
+		SelfUpdatePhase.NO_COMPATIBLE_ASSET -> stringResource(R.string.about_check_version_no_asset, latest)
+		SelfUpdatePhase.FAILED -> stringResource(R.string.about_check_version_failed)
+	}
+}
+
+@Composable
+private fun updateVersionSummary(state: SelfUpdateState): String {
+	val version = state.update?.version?.ifBlank { state.latestVersion }
+		?: state.latestVersion.ifBlank { BuildConfig.VERSION_NAME }
+	return when {
+		state.installing && state.paused -> stringResource(R.string.about_update_version_paused, version)
+		state.installing -> stringResource(R.string.about_update_version_installing, version)
+		state.update != null -> stringResource(R.string.about_update_version_available, version)
+		state.phase == SelfUpdatePhase.CHECKING -> stringResource(R.string.about_update_version_checking)
+		state.phase == SelfUpdatePhase.UP_TO_DATE -> stringResource(R.string.about_update_version_up_to_date)
+		else -> stringResource(R.string.about_update_version_summary)
 	}
 }
 

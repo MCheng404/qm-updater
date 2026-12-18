@@ -70,6 +70,17 @@ class Prefs(
 	/** 用户/开发者声明式扩展源（JSON 数组，由 SourceExtensionStore 维护）。 */
 	val sourceExtensions = string("sourceExtensions", defValue = "")
 
+	/** 内置扩展示例的启用状态（逗号分隔的扩展 id）；默认全部关闭。 */
+	val builtinExtensionsEnabled = string("builtinExtensionsEnabled", defValue = "")
+
+	/** 用户主动删除的内置扩展示例 id（逗号分隔）；可通过「恢复内置示例」清空。 */
+	val builtinExtensionsRemoved = string("builtinExtensionsRemoved", defValue = "")
+
+	/** 网盘直链解析可选 Cookie：部分资源要求登录后下载。 */
+	val cloudCookieQuark = string("cloudCookieQuark", defValue = "")
+	val cloudCookieBaidu = string("cloudCookieBaidu", defValue = "")
+	val cloudCookiePan123 = string("cloudCookiePan123", defValue = "")
+
 	/** 自定义官网列表：每行 `名称|包名|地址`（包名可留空，下载 APK 后自动解析）。 */
 	val officialCustomSites = string("officialCustomSites", defValue = "")
 
@@ -173,8 +184,11 @@ class Prefs(
 
 	// ---------- 自定义背景与透明度 ----------
 
-	/** 背景样式：0 = 前端默认（Miuix 纯色主题底 / Liquid Glass 极光壁纸），1 = 纯色，2 = 自定义图片。 */
+	/** 背景样式：0 = 动态壁纸（默认，代码实时绘制），1 = 纯色，2 = 自定义图片。 */
 	val backgroundStyle = int("backgroundStyle", defValue = 0)
+
+	/** 动态壁纸风格：0 极光流云 / 1 星云漫游 / 2 潮汐波纹 / 3 暮色流霞 / 4 浮光掠影（默认 0）。 */
+	val backgroundDynamicStyle = int("backgroundDynamicStyle", defValue = 0)
 
 	/** 纯色背景 ARGB（默认深空蓝黑 #0F172A）。 */
 	val backgroundSolidColor = int("backgroundSolidColor", defValue = 0xFF0F172A.toInt())
@@ -190,8 +204,14 @@ class Prefs(
 
 	// ---------- 外观细节（开放此前硬编码的前端参数） ----------
 
-	/** 主题强调色 ARGB（默认 HyperOS 品牌蓝 #3482FF）；动态取色主题下仍使用系统壁纸主色。 */
+	/** 主题强调色 ARGB（默认 HyperOS 品牌蓝）；强调色来源为「自定义」时生效。 */
 	val accentColor = int("accentColor", defValue = 0xFF3482FF.toInt())
+
+	/**
+	 * 强调色来源（动态取色）：0 = 跟随当前应用背景（默认），1 = 跟随系统壁纸，2 = 自定义。
+	 * 见 [com.qm.updater.ui.theme.AccentSource]。
+	 */
+	val accentSource = int("accentSource", defValue = 0)
 
 	/** 应用内字体缩放百分比（80..140，默认 100），在系统字体缩放基础上叠加。 */
 	val fontScale = int("fontScale", defValue = 100)

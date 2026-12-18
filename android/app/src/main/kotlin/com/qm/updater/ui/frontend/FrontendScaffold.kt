@@ -64,8 +64,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qm.updater.R
 import com.qm.updater.data.ui.Screen
-import com.qm.updater.ui.theme.LocalPureBlackTheme
-import com.qm.updater.ui.theme.PureBlack
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -163,10 +161,8 @@ fun UiScaffold(
 		//    页面内容延伸到底栏之下（padding.bottom = 0），由 [LocalBottomOverlayInset] 告诉列表多留底部空间；
 		//  - 关闭或低版本：回落到原生不透明 Miuix NavigationBar + 原 Scaffold 内边距。
 		UiFrontend.MIUIX -> {
-			val customBackground = LocalUiBackground.current.isCustom
-			val pureBlack = LocalPureBlackTheme.current
-			// 纯黑主题下把 Scaffold 容器色也压成纯黑，否则会盖住 AppTheme 的黑色底层露出深灰 surface
-			val surface = if (pureBlack) PureBlack else MiuixTheme.colorScheme.surface
+			val customBackground = LocalUiBackground.current.hasBackdrop
+			val surface = MiuixTheme.colorScheme.surface
 			// 自定义背景时 Scaffold 必须透明，否则会盖住 FrontendTheme 铺在下方的背景层
 			val scaffoldColor = if (customBackground) Color.Transparent else surface
 			if (floatingBottomBar) {
@@ -277,7 +273,6 @@ fun UiScaffold(
 			// 避免控制自身被录进采样源造成递归采样。
 			val contentBackdrop = rememberLayerBackdrop()
 			val glassColors = LocalGlassColors.current
-			val pureBlack = LocalPureBlackTheme.current
 			val density = LocalDensity.current
 			val navInset = with(density) {
 				androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(this).toDp()
@@ -296,7 +291,6 @@ fun UiScaffold(
 					) {
 						AppBackdropLayer(
 							dark = glassColors.isDark,
-							pureBlack = pureBlack,
 							modifier = Modifier.matchParentSize()
 						)
 						Box(Modifier.fillMaxSize()) {
@@ -358,12 +352,10 @@ fun UiBottomBar(
 				// GPU 模糊底栏启用时 NavigationBar 自身必须透明（否则会盖住 Haze 的模糊层），
 				// 颜色与分隔线交给 Haze 的 tint 处理。
 				val overlayBar = LocalBottomOverlayInset.current > 0.dp
-				val customBackground = LocalUiBackground.current.isCustom
-				val pureBlack = LocalPureBlackTheme.current
+				val customBackground = LocalUiBackground.current.hasBackdrop
 				val barColor = when {
 					overlayBar -> Color.Transparent
 					customBackground -> MiuixTheme.colorScheme.surface.copy(alpha = 0.86f)
-					pureBlack -> PureBlack
 					else -> MiuixTheme.colorScheme.surface
 				}
 				NavigationBar(

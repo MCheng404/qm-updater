@@ -18,11 +18,34 @@ object Migrations {
     private const val TAG = "Migrations"
 
     /** 当前配置版本。每次需要新的迁移时 +1 并补一条分支。 */
-    private const val CURRENT_VERSION = 1
+    private const val CURRENT_VERSION = 2
 
     fun run(prefs: Prefs) {
         val applied = runCatching { prefs.configVersion.get() }.getOrDefault(0)
         if (applied >= CURRENT_VERSION) return
+
+        if (applied < 2) {
+            // v2：主题去掉「动态取色 / 纯黑 AMOLED」，动态取色独立为强调色来源。
+            // 旧主题 3（跟随系统动态取色）→ 主题跟随系统 + 强调色来源跟随系统；
+            // 旧主题 4（AMOLED 纯黑）→ 主题深色；
+            // 曾自定义过强调色的用户保留自定义来源，其余新默认从当前应用背景取色。
+            runCatching {
+                val legacyTheme = prefs.theme.get()
+                val legacyAccent = prefs.accentColor.get()
+                when (legacyTheme) {
+                    3 -> {
+                        prefs.theme.put(0)
+                        prefs.accentSource.put(1)
+                    }
+                    4 -> {
+                        prefs.theme.put(1)
+                        if (legacyAccent != 0xFF3482FF.toInt()) prefs.accentSource.put(2)
+                    }
+                    else -> if (legacyAccent != 0xFF3482FF.toInt()) prefs.accentSource.put(2)
+                }
+            }.onFailure { Log.e(TAG, "迁移 v2 失败。", it) }
+            Log.i(TAG, "已应用配置迁移 v2：主题与强调色来源拆分。")
+        }
 
         if (applied < 1) {
             // v1：国内线路默认生效。

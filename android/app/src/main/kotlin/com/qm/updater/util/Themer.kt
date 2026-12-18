@@ -1,6 +1,7 @@
 package com.qm.updater.util
 
 import com.qm.updater.prefs.Prefs
+import com.qm.updater.ui.theme.ThemePref
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -11,12 +12,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
  */
 class Themer(private val prefs: Prefs) {
 
-    private val theme = MutableStateFlow(prefs.theme.get())
+    private val theme = MutableStateFlow(ThemePref.normalize(prefs.theme.get()))
 
     fun flow() = theme
 
     fun setTheme(value: Int) {
-        theme.value = value
-        prefs.theme.put(value)
+        val normalized = ThemePref.normalize(value)
+        theme.value = normalized
+        prefs.theme.put(normalized)
     }
 }

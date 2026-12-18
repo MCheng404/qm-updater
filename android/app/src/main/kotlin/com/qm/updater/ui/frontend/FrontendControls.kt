@@ -274,16 +274,28 @@ fun UiCard(
 	}
 }
 
-/** 横向进度条（安装/检查进度）。 */
+/** 横向进度条（安装/检查进度）。不确定进度时设置 [indeterminate] 显示循环动画。 */
 @Composable
-fun UiProgressBar(progress: Float, modifier: Modifier = Modifier) {
+fun UiProgressBar(
+	progress: Float,
+	modifier: Modifier = Modifier,
+	indeterminate: Boolean = false
+) {
 	val colors = frontendColors()
-	LinearProgressIndicator(
-		progress = { progress.coerceIn(0f, 1f) },
-		modifier = modifier,
-		color = colors.primary,
-		trackColor = colors.divider
-	)
+	if (indeterminate) {
+		LinearProgressIndicator(
+			modifier = modifier,
+			color = colors.primary,
+			trackColor = colors.divider
+		)
+	} else {
+		LinearProgressIndicator(
+			progress = { progress.coerceIn(0f, 1f) },
+			modifier = modifier,
+			color = colors.primary,
+			trackColor = colors.divider
+		)
+	}
 }
 
 @Composable

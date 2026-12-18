@@ -1,5 +1,6 @@
 package com.qm.updater.ui.frontend
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.runtime.Composable
@@ -23,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -38,8 +41,6 @@ import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.scaffold.GlasmioPinnedPage
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdgeState
 import io.github.neoruaa.glasmio.ui.GlasmioTopBar
-import com.qm.updater.ui.theme.LocalPureBlackTheme
-import com.qm.updater.ui.theme.PureBlack
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -138,12 +139,12 @@ private fun MiuixUiPage(
 	header: (@Composable () -> Unit)?,
 	content: @Composable (PaddingValues) -> Unit
 ) {
-	val pureBlack = LocalPureBlackTheme.current
-	val surface = if (pureBlack) PureBlack else MiuixTheme.colorScheme.surface
+	val surface = MiuixTheme.colorScheme.surface
 	val appearance = LocalAppearanceConfig.current
 	val topBarBlur = appearance.topBarBlurRadius.coerceIn(2.dp, 40.dp)
 	val blurTintAlpha = appearance.blurTintAlpha.coerceIn(0f, 1f)
 	val hazeState = rememberHazeState()
+	val barShape = RoundedCornerShape(26.dp)
 	val blurStyle = remember(surface, topBarBlur, blurTintAlpha) {
 		HazeBlurStyle {
 			blurRadius(topBarBlur)
@@ -161,7 +162,7 @@ private fun MiuixUiPage(
 	val topPadding = with(LocalDensity.current) { overlayHeightPx.toDp() }
 
 	Box(modifier.fillMaxSize()) {
-		// 采样层：整页滚动内容。顶栏在采样层之外合成，避免模糊采样到自己。
+		// 采样层：整页滚动内容。悬浮顶栏在采样层之外合成，避免模糊采样到自己。
 		Box(
 			modifier = Modifier
 				.fillMaxSize()
@@ -174,33 +175,51 @@ private fun MiuixUiPage(
 				)
 			)
 		}
-		Column(
+		// 外层量取「状态栏 + 上下留白 + 顶栏」的总高度，保证首屏内容从悬浮顶栏下方开始；
+		// 内层顶栏带圆角裁切 + Haze 模糊，左右露出滚动的页面内容，形成悬浮胶囊样式。
+		Box(
 			modifier = Modifier
 				.align(Alignment.TopCenter)
 				.fillMaxWidth()
-				.hazeBlur(
-					input = HazeInput.Sources(hazeState),
-					style = blurStyle,
-					performanceMode = HazePerformanceMode.Fixed(appearance.blurQuality.coerceIn(0.25f, 1f)),
-					expandLayerBounds = false
-				)
 				.onSizeChanged { overlayHeightPx = it.height }
 		) {
-			SmallTopAppBar(
-				title = title,
-				subtitle = subtitle.orEmpty(),
-				// 透明底：模糊层由外层 Haze 统一绘制，自定义背景时也能透出背景图
-				color = Color.Transparent,
-				navigationIcon = {
-					if (onBack != null) {
-						UiIconButton(onClick = onBack) {
-							UiIcon(Icons.Rounded.ArrowBack, contentDescription = null)
-						}
-					}
-				},
-				actions = actions
-			)
-			header?.invoke()
+			Column(Modifier.fillMaxWidth()) {
+				Box(
+					modifier = Modifier
+						.statusBarsPadding()
+						.padding(horizontal = 12.dp, vertical = 6.dp)
+						.fillMaxWidth()
+						.clip(barShape)
+						.hazeBlur(
+							input = HazeInput.Sources(hazeState),
+							style = blurStyle,
+							performanceMode = HazePerformanceMode.Fixed(appearance.blurQuality.coerceIn(0.25f, 1f)),
+							expandLayerBounds = false
+						)
+						.border(
+							width = 0.8.dp,
+							color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+							shape = barShape
+						)
+				) {
+					SmallTopAppBar(
+						title = title,
+						subtitle = subtitle.orEmpty(),
+						// 透明底：模糊层由外层 Haze 统一绘制，自定义背景时也能透出背景图
+						color = Color.Transparent,
+						navigationIcon = {
+							if (onBack != null) {
+								UiIconButton(onClick = onBack) {
+									UiIcon(Icons.Rounded.ArrowBack, contentDescription = null)
+								}
+							}
+						},
+						actions = actions
+					)
+				}
+				// 搜索栏等额外头部紧贴悬浮顶栏下方，并计入顶部留白。
+				header?.invoke()
+			}
 		}
 	}
 }
@@ -241,7 +260,6 @@ private fun GlassUiPage(
 		background = {
 			AppBackdropLayer(
 				dark = glassColors.isDark,
-				pureBlack = LocalPureBlackTheme.current,
 				modifier = Modifier.matchParentSize()
 			)
 		},
@@ -289,14 +307,12 @@ internal fun UiPageTopBarContent(
 ) {
 	when (LocalUiFrontend.current) {
 		UiFrontend.MIUIX -> {
-			val customBackground = LocalUiBackground.current.isCustom
-			val pureBlack = LocalPureBlackTheme.current
+			val customBackground = LocalUiBackground.current.hasBackdrop
 			SmallTopAppBar(
 				title = title,
 				subtitle = subtitle.orEmpty(),
 				color = when {
 					customBackground -> Color.Transparent
-					pureBlack -> PureBlack
 					else -> MiuixTheme.colorScheme.surface
 				},
 				navigationIcon = {

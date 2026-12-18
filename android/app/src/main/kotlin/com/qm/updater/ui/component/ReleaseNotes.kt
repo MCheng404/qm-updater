@@ -34,7 +34,11 @@ private const val MAX_RELEASE_NOTES_CHARS = 6000
  * 普通商店的纯文本说明也能正常展示。
  */
 @Composable
-fun ReleaseNotesSection(notes: String, modifier: Modifier = Modifier) {
+fun ReleaseNotesSection(
+	notes: String,
+	modifier: Modifier = Modifier,
+	title: String? = null
+) {
 	val trimmed = notes.trim()
 	if (trimmed.isEmpty()) return
 	val colors = frontendColors()
@@ -51,7 +55,7 @@ fun ReleaseNotesSection(notes: String, modifier: Modifier = Modifier) {
 
 	Column(modifier = modifier.fillMaxWidth().padding(top = 2.dp)) {
 		UiText(
-			text = stringResource(R.string.signature_release_notes),
+			text = title ?: stringResource(R.string.signature_release_notes),
 			style = UiTextStyle.Tiny,
 			color = colors.secondaryText
 		)

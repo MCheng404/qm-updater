@@ -2,10 +2,9 @@ package com.qm.updater.ui.frontend
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.qm.updater.ui.theme.AccentSource
 import com.qm.updater.ui.theme.ThemePref
-import com.qm.updater.ui.theme.isPureBlackTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -128,11 +127,16 @@ class AppearanceConfigTest {
 	}
 
 	@Test
-	fun `only pure black preference reports amoled theme`() {
-		assertTrue(isPureBlackTheme(ThemePref.DARK_PURE))
-		assertFalse(isPureBlackTheme(ThemePref.SYSTEM))
-		assertFalse(isPureBlackTheme(ThemePref.DARK))
-		assertFalse(isPureBlackTheme(ThemePref.LIGHT))
-		assertFalse(isPureBlackTheme(ThemePref.DYNAMIC))
+	fun `theme and accent source normalize legacy and out of range values`() {
+		assertEquals(ThemePref.SYSTEM, ThemePref.normalize(3))
+		assertEquals(ThemePref.SYSTEM, ThemePref.normalize(4))
+		assertEquals(ThemePref.DARK, ThemePref.normalize(ThemePref.DARK))
+		assertEquals(ThemePref.LIGHT, ThemePref.normalize(ThemePref.LIGHT))
+		assertEquals(ThemePref.SYSTEM, ThemePref.normalize(-1))
+		assertEquals(ThemePref.SYSTEM, ThemePref.normalize(99))
+		assertEquals(AccentSource.APP_BACKGROUND, AccentSource.normalize(-1))
+		assertEquals(AccentSource.SYSTEM, AccentSource.normalize(1))
+		assertEquals(AccentSource.CUSTOM, AccentSource.normalize(2))
+		assertEquals(AccentSource.CUSTOM, AccentSource.normalize(9))
 	}
 }

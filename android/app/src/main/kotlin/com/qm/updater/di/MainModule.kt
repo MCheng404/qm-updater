@@ -342,7 +342,7 @@ val mainModule = module {
 
 	viewModel { MainViewModel(get(), get(), get()) }
 
-	viewModel { AboutViewModel(get()) }
+	viewModel { AboutViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
 	viewModel { AppsViewModel(get(), get(), get()) }
 

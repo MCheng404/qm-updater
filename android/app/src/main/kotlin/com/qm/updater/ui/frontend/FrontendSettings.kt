@@ -209,7 +209,8 @@ fun UiSliderRow(
 	summary: String? = null,
 	valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
 	steps: Int = 0,
-	enabled: Boolean = true
+	enabled: Boolean = true,
+	onValueChangeFinished: (() -> Unit)? = null
 ) {
 	when (LocalUiFrontend.current) {
 		UiFrontend.MIUIX -> SliderPreference(
@@ -220,7 +221,8 @@ fun UiSliderRow(
 			valueRange = valueRange,
 			steps = steps,
 			enabled = enabled,
-			modifier = modifier
+			modifier = modifier,
+			onValueChangeFinished = onValueChangeFinished
 		)
 
 		UiFrontend.LIQUID_GLASS -> Column(modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -239,7 +241,8 @@ fun UiSliderRow(
 				onValueChange = onValueChange,
 				modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
 				valueRange = valueRange,
-				enabled = enabled
+				enabled = enabled,
+				onValueChangeFinished = onValueChangeFinished
 			)
 		}
 	}

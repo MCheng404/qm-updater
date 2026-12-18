@@ -91,15 +91,12 @@ import com.qm.updater.ui.frontend.UiNote
 import com.qm.updater.ui.frontend.UiSectionTitle
 import com.qm.updater.ui.frontend.UiSliderRow
 import com.qm.updater.ui.frontend.UiSwitchRow
-import com.qm.updater.ui.theme.LocalPureBlackTheme
-import com.qm.updater.ui.theme.PureBlack
 import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextStyle
 import com.qm.updater.ui.frontend.frontendColors
 import com.qm.updater.ui.theme.ThemePref
 import com.qm.updater.util.ShizukuShell
 import com.qm.updater.ui.theme.isDarkTheme
-import com.qm.updater.ui.theme.isPureBlackTheme
 import com.qm.updater.viewmodel.SettingsViewModel
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -225,19 +222,15 @@ fun OnboardingScreen(
 private fun OnboardingBackdrop(theme: Int) {
 	when (LocalUiFrontend.current) {
 		UiFrontend.MIUIX -> {
-			if (LocalUiBackground.current.isCustom) {
-				AppBackgroundLayer(Modifier.fillMaxSize())
-			} else {
-				val pureBlack = LocalPureBlackTheme.current
-				val surface = if (pureBlack) PureBlack else MiuixTheme.colorScheme.surface
-				Box(Modifier.fillMaxSize().background(surface))
-			}
+			AppBackgroundLayer(
+				dark = isDarkTheme(theme),
+				modifier = Modifier.fillMaxSize()
+			)
 		}
 
 		UiFrontend.LIQUID_GLASS -> {
 			AppBackdropLayer(
 				dark = isDarkTheme(theme),
-				pureBlack = isPureBlackTheme(theme),
 				modifier = Modifier.fillMaxSize()
 			)
 		}
@@ -441,11 +434,9 @@ private fun UiStep(viewModel: SettingsViewModel, state: SettingsSnapshot) {
 			items = listOf(
 				stringResource(R.string.theme_system),
 				stringResource(R.string.theme_dark),
-				stringResource(R.string.theme_light),
-				stringResource(R.string.theme_dynamic),
-				stringResource(R.string.theme_dark_pure)
+				stringResource(R.string.theme_light)
 			),
-			selectedIndex = state.theme.coerceIn(ThemePref.SYSTEM, ThemePref.DARK_PURE),
+			selectedIndex = ThemePref.normalize(state.theme),
 			onSelectedIndexChange = viewModel::setTheme
 		)
 		UiSwitchRow(
@@ -780,13 +771,11 @@ private fun DoneStep(state: SettingsSnapshot) {
 		}
 	)
 	val themeLabel = stringResource(
-		when (state.theme) {
-			1 -> R.string.theme_dark
-			2 -> R.string.theme_light
-			3 -> R.string.theme_dynamic
-			4 -> R.string.theme_dark_pure
-			else -> R.string.theme_system
-		}
+		when (ThemePref.normalize(state.theme)) {
+				ThemePref.DARK -> R.string.theme_dark
+				ThemePref.LIGHT -> R.string.theme_light
+				else -> R.string.theme_system
+			}
 	)
 	val startLabel = stringResource(
 		when (state.startScreen) {

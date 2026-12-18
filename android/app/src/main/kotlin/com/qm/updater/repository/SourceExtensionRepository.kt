@@ -5,6 +5,7 @@ import android.util.Log
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.qm.updater.data.extension.BuiltinExtensions
 import com.qm.updater.data.extension.ExtensionEndpoint
 import com.qm.updater.data.extension.InstalledSourceExtension
 import com.qm.updater.data.extension.JsonPaths
@@ -96,25 +97,32 @@ class SourceExtensionRepository(
     )
 
     private val catalogCache = ConcurrentHashMap<String, CachedCatalog>()
+    private val builtinRunner by lazy { BuiltinExtensionRunner(client) }
+    private val builtinIds = BuiltinExtensions.all.mapTo(HashSet()) { it.id }
 
     fun extensions(): StateFlow<List<InstalledSourceExtension>> = store.extensions()
 
     // ---------------- 管理 ----------------
 
     fun installFromJson(rawJson: String): Result<InstalledSourceExtension> =
-        SourceExtensionParser.parse(rawJson).mapCatching { manifest -> store.upsert(manifest) }
+        SourceExtensionParser.parse(rawJson).mapCatching { manifest ->
+            require(manifest.id !in builtinIds) { "Builtin extension id is reserved: ${manifest.id}" }
+            store.upsert(manifest)
+        }
 
     suspend fun installFromUrl(rawUrl: String): Result<InstalledSourceExtension> = runCatching {
         val url = SourceExtensionParser.normalizeManifestUrl(rawUrl)
             ?: throw IllegalArgumentException("Invalid HTTP(S) URL")
         val text = fetchText(url, "GET", emptyMap(), "")
         val parsed = SourceExtensionParser.parse(text).getOrThrow()
+        require(parsed.id !in builtinIds) { "Builtin extension id is reserved: ${parsed.id}" }
         store.upsert(parsed, sourceUrl = url)
     }
 
     suspend fun refresh(id: String): Result<InstalledSourceExtension> = runCatching {
         val existing = store.extensions().value.firstOrNull { it.id == id }
             ?: throw IllegalArgumentException("Extension not found")
+        require(!existing.builtin) { "Builtin extension cannot be refreshed" }
         val url = existing.sourceUrl.trim()
         if (url.isEmpty()) throw IllegalArgumentException("Extension has no remote URL")
         val text = fetchText(url, "GET", emptyMap(), "")
@@ -129,6 +137,9 @@ class SourceExtensionRepository(
         catalogCache.keys.filter { it.startsWith("$id@") }.forEach { catalogCache.remove(it) }
         return store.remove(id)
     }
+
+    /** 恢复被删除的内置扩展示例。 */
+    fun restoreBuiltins(): Boolean = store.restoreBuiltins()
 
     // ---------------- 运行时：更新检查 ----------------
 
@@ -154,6 +165,7 @@ class SourceExtensionRepository(
         extension: InstalledSourceExtension,
         apps: List<AppInstalled>
     ): List<AppUpdate> {
+        if (extension.builtin) return emptyList()
         if (apps.isEmpty()) return emptyList()
         val manifest = extension.manifest
         val installedByPackage = apps.associateBy { it.packageName }
@@ -228,6 +240,7 @@ class SourceExtensionRepository(
     private suspend fun fetchSearch(extension: InstalledSourceExtension, rawQuery: String): List<AppUpdate> {
         val query = SearchQuery.parse(rawQuery)
         if (query.isBlank) return emptyList()
+        if (extension.builtin) return builtinRunner.search(extension, query).take(MAX_SEARCH_RESULTS)
         val manifest = extension.manifest
         return when {
             manifest.search != null -> {

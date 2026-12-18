@@ -17,6 +17,10 @@ data class DownloadSpec(
 	val connections: Int = DEFAULT_CONNECTIONS,
 	/** 前台（用户可感知，可占用更多并发配额）还是后台（MCP/静默安装）。 */
 	val foreground: Boolean = true,
+	/** 下载最终直链时需要额外携带的请求头（网盘解析后的 Referer / Cookie 等）。 */
+	val headers: Map<String, String> = emptyMap(),
+	/** 稳定键（网盘直链会过期，续传键仍使用原始分享页地址）。为空时退回 [url]。 */
+	val cacheKey: String = "",
 ) {
 
 	/**
@@ -25,7 +29,10 @@ data class DownloadSpec(
 	 * 不能用完整 URL 做文件名（长度超限、含 `/` `?` 等非法字符），也不能用 hashCode
 	 * （32 位碰撞概率在几十个下载项上虽低，但碰撞意味着污染别人的半成品文件）。
 	 */
-	val key: String by lazy { urlKey(url) }
+	val key: String by lazy { urlKey(cacheKey.ifBlank { url }) }
+
+	/** 续传分段校验使用的稳定身份：网盘直链刷新后仍能复用半成品。 */
+	val identity: String get() = cacheKey.ifBlank { url }
 
 	companion object {
 		const val DEFAULT_CONNECTIONS = 4

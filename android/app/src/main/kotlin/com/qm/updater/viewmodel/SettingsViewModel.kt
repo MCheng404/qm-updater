@@ -164,12 +164,39 @@ class SettingsViewModel(
 		extensionRepository.setEnabled(id, enabled)
 	}
 
+	fun cloudCookieQuark(): String = prefs.cloudCookieQuark.get()
+
+	fun cloudCookieBaidu(): String = prefs.cloudCookieBaidu.get()
+
+	fun cloudCookiePan123(): String = prefs.cloudCookiePan123.get()
+
+	/** 保存网盘直链解析使用的登录 Cookie；留空即清除。 */
+	fun saveCloudCookies(quark: String, baidu: String, pan123: String) {
+		put {
+			prefs.cloudCookieQuark.put(quark.trim())
+			prefs.cloudCookieBaidu.put(baidu.trim())
+			prefs.cloudCookiePan123.put(pan123.trim())
+		}
+		snackBar.snackBar(viewModelScope, stringer.get(com.qm.updater.R.string.cloud_cookies_saved))
+	}
+
 	fun removeExtension(id: String) {
 		if (extensionRepository.remove(id)) {
 			extensionOperation.value = ExtensionOperation()
 			snackBar.snackBar(
 				viewModelScope,
 				stringer.get(com.qm.updater.R.string.extensions_removed)
+			)
+		}
+	}
+
+	/** 恢复被删除的内置扩展示例。 */
+	fun restoreBuiltinExtensions() {
+		if (extensionRepository.restoreBuiltins()) {
+			extensionOperation.value = ExtensionOperation()
+			snackBar.snackBar(
+				viewModelScope,
+				stringer.get(com.qm.updater.R.string.extensions_builtin_restored)
 			)
 		}
 	}
@@ -332,8 +359,13 @@ class SettingsViewModel(
 	/** 更新卡片来源列表始终展开：即时生效并持久化，默认关闭。 */
 	fun setUpdateSourcesAlwaysExpanded(v: Boolean) = put { prefs.updateSourcesAlwaysExpanded.put(v) }
 
-	/** 界面背景样式：0 = 默认，1 = 纯色，2 = 自定义图片。 */
+	/** 界面背景样式：0 = 动态壁纸（默认），1 = 纯色，2 = 自定义图片。 */
 	fun setBackgroundStyle(value: Int) = put { prefs.backgroundStyle.put(value.coerceIn(0, 2)) }
+
+	/** 动态壁纸风格（0..4）。 */
+	fun setBackgroundDynamicStyle(value: Int) = put {
+		prefs.backgroundDynamicStyle.put(value.coerceIn(0, 4))
+	}
 
 	/** 纯色背景 ARGB 颜色。 */
 	fun setBackgroundSolidColor(argb: Int) = put { prefs.backgroundSolidColor.put(argb) }
@@ -347,8 +379,16 @@ class SettingsViewModel(
 	/** 卡片与面板不透明度（30..100）。 */
 	fun setCardOpacity(value: Int) = put { prefs.cardOpacity.put(value.coerceIn(30, 100)) }
 
-	/** 主题强调色 ARGB（动态取色主题下不生效）。 */
-	fun setAccentColor(argb: Int) = put { prefs.accentColor.put(argb) }
+	/** 强调色来源：0 = 当前应用背景（默认），1 = 系统壁纸，2 = 自定义强调色。 */
+	fun setAccentSource(value: Int) = put {
+		prefs.accentSource.put(com.qm.updater.ui.theme.AccentSource.normalize(value))
+	}
+
+	/** 自定义强调色 ARGB（仅在强调色来源为自定义时生效）。 */
+	fun setAccentColor(argb: Int) = put {
+		prefs.accentSource.put(com.qm.updater.ui.theme.AccentSource.CUSTOM)
+		prefs.accentColor.put(argb)
+	}
 
 	/** 字体缩放（80..140%）。 */
 	fun setFontScale(value: Int) = put {
@@ -835,11 +875,13 @@ class SettingsViewModel(
 		updateSourcesAlwaysExpanded = prefs.updateSourcesAlwaysExpanded.get(),
 		onboardingCompleted = prefs.onboardingCompleted.get(),
 		backgroundStyle = prefs.backgroundStyle.get(),
+		backgroundDynamicStyle = prefs.backgroundDynamicStyle.get(),
 		backgroundSolidColor = prefs.backgroundSolidColor.get(),
 		backgroundImageUri = prefs.backgroundImageUri.get(),
 		backgroundDim = prefs.backgroundDim.get(),
 		cardOpacity = prefs.cardOpacity.get(),
 		accentColor = prefs.accentColor.get(),
+		accentSource = prefs.accentSource.get(),
 		fontScale = prefs.fontScale.get(),
 		topBarBlurRadius = prefs.topBarBlurRadius.get(),
 		dockBlurRadius = prefs.dockBlurRadius.get(),

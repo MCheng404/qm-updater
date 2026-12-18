@@ -35,6 +35,13 @@ import retrofit2.HttpException
 import kotlin.time.Duration.Companion.milliseconds
 
 
+/** 应用自身更新检查结果（与「已安装应用列表」的更新扫描分离，用于关于页与启动弹窗）。 */
+sealed interface SelfUpdateCheckResult {
+    data class Available(val update: AppUpdate, val latestVersion: String) : SelfUpdateCheckResult
+    data class UpToDate(val latestVersion: String) : SelfUpdateCheckResult
+    data class NoCompatibleAsset(val latestVersion: String) : SelfUpdateCheckResult
+}
+
 class GitHubRepository(
     private val service: GitHubService,
     private val prefs: Prefs,
@@ -147,17 +154,46 @@ class GitHubRepository(
     }
 
     /**
-     * 自身更新。
+     * 主动检查本应用是否有新版本（关于页「检查版本 / 更新版本」与启动更新弹窗使用）。
      *
-     * 原来查的是**上游** rumboalla/apkupdater —— 那是电脑端那条线，与安卓端无关
-     * （用户明确要求不要再查那边，那边已另行修复）。
-     * 现在改为查**本项目自己的安卓发布**：`MCheng404/qm-updater`（android/ 子目录）里的 `app-v*` 标签。
-     *
-     * 标签形如 `app-v3.2.0`，**不含 versionCode**，所以不能沿用上游那套
-     * `getVersions("1.2.3 (52)")` 的解析，也不能用 versionCode 判新旧 ——
-     * 改用版本名做语义比较。版本护栏 `isRealUpgrade` 同样以版本名为主判定，
-     * 因此 versionCode 填 0 不会被误杀。
+     * 自身更新查询的是**本项目自己的安卓发布**：`MCheng404/qm-updater`，
+     * 兼容 `app-vX.Y.Z` 与当前 CI 使用的 `vX.Y.Z` 标签。发布标签不含 versionCode，
+     * 因此按版本名做语义比较；这里不吞异常，并由调用方明确区分「已是最新」「发现新版本」
+     * 与「存在新版本但没有适配当前 ABI 的安装包」，以便在界面给出准确反馈。
      */
+    suspend fun checkSelfUpdate(): SelfUpdateCheckResult {
+        val releases = fetchReleases(SELF_REPO_OWNER, SELF_REPO_NAME)
+            .filter { isSelfTag(it.tag_name) }
+            .filter { filterPreRelease(it) }
+            .filter { findApkAsset(it.assets).isNotEmpty() }
+            .mapNotNull { release -> parseSelfVersion(release.tag_name)?.let { release to it } }
+        val latest = releases.maxByOrNull { it.second }
+            ?: return SelfUpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
+        val (release, remoteVersion) = latest
+        val current = BuildConfig.VERSION_NAME
+        val newer = runCatching { remoteVersion > Version(current) }.getOrDefault(false)
+        if (!newer) {
+            return SelfUpdateCheckResult.UpToDate(remoteVersion.toString())
+        }
+        val asset = ApkAbiSelector.select(release.assets, Build.SUPPORTED_ABIS.toList())
+            ?: return SelfUpdateCheckResult.NoCompatibleAsset(remoteVersion.toString())
+        return SelfUpdateCheckResult.Available(
+            update = AppUpdate(
+                name = App.instance.getString(R.string.app_name),
+                packageName = BuildConfig.APPLICATION_ID,
+                version = remoteVersion.toString(),
+                oldVersion = current,
+                versionCode = 0L,
+                oldVersionCode = BuildConfig.VERSION_CODE.toLong(),
+                source = GitHubSource,
+                link = Link.Url(asset.browser_download_url, asset.size),
+                whatsNew = release.body
+            ),
+            latestVersion = remoteVersion.toString()
+        )
+    }
+
+    /** 更新扫描流程中的自身条目检查（把自身更新并入更新页列表，异常静默为空）。 */
     private fun selfCheck() = flow {
         val releases = fetchReleases(SELF_REPO_OWNER, SELF_REPO_NAME)
             .filter { isSelfTag(it.tag_name) }

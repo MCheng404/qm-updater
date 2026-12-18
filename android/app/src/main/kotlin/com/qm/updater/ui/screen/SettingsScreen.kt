@@ -264,8 +264,6 @@ private fun themeLabel(theme: Int): String = stringResource(
 	when (theme) {
 		1 -> R.string.theme_dark
 		2 -> R.string.theme_light
-		3 -> R.string.theme_dynamic
-		4 -> R.string.theme_dark_pure
 		else -> R.string.theme_system
 	}
 )

@@ -53,6 +53,12 @@
     <string name="frequency">Frequency</string>
     <string name="theme">Theme</string>
     <string name="theme_system">System</string>
+    <string name="accent_source_title">Color source</string>
+    <string name="accent_source_summary">App background follows your dynamic wallpaper, solid color or custom image.</string>
+    <string name="accent_source_background">Current app background</string>
+    <string name="accent_source_system">System wallpaper (Material You)</string>
+    <string name="accent_source_custom">Custom accent color</string>
+    <string name="accent_source_note">Dynamic color is an independent setting and defaults to the current app background. System wallpaper color requires Android 12+ and falls back to the app background below that.</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
     <string name="about_github">View source, report issues, or help translate.</string>
@@ -237,6 +243,39 @@
     <string name="about_tagline">Open-source app updater for Android</string>
     <string name="about_description">Aggregates app stores and official download links, with dual frontends, signature checks, and multi-threaded downloads.</string>
     <string name="about_section_app_info">App info</string>
+    <string name="about_section_update">App update</string>
+    <string name="about_check_version">Check version</string>
+    <string name="about_update_version">Update version</string>
+    <string name="about_check_version_summary">Check whether a newer version is available</string>
+    <string name="about_check_version_checking">Checking for updates…</string>
+    <string name="about_check_version_up_to_date">Already up to date (%1$s)</string>
+    <string name="about_check_version_available">New version %1$s available</string>
+    <string name="about_check_version_no_asset">Version %1$s has no package for this device</string>
+    <string name="about_check_version_failed">Check failed, tap to retry</string>
+    <string name="about_update_version_summary">Open the update dialog and view release notes</string>
+    <string name="about_update_version_available">Version %1$s is ready — view changelog and update</string>
+    <string name="about_update_version_installing">Updating to %1$s…</string>
+    <string name="about_update_version_paused">Update to %1$s paused</string>
+    <string name="about_update_version_checking">Checking for updates…</string>
+    <string name="about_update_version_up_to_date">Already on the latest version</string>
+    <string name="self_update_dialog_title">New version %1$s</string>
+    <string name="self_update_dialog_summary">Current %1$s → %2$s</string>
+    <string name="self_update_changelog">What\'s new</string>
+    <string name="self_update_no_changelog">This release does not include release notes.</string>
+    <string name="self_update_package_size">Package size: %1$s</string>
+    <string name="self_update_now">Update now</string>
+    <string name="self_update_later">Later</string>
+    <string name="self_update_downloading">Downloading…</string>
+    <string name="self_update_downloading_progress">Downloading %1$d%%</string>
+    <string name="self_update_downloading_bytes">Downloading %1$d%% · %2$s / %3$s</string>
+    <string name="self_update_downloading_unknown">Downloading… · %1$s</string>
+    <string name="self_update_installing">Installing…</string>
+    <string name="self_update_installing_progress">Installing %1$d%%</string>
+    <string name="self_update_paused">Download paused — tap Continue to resume</string>
+    <string name="self_update_found">New version %1$s available</string>
+    <string name="self_update_up_to_date">Already up to date (%1$s)</string>
+    <string name="self_update_no_asset">Version %1$s has no package for this device</string>
+    <string name="self_update_failed">Failed to check for updates: %1$s</string>
     <string name="about_section_links">Project &amp; links</string>
     <string name="about_section_refs">Open-source references</string>
     <string name="about_refs_summary">Third-party components, system APIs, and reference projects used by this app (%1$d total). Repository descriptions are shown verbatim; tap an item to open its page.</string>
@@ -251,9 +290,7 @@
     <string name="shizuku_disabled">Disabled</string>
 
     <!-- Theme -->
-    <string name="theme_dynamic">Material You (system)</string>
-    <string name="theme_dark_pure">Pure black (AMOLED)</string>
-
+    
     <!-- App list and refresh states -->
     <string name="refreshing_apps">Refreshing installed apps…</string>
     <string name="refreshing_updates">Checking for updates…</string>
@@ -303,6 +340,24 @@
     <string name="alarm_on_summary">On · %1$02d:00</string>
     <string name="alarm_off_summary">Off</string>
     <string name="mcp_running_summary">Running · %1$s:%2$d</string>
+    <string name="mcp_starting_summary">Starting service on port %1$d…</string>
+    <string name="mcp_stopped_summary">Turn on the service to listen on a local port; connect from your PC with ADB forwarding.</string>
+    <string name="mcp_lan_badge">LAN</string>
+    <string name="mcp_connection_group">Connection</string>
+    <string name="mcp_endpoint_label">MCP endpoint (HTTP JSON-RPC)</string>
+    <string name="mcp_endpoint_hint">GET for health check, POST for JSON-RPC requests</string>
+    <string name="mcp_adb_command_label">ADB port forward command</string>
+    <string name="mcp_adb_command_hint">Run this first, then point your MCP client at the endpoint above</string>
+    <string name="mcp_connection_note">Loopback access works without a token; once LAN access is enabled, every request must carry the access token.</string>
+    <string name="mcp_lan_token_hint">LAN access is enabled: clients must send the access token.</string>
+    <string name="mcp_copy">Copy</string>
+    <string name="mcp_capabilities_group">Available tools</string>
+    <string name="mcp_capability_updates_title">Scan &amp; list updates</string>
+    <string name="mcp_capability_updates_summary">Scan installed apps and list pending updates with multi-source results merged into one entry.</string>
+    <string name="mcp_capability_install_title">Install updates</string>
+    <string name="mcp_capability_install_summary">Install an update by package name or recommended source through Root, ADB or system confirmation.</string>
+    <string name="mcp_capability_diagnostics_title">Sources &amp; diagnostics</string>
+    <string name="mcp_capability_diagnostics_summary">List or toggle update sources, check Root status and read recent logs.</string>
     <string name="appearance_summary">Theme: %1$s</string>
     <string name="install_done">Installation complete</string>
     <string name="install_failure_named">%1$s failed to install</string>
@@ -382,7 +437,7 @@
     <!-- Background and opacity -->
     <string name="background_group">Background and opacity</string>
     <string name="background_style">Background style</string>
-    <string name="background_style_default">Default wallpaper</string>
+    <string name="background_style_default">Dynamic wallpaper</string>
     <string name="background_style_solid">Solid color</string>
     <string name="background_style_image">Custom image</string>
     <string name="background_color_title">Background color</string>
@@ -397,12 +452,24 @@
     <string name="background_dim_value">%1$d%%</string>
     <string name="card_opacity">Card opacity</string>
     <string name="card_opacity_value">%1$d%%</string>
-    <string name="background_note">Background and opacity apply instantly on both frontends. Images are accessed through the system file picker.</string>
+    <string name="background_note">Background and opacity apply instantly on both frontends. Dynamic wallpapers are rendered live in code; images are accessed through the system file picker.</string>
+    <string name="dynamic_wallpaper_group">Dynamic wallpaper</string>
+    <string name="dynamic_wallpaper_aurora">Aurora Drift</string>
+    <string name="dynamic_wallpaper_aurora_desc">Soft aurora light drifting</string>
+    <string name="dynamic_wallpaper_nebula">Nebula Drift</string>
+    <string name="dynamic_wallpaper_nebula_desc">Nebula clouds and twinkling stars</string>
+    <string name="dynamic_wallpaper_tide">Tidal Waves</string>
+    <string name="dynamic_wallpaper_tide_desc">Layered waves rolling slowly</string>
+    <string name="dynamic_wallpaper_sunset">Dusk Glow</string>
+    <string name="dynamic_wallpaper_sunset_desc">Glowing sun and hill silhouettes</string>
+    <string name="dynamic_wallpaper_bokeh">Floating Bokeh</string>
+    <string name="dynamic_wallpaper_bokeh_desc">Glowing orbs drifting upward</string>
+    <string name="wallpaper_softness_value">%1$d%%</string>
+    <string name="dynamic_wallpaper_note">Rendered live in code and shared by both frontends. Intensity controls opacity; softening controls glow falloff. Pure black themes stay pure black.</string>
 
     <!-- Advanced appearance: accent, font, blur, glass -->
-    <string name="appearance_accent_color_title">Accent color</string>
-    <string name="appearance_accent_color_note">Accent color applies to Miuix and to Liquid Glass in non-dynamic themes; dynamic color follows the system wallpaper.</string>
-    <string name="theme_dynamic_fallback_note">Dynamic color requires Android 12+. This device falls back to the custom accent color above.</string>
+    <string name="appearance_accent_color_title">Custom accent color</string>
+    <string name="theme_dynamic_fallback_note">System dynamic color requires Android 12+. This device falls back to the app background color.</string>
     <string name="appearance_font_scale">Font scale</string>
     <string name="appearance_icon_corner">App icon corner radius</string>
     <string name="appearance_percent_value">%1$d%%</string>
@@ -416,15 +483,18 @@
     <string name="blur_quality_balanced">Balanced</string>
     <string name="blur_quality_high">High quality</string>
     <string name="blur_note">Applies to the Miuix frontend’s blurred top and bottom bars. Higher blur quality uses more GPU.</string>
-    <string name="ui_group_glass">Liquid Glass and wallpaper</string>
+    <string name="ui_group_glass">Liquid Glass</string>
     <string name="glass_card_intensity">Glass card tint density</string>
-    <string name="wallpaper_intensity">Aurora wallpaper intensity</string>
-    <string name="wallpaper_blur_radius">Aurora wallpaper blur radius</string>
-    <string name="glass_note">Applies to the Liquid Glass frontend. Wallpaper blur requires GPU acceleration and Android 12+.</string>
+    <string name="wallpaper_intensity">Dynamic wallpaper intensity</string>
+    <string name="wallpaper_blur_radius">Dynamic wallpaper softening</string>
+    <string name="glass_note">Applies to the glass card tint of the Liquid Glass frontend.</string>
     <string name="source_official">Official websites</string>
     <string name="official_sites_group">Official sites</string>
     <string name="official_sites_presets_note">Built-in adapters are ready to use. Search by app name, package name, or official URL to fetch the latest APK.</string>
     <string name="official_sites_presets_builtin">Built-in adapters: %1$s</string>
+    <string name="official_sites_presets_count">%1$d built in</string>
+    <string name="official_site_form_title">Site details</string>
+    <string name="official_site_form_hint">URL is required; name and package can be left blank</string>
     <string name="official_site_default_name">Official app</string>
     <string name="official_sites_custom_group">Custom official sites</string>
     <string name="official_sites_add_group">Add official site</string>
@@ -433,7 +503,7 @@
     <string name="official_site_url">Official site URL (e.g. https://example.com/download)</string>
     <string name="official_site_add">Add site</string>
     <string name="official_site_invalid_url">Invalid URL. Enter a full http/https address such as https://example.com</string>
-    <string name="official_site_remove_hint">Tap to remove</string>
+    <string name="official_site_remove_hint">Remove site</string>
     <string name="official_sites_note">The generic parser looks for APK links in pages and scripts. If the package or version cannot be read before download, the card shows “Identify after download” and fills them in after the APK is downloaded.</string>
     <string name="official_version_pending">Identify after download</string>
     <string name="signature_official_url">Official site</string>
@@ -570,19 +640,36 @@
 
     <!-- Source extensions -->
     <string name="settings_extensions">Source extensions</string>
+    <string name="extensions_overview_title">Extension overview</string>
     <string name="extensions_summary">%1$d of %2$d enabled · custom or remote sources</string>
+    <string name="extensions_stat_installed">%1$d installed</string>
+    <string name="extensions_stat_enabled">%1$d enabled</string>
+    <string name="extensions_stat_remote">%1$d remote</string>
     <string name="extensions_installed">Installed extensions</string>
+    <string name="extensions_empty_title">No extensions installed</string>
     <string name="extensions_empty">No extensions yet. Pull a manifest URL or paste JSON below.</string>
+    <string name="extensions_source_local">local JSON</string>
+    <string name="extensions_error_title">Operation failed</string>
     <string name="extension_source_remote">remote</string>
+    <string name="extension_source_builtin">built-in demo</string>
+    <string name="cloud_cookies_title">Cloud drive direct links</string>
+    <string name="cloud_cookies_hint">Optional: Quark / Baidu / 123pan require a login Cookie for some files. Export the Cookie from the browser and paste it here.</string>
+    <string name="cloud_cookie_quark">Quark Cloud Cookie</string>
+    <string name="cloud_cookie_baidu">Baidu Pan Cookie (BDUSS)</string>
+    <string name="cloud_cookie_pan123">123pan Cookie</string>
+    <string name="cloud_cookies_save">Save cookies</string>
+    <string name="cloud_cookies_saved">Cloud drive cookies saved</string>
     <string name="extension_refresh">Refresh</string>
     <string name="extension_refreshing">Refreshing…</string>
     <string name="extension_remove">Remove</string>
     <string name="extensions_add_title">Add extension</string>
     <string name="extensions_url_group">Pull from URL</string>
+    <string name="extensions_url_hint">Paste a remote manifest URL to pull and install</string>
     <string name="extensions_url_label">Manifest URL</string>
     <string name="extensions_pull">Pull and install</string>
     <string name="extensions_pulling">Pulling…</string>
     <string name="extensions_json_group">Write JSON</string>
+    <string name="extensions_json_hint">Declarative JSON manifest; no code is executed</string>
     <string name="extensions_json_label">Extension manifest (JSON)</string>
     <string name="extensions_json_example">Fill example</string>
     <string name="extensions_json_save">Validate and save</string>
@@ -594,6 +681,9 @@
     <string name="extensions_advanced_note">Extensions share the network settings of built-in sources. Only install or pull manifests you trust.</string>
     <string name="extensions_saved">Extension “%1$s” saved</string>
     <string name="extensions_removed">Extension removed</string>
+    <string name="extensions_builtin_restore_title">Restore built-in examples</string>
+    <string name="extensions_builtin_restore_summary">Show %1$d deleted built-in example(s) again (off by default)</string>
+    <string name="extensions_builtin_restored">Built-in examples restored</string>
     <string name="extensions_pulled">Extension “%1$s” installed</string>
     <string name="extensions_refreshed">Extension “%1$s” refreshed</string>
     <string name="extensions_unknown_error">Unknown error</string>
