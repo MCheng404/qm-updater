@@ -2,31 +2,56 @@ package com.qm.updater.ui.screen
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text as ComposeText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
 import com.qm.updater.data.ui.SettingsRoute
 import com.qm.updater.domain.RequestDeviceProfile
 import com.qm.updater.ui.component.SettingsSubPage
+import com.qm.updater.ui.frontend.FrontendColors
 import com.qm.updater.ui.frontend.LocalSettingsListState
+import com.qm.updater.ui.frontend.LocalUiFrontend
 import com.qm.updater.ui.frontend.UiArrowRow
+import com.qm.updater.ui.frontend.UiFrontend
 import com.qm.updater.ui.frontend.UiGroup
 import com.qm.updater.ui.frontend.UiNote
 import com.qm.updater.ui.frontend.UiSectionTitle
@@ -38,6 +63,7 @@ import com.qm.updater.ui.frontend.frontendColors
 import com.qm.updater.util.AppLog
 import com.qm.updater.util.RequestDeviceInfo
 import com.qm.updater.viewmodel.SettingsViewModel
+import io.github.neoruaa.glasmio.core.LocalGlassColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -263,58 +289,205 @@ fun DeveloperSettingsPage(
 
 			if (showLogs) {
 				item(key = "developer-log-panel") {
-					UiGroup {
-						Column(
-							modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-							verticalArrangement = Arrangement.spacedBy(6.dp)
-						) {
-							if (logs.isEmpty()) {
-								UiText(
-									text = stringResource(R.string.developer_logs_empty),
-									style = UiTextStyle.Caption,
-									color = colors.secondaryText
-								)
-							} else {
-								logs.forEach { line ->
-									UiText(
-										text = line,
-										style = UiTextStyle.Tiny,
-										color = colors.secondaryText
-									)
-								}
-							}
-							Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-								UiTextButton(
-									text = stringResource(R.string.developer_logs_refresh),
-									onClick = { logs = AppLog.recent(MAX_VISIBLE_LOGS) }
-								)
-								UiTextButton(
-									text = stringResource(R.string.developer_logs_copy),
-									onClick = { vm.copyToClipboard(vm.buildLogExport()) },
-									enabled = logs.isNotEmpty()
-								)
-								UiTextButton(
-									text = stringResource(R.string.developer_logs_export),
-									onClick = {
-										val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.getDefault()).format(Date())
-										exportLogLauncher.launch("qm-updater-log-$stamp.txt")
-									}
-								)
-								UiTextButton(
-									text = stringResource(R.string.developer_logs_clear),
-									onClick = {
-										AppLog.clear()
-										logs = emptyList()
-									},
-									enabled = logs.isNotEmpty()
-								)
-							}
+					DeveloperLogPanel(
+						logs = logs,
+						onRefresh = { logs = AppLog.recent(MAX_VISIBLE_LOGS) },
+						onCopy = { vm.copyToClipboard(vm.buildLogExport()) },
+						onExport = {
+							val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.getDefault()).format(Date())
+							exportLogLauncher.launch("qm-updater-log-$stamp.txt")
+						},
+						onClear = {
+							AppLog.clear()
+							logs = emptyList()
 						}
-					}
+					)
 				}
 			}
 		}
 	}
+}
+
+private val LOG_LINE_REGEX = Regex(
+	"""^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) (\[[^\]]+\]) ?(.*)$"""
+)
+
+/**
+ * 最近业务日志面板。
+ *
+ * 双风格适配：
+ *  - Miuix：使用主题 secondaryContainer 内嵌日志井 + 圆角卡片；
+ *  - Liquid Glass：使用半透明磨砂日志井 + 细白描边，与玻璃卡片层次一致。
+ * 日志正文采用等宽字体、时间/标签分色，并限制最大高度内部滚动，避免长日志撑满整页。
+ */
+@Composable
+private fun DeveloperLogPanel(
+	logs: List<String>,
+	onRefresh: () -> Unit,
+	onCopy: () -> Unit,
+	onExport: () -> Unit,
+	onClear: () -> Unit
+) {
+	val colors = frontendColors()
+	val glass = LocalGlassColors.current
+	val isGlass = LocalUiFrontend.current == UiFrontend.LIQUID_GLASS
+	val scrollState = rememberScrollState()
+
+	LaunchedEffect(logs) {
+		scrollState.scrollTo(Int.MAX_VALUE)
+	}
+
+	UiGroup {
+		Column(
+			modifier = Modifier
+				.fillMaxWidth()
+				.padding(horizontal = 14.dp, vertical = 12.dp),
+			verticalArrangement = Arrangement.spacedBy(10.dp)
+		) {
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				Column(modifier = Modifier.weight(1f)) {
+					Row(
+						verticalAlignment = Alignment.CenterVertically,
+						horizontalArrangement = Arrangement.spacedBy(7.dp)
+					) {
+						Box(
+							modifier = Modifier
+								.size(8.dp)
+								.clip(CircleShape)
+								.background(if (logs.isEmpty()) colors.divider else colors.primary)
+						)
+						UiText(
+							text = stringResource(R.string.developer_logs_panel_title),
+							style = UiTextStyle.Label,
+							color = colors.onSurface
+						)
+					}
+					UiText(
+						text = stringResource(R.string.developer_logs_panel_meta, logs.size),
+						style = UiTextStyle.Caption,
+						color = colors.secondaryText
+					)
+				}
+				UiTextButton(
+					text = stringResource(R.string.developer_logs_refresh),
+					onClick = onRefresh
+				)
+			}
+
+			val wellShape = RoundedCornerShape(16.dp)
+			val wellModifier = when (LocalUiFrontend.current) {
+				UiFrontend.MIUIX -> Modifier
+					.fillMaxWidth()
+					.heightIn(min = 112.dp, max = 268.dp)
+					.clip(wellShape)
+					.background(colors.chipContainer.copy(alpha = 0.7f))
+
+				UiFrontend.LIQUID_GLASS -> Modifier
+					.fillMaxWidth()
+					.heightIn(min = 112.dp, max = 268.dp)
+					.clip(wellShape)
+					.background(Color.White.copy(alpha = if (glass.isDark) 0.06f else 0.26f))
+					.border(
+						width = 0.9.dp,
+						color = Color.White.copy(alpha = if (glass.isDark) 0.14f else 0.46f),
+						shape = wellShape
+					)
+			}
+
+			Box(modifier = wellModifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+				if (logs.isEmpty()) {
+					Column(
+						modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+						verticalArrangement = Arrangement.Center,
+						horizontalAlignment = Alignment.CenterHorizontally
+					) {
+						UiText(
+							text = stringResource(R.string.developer_logs_empty),
+							style = UiTextStyle.Sub,
+							color = colors.onSurface
+						)
+						Spacer(Modifier.height(4.dp))
+						UiText(
+							text = stringResource(R.string.developer_logs_empty_hint),
+							style = UiTextStyle.Caption,
+							color = colors.secondaryText,
+							textAlign = TextAlign.Center
+						)
+					}
+				} else {
+					Column(
+						modifier = Modifier.fillMaxWidth().verticalScroll(scrollState),
+						verticalArrangement = Arrangement.spacedBy(5.dp)
+					) {
+						logs.forEach { line ->
+							TerminalLogLine(line, colors)
+						}
+					}
+				}
+			}
+
+			Row(
+				modifier = Modifier.fillMaxWidth(),
+				horizontalArrangement = Arrangement.spacedBy(8.dp)
+			) {
+				UiTextButton(
+					text = stringResource(R.string.developer_logs_copy),
+					onClick = onCopy,
+					modifier = Modifier.weight(1f),
+					enabled = logs.isNotEmpty()
+				)
+				UiTextButton(
+					text = stringResource(R.string.developer_logs_export),
+					onClick = onExport,
+					modifier = Modifier.weight(1f)
+				)
+				UiTextButton(
+					text = stringResource(R.string.developer_logs_clear),
+					onClick = onClear,
+					modifier = Modifier.weight(1f),
+					enabled = logs.isNotEmpty()
+				)
+			}
+		}
+	}
+}
+
+@Composable
+private fun TerminalLogLine(line: String, colors: FrontendColors) {
+	val match = remember(line) { LOG_LINE_REGEX.matchEntire(line) }
+	val annotated = remember(line, colors, match) {
+		if (match == null) {
+			buildAnnotatedString { append(line) }
+		} else {
+			val timestamp = match.groupValues[1]
+			val tag = match.groupValues[2]
+			val message = match.groupValues[3]
+			buildAnnotatedString {
+				pushStyle(SpanStyle(color = colors.secondaryText))
+				append(timestamp)
+				pop()
+				append(" ")
+				pushStyle(SpanStyle(color = colors.primary, fontWeight = FontWeight.SemiBold))
+				append(tag)
+				pop()
+				if (message.isNotEmpty()) {
+					append(" ")
+					pushStyle(SpanStyle(color = colors.onSurface))
+					append(message)
+					pop()
+				}
+			}
+		}
+	}
+	ComposeText(
+		text = annotated,
+		modifier = Modifier.fillMaxWidth(),
+		fontSize = 11.sp,
+		lineHeight = 16.sp,
+		fontFamily = FontFamily.Monospace,
+		color = colors.onSurface,
+		softWrap = true
+	)
 }
 
 private fun buildAbiSummary(profile: RequestDeviceProfile): String = buildString {

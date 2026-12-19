@@ -232,6 +232,9 @@
     <string name="developer_logs_export_summary">將持久化日誌儲存為 .txt 檔案，匯出前自動遮蔽敏感資訊</string>
     <string name="developer_logs_exported">日誌已匯出</string>
     <string name="developer_logs_export_failed">日誌匯出失敗</string>
+    <string name="developer_logs_panel_title">日誌串流</string>
+    <string name="developer_logs_panel_meta">最近 %1$d 筆記錄 · 匯出時自動遮蔽</string>
+    <string name="developer_logs_empty_hint">執行檢查更新、搜尋或下載後，事件會記錄在這裡。</string>
 
     <!-- 進階外觀：強調色、字體、模糊、玻璃 -->
     <string name="ui_group_style">顏色與顯示</string>

@@ -130,7 +130,8 @@ class Downloader(
 		referer: String = "",
 		expectedSha256: String = "",
 		foreground: Boolean = true,
-		control: DownloadControl? = null
+		control: DownloadControl? = null,
+		preferApkMirrorBundle: Boolean = false
 	): File {
 		dir.mkdirs()
 		val connections = if (prefs.downloadMultiThread.get()) {
@@ -150,7 +151,7 @@ class Downloader(
 		if (ApkMirrorDirectResolver.isDownloadPage(url) && prefs.apkMirrorMode.get() != 2) {
 			onProgress?.invoke(0L, -1L)
 			try {
-				var resolved = tryResolveApkMirror(url)
+				var resolved = tryResolveApkMirror(url, preferApkMirrorBundle)
 				if (resolved == null && prefs.apkMirrorMode.get() == 0) {
 					// 直链解析撞上 Cloudflare：先打开应用内验证页，通过后带着 cf_clearance 重试解析；
 					// 用户取消或验证失败才抛回给上层回退外部浏览器。
@@ -159,7 +160,7 @@ class Downloader(
 						?: throw ApkMirrorChallengeException()
 					AppLog.log(TAG, "WebView 验证完成，使用 cf_clearance 重试直链解析")
 					resolved = try {
-						apkMirrorResolver.resolve(url, clearance)
+						apkMirrorResolver.resolve(url, clearance, preferApkMirrorBundle)
 					} catch (still: ApkMirrorChallengeException) {
 						throw still
 					} catch (e: ApkMirrorResolveException) {
@@ -173,7 +174,7 @@ class Downloader(
 				targetHeaders = resolved.headers
 				targetReferer = resolved.referer
 				apkMirrorPageUrl = url
-				AppLog.log(TAG, "APKMirror 直链解析完成：${targetUrl.take(120)}")
+				AppLog.log(TAG, "APKMirror 直链解析完成${if (preferApkMirrorBundle) "（Bundle）" else ""}：${targetUrl.take(120)}")
 			} catch (cancel: CancellationException) {
 				throw cancel
 			} catch (challenge: ApkMirrorChallengeException) {
@@ -266,11 +267,14 @@ class Downloader(
 	}
 
 	/** 复用之前 WebView 验证留下的 cf_clearance 尝试解析；挑战时返回 null 交由上层决定是否启动验证页。 */
-	private suspend fun tryResolveApkMirror(pageUrl: String): com.qm.updater.download.ApkMirrorResolvedLink? {
+	private suspend fun tryResolveApkMirror(
+		pageUrl: String,
+		preferBundle: Boolean = false
+	): com.qm.updater.download.ApkMirrorResolvedLink? {
 		// WebView CookieManager 在主线程访问最稳妥（首次调用还可能触发 WebView 初始化）。
 		val cached = withContext(Dispatchers.Main) { ApkMirrorChallengeBroker.cachedClearance(context) }
 		return try {
-			apkMirrorResolver.resolve(pageUrl, cached)
+			apkMirrorResolver.resolve(pageUrl, cached, preferBundle)
 		} catch (challenge: ApkMirrorChallengeException) {
 			null
 		}
@@ -405,9 +409,10 @@ class Downloader(
 		referer: String = "",
 		expectedSha256: String = "",
 		foreground: Boolean = true,
+		preferApkMirrorBundle: Boolean = false,
 		block: suspend (File) -> T
 	): T {
-		val file = download(url, onProgress, referer, expectedSha256, foreground)
+		val file = download(url, onProgress, referer, expectedSha256, foreground, preferApkMirrorBundle = preferApkMirrorBundle)
 		return try {
 			block(file)
 		} finally {

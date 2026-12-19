@@ -16,6 +16,7 @@ import android.util.Log
 import androidx.core.net.toUri
 import com.qm.updater.BuildConfig
 import com.qm.updater.R
+import com.qm.updater.data.official.isSyntheticOfficialPackage
 import com.qm.updater.data.ui.AppInstallProgress
 import com.qm.updater.data.ui.AppInstallStatus
 import com.qm.updater.prefs.Prefs
@@ -34,8 +35,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicReference
-import java.util.zip.ZipEntry
-import java.util.zip.ZipFile
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -329,9 +328,13 @@ class SessionInstaller(
         }
     }
 
-    /** xapk / apks 分卷包：解包后安装。base.apk 必须排在最前。 */
     /**
-     * 安装 xapk / apks 分卷包。
+     * 安装 APKM / XAPK / APKS 或普通分卷 ZIP。
+     *
+     * APKM 与 XAPK 里可能同时包含多个 ABI / DPI / 语言 split：这里解析 info.json /
+     * manifest.json 元数据并按当前设备筛选出 base + 一套匹配的配置 split，再交给
+     * Root / Shizuku / 自研 ADB 静默通道或系统 PackageInstaller 会话安装。
+     * base 必须排在最前。
      *
      * @return 是否安装成功。**必须把结果返回给调用方** —— MCP 的 install_update 依赖它，
      *         此前该函数只 emit 状态、不返回值，调用方只能硬编码"成功"，
@@ -344,31 +347,62 @@ class SessionInstaller(
         size: Long = -1L,
         label: String? = null
     ): Boolean {
-        val archive = File(context.cacheDir, "${randomUUID()}.xapk")
+        val archive = File(context.cacheDir, "split-${randomUUID()}.archive")
         val extracted = mutableListOf<File>()
         try {
-            stream.use { input -> archive.outputStream().use { input.copyTo(it) } }
+            withContext(Dispatchers.IO) {
+                stream.use { input -> archive.outputStream().use { input.copyTo(it) } }
+            }
+            val profile = SplitDeviceProfile.current(context)
+            val plan = withContext(Dispatchers.IO) {
+                SplitArchiveReader.readPlan(archive, profile)
+            }
 
-            ZipFile(archive).use { zip ->
-                val entries = zip.entries().toList()
-                    .filter { !it.isDirectory && it.name.endsWith(".apk", ignoreCase = true) }
-                if (entries.isEmpty()) {
-                    installLog.emitStatus(AppInstallStatus(false, id, true, "压缩包内没有找到 APK"))
-                    return false
-                }
-                // base.apk 必须排在最前，否则部分 ROM 会拒绝 split 安装
-                val ordered = entries.sortedWith(
-                    compareByDescending<ZipEntry> {
-                        it.name.substringAfterLast('/').equals("base.apk", ignoreCase = true)
-                    }.thenByDescending { it.size }
+            // 包名校验：APKM 的 info.json / XAPK 的 manifest.json 给出的包名优先；
+            // 来源生成的占位包名（官网 official.xxx、APKMirror 搜索 apkmirror.unknown.xxx 等）
+            // 不参与比对，否则搜索直链下到 APKM 时会被误判为 official_package_mismatch。
+            val expectedPackage = packageName.takeUnless { isPlaceholderInstallPackage(it) }.orEmpty()
+            val metadataPackage = plan.metadata.packageName
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            if (expectedPackage.isNotBlank() && metadataPackage != null &&
+                !expectedPackage.equals(metadataPackage, ignoreCase = false)
+            ) {
+                throw IllegalStateException(
+                    context.getString(R.string.official_package_mismatch, expectedPackage, metadataPackage)
                 )
-                ordered.forEachIndexed { index, entry ->
-                    val out = File(context.cacheDir, "${randomUUID()}-$index.apk")
-                    zip.getInputStream(entry).use { input ->
-                        out.outputStream().use { input.copyTo(it) }
-                    }
-                    extracted.add(out)
-                }
+            }
+
+            AppLog.log(
+                TAG,
+                "分卷包(${plan.format.label}) 解析：包名=${metadataPackage ?: packageName.ifBlank { "?" }}" +
+                    " 版本=${plan.metadata.versionName ?: "?"}(${plan.metadata.versionCode ?: "?"})" +
+                    " · 选用 ${plan.selected.size}/${plan.totalApkCount} 个 APK，跳过 ${plan.skipped.size} 个" +
+                    plan.skipped.takeIf { it.isNotEmpty() }?.let { skipped ->
+                        "（" + skipped.joinToString(", ") {
+                            it.entryName.substringAfterLast('/')
+                        }.take(180) + "）"
+                    }.orEmpty()
+            )
+
+            withContext(Dispatchers.IO) {
+                extracted.addAll(
+                    SplitArchiveReader.extract(
+                        archive,
+                        plan,
+                        context.cacheDir,
+                        "split-${randomUUID().toString().take(8)}"
+                    )
+                )
+            }
+
+            var effectivePackage = metadataPackage
+                ?: expectedPackage.takeIf { it.isNotBlank() }
+            if (effectivePackage.isNullOrBlank()) {
+                // 没有 info.json / manifest.json 的普通分卷 ZIP：从 base.apk 解析包名。
+                val info = withContext(Dispatchers.IO) { apkInspector.inspect(extracted.first()) }
+                effectivePackage = info?.packageName?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException(context.getString(R.string.official_invalid_apk))
             }
 
             if (prefs.canSilentInstall()) {
@@ -376,22 +410,23 @@ class SessionInstaller(
                 installLog.emitStatus(
                     AppInstallStatus(result.success, id, true, result.message.takeIf { !result.success })
                 )
-                if (!result.success) Log.e(TAG, "root xapk 安装失败: ${result.message}")
+                if (!result.success) Log.e(TAG, "分卷静默安装失败: ${result.message}")
                 return result.success
             } else {
-                // 没有静默通道也能装：把解出来的分卷按「base 在前」的顺序交给系统安装会话。
-                // 以前这里直接抛「需要 Root」，等于把 XAPK / 分卷包用户完全挡在门外。
+                // 没有静默通道也能装：把选中的分卷按「base 在前」的顺序交给系统安装会话。
                 val streams = extracted.map { it.inputStream() }
-                val total = extracted.sumOf { it.length() }
+                val total = extracted.sumOf { it.length() }.takeIf { it > 0L } ?: plan.totalBytes
                 return try {
-                    install(id, packageName, streams, total, label)
+                    install(id, effectivePackage, streams, total, label)
                 } finally {
                     streams.forEach { runCatching { it.close() } }
                 }
             }
         } catch (t: Throwable) {
-            Log.e(TAG, "xapk 安装异常。", t)
-            installLog.emitStatus(AppInstallStatus(false, id, true, t.message))
+            Log.e(TAG, "分卷包安装异常。", t)
+            installLog.emitStatus(
+                AppInstallStatus(false, id, true, t.message ?: t.javaClass.simpleName)
+            )
             return false
         } finally {
             runCatching { archive.delete() }
@@ -432,6 +467,21 @@ class SessionInstaller(
 
     /** 释放资源（应用退出时调用）。 */
     fun shutdown() = scope.cancel()
+}
+
+/**
+ * 来源在未解析出真实包名时使用的占位包名（官网 official.xxx、APKMirror/搜索 apkmirror.unknown.xxx、
+ * unknown.xxx、placeholder.xxx 等）。分卷安装包元数据里的真实包名应覆盖占位包名，不做不匹配报错。
+ */
+internal fun isPlaceholderInstallPackage(packageName: String): Boolean {
+    val pkg = packageName.trim()
+    if (pkg.isEmpty()) return true
+    if (isSyntheticOfficialPackage(pkg)) return true
+    val lower = pkg.lowercase()
+    if (lower == "unknown" || lower == "null" || lower == "apk" || lower == "app") return true
+    return lower.startsWith("unknown.") ||
+        lower.startsWith("apkmirror.") ||
+        lower.startsWith("placeholder.")
 }
 
 private fun Intent.getInstallIntentExtra(): Intent? = runCatching {

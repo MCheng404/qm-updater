@@ -63,9 +63,11 @@ class ApkMirrorDirectResolver(
 		fun isDownloadPage(url: String): Boolean {
 			val parsed = url.toHttpUrlOrNull() ?: return false
 			if (!isApkMirrorHost(parsed.host)) return false
+			if (isDirectFileUrl(url)) return false
 			val path = parsed.encodedPath.lowercase()
-			return path.contains("/apk/") ||
-				(path.contains("/download/") && parsed.queryParameter("key") == null)
+			// 变体页（/apk/.../android-apk-download/）、应用页与确认页（/apk/.../download/?key=...）
+			// 都需要交给解析器；download.php / .apkm 等文件直链已在上面排除。
+			return path.contains("/apk/") || path.contains("/download/")
 		}
 
 		/** 是否已经是可以直接下载安装包的地址。 */
@@ -75,6 +77,9 @@ class ApkMirrorDirectResolver(
 			val path = parsed.encodedPath.lowercase()
 			return path.contains("download.php") ||
 				path.endsWith(".apk") ||
+				path.endsWith(".apkm") ||
+				path.endsWith(".xapk") ||
+				path.endsWith(".apks") ||
 				parsed.host.startsWith("download.", ignoreCase = true)
 		}
 
@@ -123,14 +128,21 @@ class ApkMirrorDirectResolver(
 			return hasKey && (path.contains("/download/") || path.contains("download.php"))
 		}
 
-		private fun extractDownloadButton(document: Document, baseUri: URI): String? {
+		private fun extractDownloadButton(
+			document: Document,
+			baseUri: URI,
+			preferBundle: Boolean = false
+		): String? {
 			val buttons = document.select(DOWNLOAD_BUTTON_SELECTOR)
 				.mapNotNull { element -> element.absApkMirrorUrl(baseUri, "href")?.let { element to it } }
 			if (buttons.isEmpty()) return null
-			// 同一变体页偶尔同时提供 APK 与 APK Bundle 两个按钮：优先单文件 APK，
-			// 避免把分卷包当普通 APK 交给系统安装器；只有 Bundle 时再取它。
+			val bundle = buttons.firstOrNull { (element, _) -> isBundleButton(element) }
 			val plainApk = buttons.firstOrNull { (element, _) -> !isBundleButton(element) }
-			return (plainApk ?: buttons.first()).second
+			// 同一页面可能同时提供普通 APK 与 APK Bundle 两个按钮：
+			//  - 来源标记为 bundle（Link.Xapk）时必须走 Bundle 按钮，否则会把普通 APK
+			//    交给分卷安装器报「压缩包内没有 APK」；
+			//  - 普通下载默认优先单文件 APK；只有页面没有 APK 按钮时才回退 Bundle。
+			return (if (preferBundle) bundle ?: plainApk else plainApk ?: bundle)?.second
 		}
 
 		private fun extractConfirmationDownloadLink(document: Document, baseUri: URI): String? {
@@ -163,16 +175,18 @@ class ApkMirrorDirectResolver(
 		 * 不再把全页任意 `download.php` / `.apk` 链接置于 `downloadButton` 之前，避免广告或
 		 * 其他版本/推荐应用的下载链接被误抓。返回经 baseUrl 解析后的绝对 HTTPS 地址；找不到返回 null。
 		 */
-		fun extractNextUrl(html: String, baseUrl: String): String? {
+		fun extractNextUrl(html: String, baseUrl: String, preferBundle: Boolean = false): String? {
 			if (html.isBlank()) return null
 			val document = Jsoup.parse(html, baseUrl)
 			val baseUri = runCatching { URI(baseUrl) }.getOrNull() ?: return null
 
-			// 1. 变体页的下载按钮（APKMirror 页面中唯一对应「当前选中变体」的入口）
-			extractDownloadButton(document, baseUri)?.let { return it }
-
-			// 2. 真实确认页的最终下载链接
+			// 1. 确认页专属的最终下载链接（a#download-link / 卡片里的 here）必须先于 downloadButton：
+			//    确认页可能还带有侧栏的 downloadButton，优先它才能保证拿到当前变体的真实文件。
+			//    变体页的普通 downloadButton 不会被这些选择器命中，不受影响。
 			extractConfirmationDownloadLink(document, baseUri)?.let { return it }
+
+			// 2. 变体页的下载按钮（APKMirror 页面中唯一对应「当前选中变体」的入口）
+			extractDownloadButton(document, baseUri, preferBundle)?.let { return it }
 
 			val allResolved = document.select("a[href], form[action]")
 				.mapNotNull { element ->
@@ -225,7 +239,8 @@ class ApkMirrorDirectResolver(
 	 */
 	suspend fun resolve(
 		pageUrl: String,
-		clearance: CloudflareClearance? = null
+		clearance: CloudflareClearance? = null,
+		preferBundle: Boolean = false
 	): ApkMirrorResolvedLink = withContext(Dispatchers.IO) {
 		var current = pageUrl
 		var referer = "https://www.apkmirror.com/"
@@ -252,7 +267,7 @@ class ApkMirrorDirectResolver(
 			if (code !in 200..299) {
 				throw ApkMirrorResolveException("APKMirror 返回 HTTP $code")
 			}
-			val next = extractNextUrl(body, current)
+			val next = extractNextUrl(body, current, preferBundle)
 				?: throw ApkMirrorResolveException("APKMirror 下载页中没有找到下载链接（第 ${hop + 1} 步）")
 			if (isDirectFileUrl(next)) {
 				return@withContext ApkMirrorResolvedLink(next, current, downloadHeaders(current, clearance))

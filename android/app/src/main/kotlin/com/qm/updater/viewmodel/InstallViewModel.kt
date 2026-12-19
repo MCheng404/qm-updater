@@ -30,6 +30,7 @@ import com.qm.updater.util.InstallMode
 import com.qm.updater.util.RootInstaller
 import com.qm.updater.util.SessionInstaller
 import com.qm.updater.util.SnackBar
+import com.qm.updater.util.SplitArchiveReader
 import com.qm.updater.util.Stringer
 import com.qm.updater.util.UpdatesNotification
 import com.qm.updater.util.canSilentInstall
@@ -377,18 +378,27 @@ abstract class InstallViewModel(
                 }
                 markInstallStage(update.id)
                 try {
-                    if (prefs.canSilentInstall()) {
+                    val file = apks.first()
+                    val splitArchive = withContext(Dispatchers.IO) {
+                        SplitArchiveReader.isSplitArchive(file)
+                    }
+                    if (splitArchive) {
+                        // 下载地址返回的是 APKM / XAPK / 分卷 ZIP（例如直接链接到 .apkm），
+                        // 不能按单 APK 解析，统一交给分卷安装管线。
+                        AppLog.log(TAG, "检测到分卷安装包容器：${update.packageName} ${update.version}")
+                        installer.installXapk(update.id, update.packageName, file.inputStream(), file.length(), displayName)
+                    } else if (prefs.canSilentInstall()) {
                         // 官网源：安装前解析 APK 的真实包名/版本/签名并校验包名提示，回填元数据缓存
-                        resolveOfficialApkIfNeeded(update, apks.first())
-                        val result = prefs.silentInstall(listOf(apks.first()))
+                        resolveOfficialApkIfNeeded(update, file)
+                        val result = prefs.silentInstall(listOf(file))
                         installLog.emitStatus(
                             AppInstallStatus(result.success, update.id, true, result.message.takeIf { !result.success })
                         )
                     } else {
                         requireInstallPermission()
-                        val effectivePackage = resolveOfficialApkIfNeeded(update, apks.first())
-                        apks.first().inputStream().use { stream ->
-                            installer.install(update.id, effectivePackage, stream, apks.first().length(), displayName)
+                        val effectivePackage = resolveOfficialApkIfNeeded(update, file)
+                        file.inputStream().use { stream ->
+                            installer.install(update.id, effectivePackage, stream, file.length(), displayName)
                         }
                     }
                 } finally {
@@ -410,7 +420,8 @@ abstract class InstallViewModel(
                         onProgress = { w, t -> notifyDownloadProgress(update, w, t) },
                         referer = link.referer,
                         foreground = true,
-                        control = control
+                        control = control,
+                        preferApkMirrorBundle = true
                     )
                     val entry = cacheOrKeep(cacheKey, listOf(file))
                     apks = entry?.files ?: listOf(file)
@@ -418,8 +429,30 @@ abstract class InstallViewModel(
                 }
                 markInstallStage(update.id)
                 try {
-                    // 没有静默通道时也走系统会话安装：installXapk 内部会解包并按 base 在前的顺序提交
-                    installer.installXapk(update.id, update.packageName, apks.first().inputStream(), apks.first().length(), displayName)
+                    val file = apks.first()
+                    val splitArchive = withContext(Dispatchers.IO) {
+                        SplitArchiveReader.isSplitArchive(file)
+                    }
+                    if (splitArchive) {
+                        // 没有静默通道时也走系统会话安装：installXapk 内部会解包并按 base 在前的顺序提交
+                        installer.installXapk(update.id, update.packageName, file.inputStream(), file.length(), displayName)
+                    } else {
+                        // 来源标记为分卷（APKMirror Bundle），但直链实际落到单 APK（页面同时提供普通 APK
+                        // 按钮、或命中了旧版本单 APK 缓存）时，直接按普通 APK 安装，避免交给分卷解析器报错。
+                        AppLog.log(TAG, "分卷链接实际下载到单 APK，按普通 APK 安装：${update.packageName} ${update.version}")
+                        if (prefs.canSilentInstall()) {
+                            val result = prefs.silentInstall(listOf(file))
+                            installLog.emitStatus(
+                                AppInstallStatus(result.success, update.id, true, result.message.takeIf { !result.success })
+                            )
+                        } else {
+                            requireInstallPermission()
+                            val effectivePackage = resolveOfficialApkIfNeeded(update, file)
+                            file.inputStream().use { stream ->
+                                installer.install(update.id, effectivePackage, stream, file.length(), displayName)
+                            }
+                        }
+                    }
                 } finally {
                     if (!fromCache) apks.forEach { runCatching { it.delete() } }
                 }

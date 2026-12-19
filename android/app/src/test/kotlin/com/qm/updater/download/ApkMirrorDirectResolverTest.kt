@@ -153,6 +153,64 @@ class ApkMirrorDirectResolverTest {
     }
 
     @Test
+    fun `prefers bundle button when target link expects apkm bundle`() {
+        val html = """
+            <html><body>
+              <a class="downloadButton" href="/apk/app/release/download/?key=bundle">Download APK Bundle Base APK and 27 splits</a>
+              <a class="downloadButton" href="/apk/app/release/download/?key=apk&forcebaseapk=true">Download APK 203.86 MB</a>
+            </body></html>
+        """.trimIndent()
+        val base = "https://www.apkmirror.com/apk/google-inc/app/app-release/app-android-apk-download/"
+        assertEquals(
+            "https://www.apkmirror.com/apk/app/release/download/?key=bundle",
+            ApkMirrorDirectResolver.extractNextUrl(html, base, preferBundle = true)
+        )
+    }
+
+    @Test
+    fun `confirmation page download-link wins over sidebar download button`() {
+        val html = """
+            <html><body>
+              <div class="sidebar">
+                <a class="downloadButton" href="/apk/apkmirror/apkmirror-installer-official/">Download APKMirror Installer</a>
+                <a href="/wp-content/themes/APKMirror/download.php?id=111&key=decoy">Recommended app</a>
+              </div>
+              <div class="card-with-tabs">
+                <a id="download-link" rel="nofollow"
+                   href="/wp-content/themes/APKMirror/download.php?id=333&amp;key=bundle">here</a>
+              </div>
+            </body></html>
+        """.trimIndent()
+        val base = "https://www.apkmirror.com/apk/google-inc/youtube/youtube-21-51-367-release/youtube-21-51-367-2-android-apk-download/download/?key=abc"
+        assertEquals(
+            "https://www.apkmirror.com/wp-content/themes/APKMirror/download.php?id=333&key=bundle",
+            ApkMirrorDirectResolver.extractNextUrl(html, base, preferBundle = true)
+        )
+    }
+
+    @Test
+    fun `recognizes apkm xapk apks as direct file urls`() {
+        assertTrue(ApkMirrorDirectResolver.isDirectFileUrl("https://www.apkmirror.com/wp-content/uploads/app.apkm"))
+        assertTrue(ApkMirrorDirectResolver.isDirectFileUrl("https://download.apkmirror.com/foo/bar.apks"))
+        assertTrue(ApkMirrorDirectResolver.isDirectFileUrl("https://www.apkmirror.com/files/app.xapk"))
+        assertTrue(
+            ApkMirrorDirectResolver.isDownloadPage(
+                "https://www.apkmirror.com/apk/app/app-release/app-android-apk-download/download/?key=abc"
+            )
+        )
+        assertFalse(
+            ApkMirrorDirectResolver.isDownloadPage(
+                "https://www.apkmirror.com/apk/app/app-release/app-1.0.apkm"
+            )
+        )
+        assertFalse(
+            ApkMirrorDirectResolver.isDownloadPage(
+                "https://download.apkmirror.com/apk/app-release/app-1.0.apkm"
+            )
+        )
+    }
+
+    @Test
     fun `handles form action and distinguishes download pages from direct files`() {
         val html = """
             <html><body>

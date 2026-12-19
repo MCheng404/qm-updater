@@ -737,6 +737,9 @@
     <string name="developer_logs_export_summary">Save persisted logs as a .txt file with sensitive data redacted</string>
     <string name="developer_logs_exported">Log file exported</string>
     <string name="developer_logs_export_failed">Failed to export log file</string>
+    <string name="developer_logs_panel_title">Log stream</string>
+    <string name="developer_logs_panel_meta">%1$d recent entries · redacted on export</string>
+    <string name="developer_logs_empty_hint">Events appear here after checking updates, searching, or downloading.</string>
     <!-- 安装方式：ADB（无线调试） -->
     <string name="install_mode_adb">Wireless ADB</string>
     <string name="install_error_no_adb">Wireless ADB is not connected. Pair and discover the connect port under Settings → Developer settings → Wireless debugging ADB first.</string>

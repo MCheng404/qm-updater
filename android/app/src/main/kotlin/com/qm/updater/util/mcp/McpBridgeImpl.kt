@@ -21,12 +21,15 @@ import com.qm.updater.util.InstallForegroundController
 import com.qm.updater.util.RootInstaller
 import com.qm.updater.util.RootShell
 import com.qm.updater.util.SessionInstaller
+import com.qm.updater.util.SplitArchiveReader
 import com.qm.updater.util.isRootInstall
 import com.qm.updater.util.isSystemApp
 import com.qm.updater.util.filterVersionTag
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -128,13 +131,25 @@ class McpBridgeImpl(
         is Link.Url -> if (prefs.canSilentInstall()) {
             // 后台安装：同样走多线程分段加速，但使用低优先级，不抢占前台交互式安装
             val file = downloader.download(link.link, referer = link.referer, expectedSha256 = update.sha256, foreground = false)
-            val result = try {
-                resolveOfficialPackageIfNeeded(update, file)
-                prefs.silentInstall(listOf(file))
+            try {
+                val splitArchive = withContext(Dispatchers.IO) { SplitArchiveReader.isSplitArchive(file) }
+                if (splitArchive) {
+                    val ok = installer.installXapk(
+                        update.id,
+                        update.packageName,
+                        file.inputStream(),
+                        file.length(),
+                        update.name
+                    )
+                    McpInstallResult(ok, if (ok) "分卷包安装成功" else "分卷包安装失败，详情见设备上的提示")
+                } else {
+                    resolveOfficialPackageIfNeeded(update, file)
+                    val result = prefs.silentInstall(listOf(file))
+                    McpInstallResult(result.success, if (result.success) "Root 静默安装成功" else result.message)
+                }
             } finally {
                 runCatching { file.delete() }
             }
-            McpInstallResult(result.success, if (result.success) "Root 静默安装成功" else result.message)
         } else {
             if (!installer.checkPermission()) {
                 // 无界面场景下只能明确告知，让 Agent/用户去授权
@@ -146,27 +161,67 @@ class McpBridgeImpl(
                 expectedSha256 = update.sha256,
                 foreground = false
             ) { file ->
-                val effectivePackage = resolveOfficialPackageIfNeeded(update, file)
-                file.inputStream().use { stream ->
-                    installer.install(update.id, effectivePackage, stream, file.length(), update.name)
+                val splitArchive = withContext(Dispatchers.IO) { SplitArchiveReader.isSplitArchive(file) }
+                if (splitArchive) {
+                    installer.installXapk(
+                        update.id,
+                        update.packageName,
+                        file.inputStream(),
+                        file.length(),
+                        update.name
+                    )
+                } else {
+                    val effectivePackage = resolveOfficialPackageIfNeeded(update, file)
+                    file.inputStream().use { stream ->
+                        installer.install(update.id, effectivePackage, stream, file.length(), update.name)
+                    }
                 }
             }
             McpInstallResult(ok, if (ok) "安装成功" else "安装被取消或失败，详情见设备上的提示")
         }
 
         is Link.Xapk -> {
+            if (!prefs.canSilentInstall() && !installer.checkPermission()) {
+                return McpInstallResult(false, "缺少「安装未知应用」权限，请在设备上授予后重试")
+            }
+            var singleFallback = false
             // 不论有没有静默通道都走 installXapk：内部先解包，静默可用则 pm install，
             // 否则按 base 在前的顺序交给系统安装会话（以前无 root 时这里直接失败）。
+            // 来源标记为 Bundle 时要求 APKMirror 解析器优先 Bundle 按钮；若实际只拿到单 APK
+            // （页面同时给出普通 APK 按钮或旧缓存），按普通 APK 安装，避免分卷解析器报错。
             val ok = downloader.withDownloadedFile(
                 url = link.link,
                 referer = link.referer,
-                foreground = false
+                foreground = false,
+                preferApkMirrorBundle = true
             ) { file ->
-                installer.installXapk(update.id, update.packageName, file.inputStream(), file.length(), update.name)
+                val splitArchive = withContext(Dispatchers.IO) { SplitArchiveReader.isSplitArchive(file) }
+                if (splitArchive) {
+                    installer.installXapk(update.id, update.packageName, file.inputStream(), file.length(), update.name)
+                } else {
+                    singleFallback = true
+                    AppLog.log("McpBridge", "分卷链接实际下载到单 APK，按普通 APK 安装：${update.packageName} ${update.version}")
+                    if (prefs.canSilentInstall()) {
+                        val result = prefs.silentInstall(listOf(file))
+                        if (!result.success) {
+                            throw IllegalStateException(result.message.takeIf { it.isNotBlank() } ?: "静默安装失败")
+                        }
+                        true
+                    } else {
+                        val effectivePackage = resolveOfficialPackageIfNeeded(update, file)
+                        file.inputStream().use { stream ->
+                            installer.install(update.id, effectivePackage, stream, file.length(), update.name)
+                        }
+                    }
+                }
             }
             McpInstallResult(
                 ok,
-                if (ok) "分卷包（xapk）安装成功" else "分卷包安装失败，详情见设备上的提示"
+                when {
+                    !ok -> "分卷包安装失败，详情见设备上的提示"
+                    singleFallback -> "安装成功"
+                    else -> "分卷包（xapk/apkm）安装成功"
+                }
             )
         }
 
