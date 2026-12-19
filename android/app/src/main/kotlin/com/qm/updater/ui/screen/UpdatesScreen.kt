@@ -27,9 +27,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -257,33 +257,28 @@ fun UpdatesScreen(
 							val context = LocalContext.current
 
 							// 自动识别系统应用并分段。
-							// 预热的系统标记直接从内存读取；若存在未预热的包，则异步计算。
-							// 注意：不能用 produceState(initialValue = initialSplit, key1 = groups)，
-							// produceState 内部的 remember 不随 key 重建；当 groups 更新（新来源结果到达）时
-							// 旧的非空 value 会让生产者跳过计算，导致界面一直停留在旧来源的列表，
-							// 表现为「不切换界面就看不到新获取的来源」。这里用随 groups 重建的 remember + state。
-							val initialSplit = remember(groups, context) {
-								if (groups.all { context.cachedSystemApp(it.first().packageName) != null }) {
-									groups.partition { context.cachedSystemApp(it.first().packageName) == true }
-								} else {
-									null
-								}
-							}
-							var asyncSplit by remember(groups, context) {
-								mutableStateOf<Pair<List<List<AppUpdate>>, List<List<AppUpdate>>>?>(null)
-							}
-							LaunchedEffect(groups, context) {
-								if (initialSplit == null) {
-									asyncSplit = withContext(Dispatchers.IO) {
-										groups.partition { context.isSystemApp(it.first().packageName) }
+							// 命中内存缓存时同步分段；存在未预热的包时先把未知项按用户应用展示，
+							// 在 IO 线程补齐系统标记后再原位归入系统段 —— 绝不再退回全屏骨架屏。
+							// 旧实现把分组列表作为异步计算的新 key：每次刷新/下载进度产生新分组时，
+							// 只要有一个包未命中缓存（例如安装完成广播清空缓存后），整页就会闪回
+							// 「预渲染占位卡片」再切回列表，这正是刷新与下载时的卡顿来源之一。
+							val packageNames = remember(groups) { groups.map { it.packageName } }
+							var splitRevision by remember { mutableIntStateOf(0) }
+							LaunchedEffect(packageNames, context) {
+								if (packageNames.any { context.cachedSystemApp(it) == null }) {
+									withContext(Dispatchers.IO) {
+										packageNames.forEach { pkg ->
+											if (context.cachedSystemApp(pkg) == null) {
+												context.isSystemApp(pkg)
+											}
+										}
 									}
+									splitRevision++
 								}
 							}
-							val splitResult = initialSplit ?: asyncSplit
-							if (splitResult == null) {
-								LoadingList(contentPadding = listPadding)
-							} else {
-								val (systemGroups, userGroups) = splitResult
+							val (systemGroups, userGroups) = remember(groups, splitRevision, context) {
+								groups.partition { context.cachedSystemApp(it.packageName) == true }
+							}
 
 							// === 为什么每项都要显式声明 contentType ===
 							// 列表里混了三类结构完全不同的项：分段标题、分隔线/说明文字、应用卡片。
@@ -301,11 +296,11 @@ fun UpdatesScreen(
 									}
 									items(
 										items = userGroups,
-										key = { "user:" + it.first().packageName },
+										key = { "user:" + it.packageName },
 										contentType = { TYPE_CARD }
-									) { candidates ->
+									) { group ->
 										UpdateGroupCard(
-											candidates = candidates,
+											group = group,
 											onInstall = { viewModel.install(it, handler) },
 											onIgnore = {
 											if (viewModel.confirmIgnore()) pendingIgnore = it
@@ -340,11 +335,11 @@ fun UpdatesScreen(
 									}
 									items(
 										items = systemGroups,
-										key = { "system:" + it.first().packageName },
+										key = { "system:" + it.packageName },
 										contentType = { TYPE_CARD }
-									) { candidates ->
+									) { group ->
 										UpdateGroupCard(
-											candidates = candidates,
+											group = group,
 											onInstall = { viewModel.install(it, handler) },
 											onIgnore = {
 											if (viewModel.confirmIgnore()) pendingIgnore = it
@@ -386,7 +381,6 @@ fun UpdatesScreen(
 										) { SectionNote(stringResource(R.string.system_section_empty)) }
 									}
 								}
-							}
 							}
 						}
 					}

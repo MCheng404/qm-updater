@@ -235,6 +235,9 @@ private fun TextActionChip(text: String, onClick: () -> Unit, modifier: Modifier
 	}
 }
 
+/** 通用内容卡片圆角；顶层复用避免每次组合重新分配 Shape。 */
+private val CardShape = RoundedCornerShape(24.dp)
+
 /**
  * 通用卡片容器。
  *
@@ -252,8 +255,10 @@ fun UiCard(
 	val appearance = LocalAppearanceConfig.current
 	val gpuActive = gpuAccelerationActive(LocalGpuAcceleration.current)
 	val activeHaze = LocalContentCardHaze.current?.takeIf { appearance.contentCardBlur && gpuActive }
-	val perfMode = HazePerformanceMode.Fixed(appearance.blurQuality.coerceIn(0.25f, 1f))
-	val cardShape = RoundedCornerShape(24.dp)
+	val perfMode = remember(appearance.blurQuality) {
+		HazePerformanceMode.Fixed(appearance.blurQuality.coerceIn(0.25f, 1f))
+	}
+	val cardShape = CardShape
 
 	when (LocalUiFrontend.current) {
 		UiFrontend.MIUIX -> {

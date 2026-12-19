@@ -161,6 +161,7 @@
     <string name="install_banner_percent">%1$d%%</string>
     <string name="install_banner_batch_progress">%1$d/%2$d</string>
     <string name="install_banner_expand">展开下载通知</string>
+    <string name="install_banner_collapse">收起为迷你胶囊</string>
 
     <string name="settings_update_scope">更新范围</string>
     <string name="update_system_apps">允许更新系统应用</string>

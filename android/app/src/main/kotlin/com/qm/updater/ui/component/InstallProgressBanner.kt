@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,6 +44,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -85,6 +87,7 @@ import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextStyle
 import com.qm.updater.ui.frontend.frontendColors
 import com.qm.updater.ui.frontend.gpuAccelerationActive
+import com.qm.updater.ui.frontend.uiTextStyle
 import com.qm.updater.util.ApkCache
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
@@ -157,6 +160,20 @@ private fun smoothStep(edge0: Float, edge1: Float, value: Float): Float {
 	if (edge1 <= edge0) return if (value >= edge1) 1f else 0f
 	val t = ((value - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
 	return t * t * (3f - 2f * t)
+}
+
+/** 按当前系统/应用字号缩放计算一行文字的高度（dp），供下载卡片自适应高度排版。 */
+@Composable
+@ReadOnlyComposable
+private fun bannerLineHeight(style: UiTextStyle): Dp {
+	val density = LocalDensity.current
+	val textStyle = uiTextStyle(style)
+	val lineHeightSp = when {
+		textStyle.lineHeight.isSp -> textStyle.lineHeight.value
+		textStyle.fontSize.isSp -> textStyle.fontSize.value * 1.3f
+		else -> 14f
+	}
+	return (lineHeightSp * density.fontScale).dp
 }
 
 /** 通知栏文案与进度快照，供两套风格的排版复用。 */
@@ -322,11 +339,11 @@ private fun MiuixBannerBadge(texts: BannerTexts, animatedFraction: Float) {
 	val activeColor = colors.accentContainer
 	Box(
 		modifier = Modifier
-			.height(30.dp)
+			.heightIn(min = 30.dp)
 			.widthIn(min = 52.dp)
 			.clip(RoundedCornerShape(15.dp))
 			.background(if (texts.paused) pausedColor else activeColor)
-			.padding(horizontal = 10.dp),
+			.padding(horizontal = 10.dp, vertical = 4.dp),
 		contentAlignment = Alignment.Center
 	) {
 		when {
@@ -537,7 +554,8 @@ private fun GlassBannerBadge(
  *  - 展开态卡片仍位于底栏正上方；折叠态胶囊与底栏紧凑圆圈**共用同一位置**
  *    （垂直中心对齐底栏圆心；无独立搜索按钮时从左侧圆圈位置向右延伸，
  *    启用独立搜索按钮时在两个圆圈之间水平居中并保留边距）；
- *  - 点击迷你胶囊可重新展开（底栏保持原状），直到下一次底栏展开再收起。
+ *  - 点击迷你胶囊可重新展开，点击手动展开后的卡片可再次折叠回迷你胶囊；
+ *  - 卡片高度与胶囊高度跟随当前字号自适应，字号放大时不会裁切文案。
  */
 @Composable
 private fun GlassDockInstallBanner(
@@ -592,11 +610,26 @@ private fun GlassDockInstallBanner(
 	val ringFraction = lerpFloat(animatedFraction, overallFraction, morph)
 	val expandFade = 1f - smoothStep(0.02f, 0.30f, morph)
 	val compactFade = smoothStep(0.28f, 0.66f, morph)
-	val expandLabel = stringResource(R.string.install_banner_expand)
+	// 按当前字号计算展开态 / 紧凑态需要的最小高度，避免大字号下三行/两行文案被裁切。
+	val expandedTextHeight = bannerLineHeight(UiTextStyle.Sub) +
+		bannerLineHeight(UiTextStyle.Tiny) * (if (texts.versionLine != null) 2 else 1)
+	val compactTextHeight = bannerLineHeight(UiTextStyle.Label) + bannerLineHeight(UiTextStyle.Tiny)
+	val expandedHeight = maxOf(72.dp, maxOf(54.dp, expandedTextHeight) + 18.dp)
+	val compactHeight = maxOf(
+		CompactBottomControlSize,
+		maxOf(34.dp, compactTextHeight) + 10.dp
+	)
+	val toggleLabel = stringResource(
+		if (collapsed) R.string.install_banner_expand else R.string.install_banner_collapse
+	)
 	val interaction = remember { MutableInteractionSource() }
 	val pressed by interaction.collectIsPressedAsState()
 	val pressScale by animateFloatAsState(
-		targetValue = if (pressed && collapsed) 0.93f else 1f,
+		targetValue = when {
+			!pressed || !dockCompact -> 1f
+			collapsed -> 0.93f
+			else -> 0.985f
+		},
 		animationSpec = spring(dampingRatio = 0.7f, stiffness = 700f),
 		label = "glassCapsulePress"
 	)
@@ -656,7 +689,7 @@ private fun GlassDockInstallBanner(
 		val expandedWidth = maxOf(0.dp, expandedOuterWidth - 32.dp)
 		val expandedLeft = (maxWidth - expandedOuterWidth) / 2 + 16.dp
 		val expandedBottom = navInset + GlassDockReservedHeight + 4.dp
-		val compactBottom = navInset + GlassDockVerticalMargin + (GlassDockHeight - capsuleSize) / 2
+		val compactBottom = navInset + GlassDockVerticalMargin + (GlassDockHeight - compactHeight) / 2
 		// 紧凑底栏圆圈位于左侧（水平边距 + 内部居中偏移）
 		val compactStart = GlassDockHorizontalMargin + (GlassDockHeight - capsuleSize) / 2
 		val compactClearance = compactStart + capsuleSize + 10.dp
@@ -670,17 +703,25 @@ private fun GlassDockInstallBanner(
 		}
 		val compactLeft = if (searchButtonEnabled) (maxWidth - compactWidth) / 2 else compactClearance
 
+		val verticalPadding = lerpDp(9.dp, 5.dp, morph)
 		val surfaceWidth = lerpDp(expandedWidth, compactWidth, morph)
-		val surfaceHeight = lerpDp(72.dp, capsuleSize, morph)
+		val surfaceHeight = lerpDp(expandedHeight, compactHeight, morph)
 		val surfaceLeft = lerpDp(expandedLeft, compactLeft, morph)
 		val surfaceBottom = lerpDp(expandedBottom, compactBottom, morph)
 		val surfaceRight = maxOf(0.dp, maxWidth - surfaceLeft - surfaceWidth)
-		val cornerRadius = lerpDp(28.dp, capsuleSize / 2, morph)
+		val cornerRadius = lerpDp(28.dp, compactHeight / 2, morph)
 		val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 		val elevation = lerpDp(14.dp, 10.dp, morph)
 		val badgeSlot = expandFade
 		val badgeSize = 46.dp * badgeSlot
 		val badgeSpacing = 8.dp * badgeSlot
+		// 容器变矮时同步缩放展开文案，避免变形过程中文字先于容器被裁切
+		val availableInnerHeight = surfaceHeight - verticalPadding * 2
+		val expandedFitScale = if (expandedTextHeight > 0.dp) {
+			(availableInnerHeight.value / expandedTextHeight.value).coerceIn(0.55f, 1f)
+		} else {
+			1f
+		}
 
 		Box(
 			modifier = Modifier
@@ -706,13 +747,14 @@ private fun GlassDockInstallBanner(
 					.background(backgroundBrush)
 					.border(1.dp, borderBrush, shape)
 					.then(
-						if (collapsed) {
+						if (dockCompact) {
 							Modifier.clickable(
 								interactionSource = interaction,
 								indication = null,
-								onClickLabel = expandLabel,
+								onClickLabel = toggleLabel,
 								role = Role.Button,
-								onClick = { userExpanded = true }
+								// 迷你胶囊 → 展开；手动展开的卡片再次点击 → 折叠回迷你胶囊
+								onClick = { userExpanded = collapsed }
 							)
 						} else {
 							Modifier
@@ -721,8 +763,8 @@ private fun GlassDockInstallBanner(
 					.padding(
 						start = lerpDp(10.dp, 5.dp, morph),
 						end = lerpDp(12.dp, 14.dp, morph),
-						top = lerpDp(9.dp, 5.dp, morph),
-						bottom = lerpDp(9.dp, 5.dp, morph)
+						top = verticalPadding,
+						bottom = verticalPadding
 					),
 				verticalAlignment = Alignment.CenterVertically
 			) {
@@ -753,7 +795,7 @@ private fun GlassDockInstallBanner(
 							.fillMaxWidth()
 							.graphicsLayer {
 								alpha = expandFade
-								val scale = 0.96f + 0.04f * expandFade
+								val scale = expandedFitScale * (0.96f + 0.04f * expandFade)
 								scaleX = scale
 								scaleY = scale
 								transformOrigin = TransformOrigin(0f, 0.5f)

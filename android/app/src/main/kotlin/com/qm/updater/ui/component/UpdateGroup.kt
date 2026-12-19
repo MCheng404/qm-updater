@@ -1,5 +1,6 @@
 package com.qm.updater.ui.component
 
+import androidx.compose.runtime.Immutable
 import com.qm.updater.data.ui.AppUpdate
 import com.qm.updater.domain.AppGrouping
 
@@ -18,8 +19,19 @@ import com.qm.updater.domain.AppGrouping
  * 此前 UI 与 MCP 各写了一套且规则不一致，会导致同一应用在两边显示的推荐来源不同。
  */
 
-/** 把平铺的更新列表归并成「一个应用一组」，每组内部按推荐度排序。 */
-fun List<AppUpdate>.groupByPackage(): List<List<AppUpdate>> = AppGrouping.group(this)
+/**
+ * 列表项级别的不可变分组。
+ *
+ * Compose 会把普通 `List<T>` 视为不稳定类型：下载进度每刷新一次，`groupByPackage` 都会生成
+ * 新的列表实例，即使绝大多数应用的候选内容完全没变，也会让所有可见的 `UpdateGroupCard`
+ * 重新组合（连带每张卡片的 Haze 模糊层一起重算）。包一层 @Immutable 数据类后，稳定参数按
+ * 结构相等比较，内容未变的应用卡片可以直接跳过重组，只重绘正在下载的那一张。
+ */
+@Immutable
+data class UpdateGroup(val candidates: List<AppUpdate>) {
+	val packageName: String get() = candidates.first().packageName
+}
 
-/** 同一组内所有候选的共同信息（已安装版本 / 应用名）。 */
-fun List<AppUpdate>.installedVersion(): String = firstOrNull()?.oldVersion.orEmpty()
+/** 把平铺的更新列表归并成「一个应用一组」，每组内部按推荐度排序。 */
+fun List<AppUpdate>.groupByPackage(): List<UpdateGroup> =
+	AppGrouping.group(this).map(::UpdateGroup)

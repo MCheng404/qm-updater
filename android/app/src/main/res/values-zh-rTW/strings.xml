@@ -296,6 +296,7 @@
     <string name="install_banner_paused">已暫停 · %1$d%%</string>
     <string name="install_banner_paused_unknown">已暫停</string>
     <string name="install_banner_expand">展開下載通知</string>
+    <string name="install_banner_collapse">收合為迷你膠囊</string>
     <string name="install_banner_batch_progress">%1$d/%2$d</string>
 <string name="ignored_apps_title">已忽略的應用</string>
     <string name="ignored_apps_entry_empty">暫無</string>

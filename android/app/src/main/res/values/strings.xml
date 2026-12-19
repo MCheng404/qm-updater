@@ -170,6 +170,7 @@
     <string name="install_banner_percent">%1$d%%</string>
     <string name="install_banner_batch_progress">%1$d/%2$d</string>
     <string name="install_banner_expand">Expand download notification</string>
+    <string name="install_banner_collapse">Collapse to mini capsule</string>
 
     <!-- Update scope + sectioned list -->
     <string name="settings_update_scope">Update scope</string>

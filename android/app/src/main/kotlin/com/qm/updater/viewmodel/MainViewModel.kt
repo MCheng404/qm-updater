@@ -56,7 +56,8 @@ class MainViewModel(
 	) {
 		if (intent?.action == UpdatesNotification.UpdateAction) {
 			navigateTo(navController, Screen.Updates.route)
-			updatesViewModel.refresh()
+			// 已有列表时不清空为 Loading：刷新期间保留当前内容，只更新刷新指示器
+			updatesViewModel.refresh(load = false)
 			// 消费掉动作，避免 Activity 因配置变化/重建时重复触发导航与刷新
 			intent.action = null
 		}

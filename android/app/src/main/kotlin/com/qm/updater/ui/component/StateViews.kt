@@ -6,33 +6,29 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -43,7 +39,6 @@ import com.qm.updater.ui.frontend.UiIcon
 import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextStyle
 import com.qm.updater.ui.frontend.frontendColors
-import kotlin.math.cos
 
 /**
  * 统一的应用列表容器（两套前端共用；卡片本身由 [UiCard] 负责观感差异）。
@@ -71,79 +66,77 @@ fun AppList(
 )
 
 /**
- * 骨架屏：带缓慢呼吸的占位卡片，避免整屏白与静态卡片的「假死」感。
+ * 静态骨架屏：一次性在单个 Canvas 里画完整组占位卡片。
  *
- * 之前的 shimmer 流光由第三方库驱动，每帧都在整页上做渐变重绘；在 Liquid Glass 下
- * 页面还挂在 Glasmio 内容采样层里，冷启动骨架屏阶段会因此每帧触发整页录制 + 顶栏模糊，
- * 是启动卡顿的主要来源之一。这里改为约 10fps 的整体明暗呼吸，不额外增加整页重绘频率。
+ * 旧实现用 LazyColumn + 8 组嵌套节点 + 10fps 呼吸动画：
+ *  · 每次呼吸都会重组/重绘所有占位卡片；在 Liquid Glass / Miuix GPU 模糊下，
+ *    整页采样层也会跟着每帧重录，刷新与下载期间极易掉帧；
+ *  · 一张骨架卡 8+ 个布局节点，首帧还要走 LazyColumn 测量与槽位分配。
+ * 现在骨架不再做循环动画，所有卡片、图标槽与文字条都由一个 Canvas 直接绘制
+ * （零子节点、零重组、零持续重绘），只在等待数据时静态显示，数据到达后直接替换为真实列表。
  */
 @Composable
 fun LoadingList(modifier: Modifier = Modifier, contentPadding: PaddingValues? = null) {
 	val colors = frontendColors()
-	val pulse by produceState(initialValue = 1f) {
-		val start = withFrameNanos { it }
-		var last = start
-		while (true) {
-			withFrameNanos { now ->
-				if (now - last >= 120_000_000L) {
-					last = now
-					val phase = ((now - start) % 1_600_000_000L).toFloat() / 1_600_000_000f
-					value = 0.78f + 0.22f * (0.5f + 0.5f * cos(phase * 6.2831855f))
-				}
-			}
-		}
-	}
-	val cardColor = colors.cardContainer.copy(alpha = colors.cardContainer.alpha * pulse)
-	val dividerColor = colors.divider.copy(alpha = colors.divider.alpha * pulse)
+	val cardColor = colors.cardContainer
+	val dividerColor = colors.divider
 	val dividerSoft = dividerColor.copy(alpha = dividerColor.alpha * 0.62f)
-	val content: LazyListScope.() -> Unit = {
-		items(8, key = { "skeleton-$it" }, contentType = { "skeleton" }) {
-			val cardShape = RoundedCornerShape(22.dp)
-			Box(
-				Modifier
-					.fillMaxWidth()
-					.height(76.dp)
-					.clip(cardShape)
-					.background(cardColor)
-			) {
-				Row(
-					modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-					verticalAlignment = Alignment.CenterVertically
-				) {
-					Box(
-						Modifier
-							.size(46.dp)
-							.clip(RoundedCornerShape(14.dp))
-							.background(dividerColor)
-					)
-					Spacer(Modifier.width(14.dp))
-					Column(
-						modifier = Modifier.weight(1f),
-						verticalArrangement = Arrangement.spacedBy(9.dp)
-					) {
-						Box(
-							Modifier
-								.fillMaxWidth(0.56f)
-								.height(15.dp)
-								.clip(RoundedCornerShape(8.dp))
-								.background(dividerColor)
-						)
-						Box(
-							Modifier
-								.fillMaxWidth(0.82f)
-								.height(11.dp)
-								.clip(RoundedCornerShape(6.dp))
-								.background(dividerSoft)
-						)
-					}
-				}
-			}
-		}
+	val canvasModifier = Modifier
+		.fillMaxSize()
+		.then(if (contentPadding != null) Modifier.padding(contentPadding) else Modifier)
+	Canvas(modifier = canvasModifier) {
+		drawSkeletonCards(cardColor, dividerColor, dividerSoft)
 	}
-	if (contentPadding != null) {
-		AppList(modifier, contentPadding = contentPadding, content = content)
-	} else {
-		AppList(modifier, content = content)
+}
+
+/** 在单个绘制节点内按 8 条上限绘制静态占位卡片，尺寸与真实应用卡片保持一致。 */
+private fun DrawScope.drawSkeletonCards(card: Color, divider: Color, dividerSoft: Color) {
+	val gap = 10.dp.toPx()
+	val cardHeight = 76.dp.toPx()
+	val insetX = 14.dp.toPx()
+	val iconSize = 46.dp.toPx()
+	val iconGap = 14.dp.toPx()
+	val textGap = 9.dp.toPx()
+	val titleHeight = 15.dp.toPx()
+	val subtitleHeight = 11.dp.toPx()
+	val columnHeight = titleHeight + textGap + subtitleHeight
+	val cardRadius = CornerRadius(22.dp.toPx())
+	val iconRadius = CornerRadius(14.dp.toPx())
+	val titleRadius = CornerRadius(8.dp.toPx())
+	val subtitleRadius = CornerRadius(6.dp.toPx())
+	val textLeft = insetX + iconSize + iconGap
+	val textWidth = (size.width - textLeft - insetX).coerceAtLeast(0f)
+	var top = 0f
+	var index = 0
+	while (index < 8 && top + cardHeight <= size.height + 0.5f) {
+		drawRoundRect(
+			color = card,
+			topLeft = Offset(0f, top),
+			size = Size(size.width, cardHeight),
+			cornerRadius = cardRadius
+		)
+		val iconTop = top + (cardHeight - iconSize) / 2f
+		drawRoundRect(
+			color = divider,
+			topLeft = Offset(insetX, iconTop),
+			size = Size(iconSize, iconSize),
+			cornerRadius = iconRadius
+		)
+		val columnTop = top + (cardHeight - columnHeight) / 2f
+		drawRoundRect(
+			color = divider,
+			topLeft = Offset(textLeft, columnTop),
+			size = Size(textWidth * 0.56f, titleHeight),
+			cornerRadius = titleRadius
+		)
+		drawRoundRect(
+			color = dividerSoft,
+			topLeft = Offset(textLeft, columnTop + titleHeight + textGap),
+			size = Size(textWidth * 0.82f, subtitleHeight),
+			cornerRadius = subtitleRadius
+		)
+		top += cardHeight + gap
+		index++
 	}
 }
 

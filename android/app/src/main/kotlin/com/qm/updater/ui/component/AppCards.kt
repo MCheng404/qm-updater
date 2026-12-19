@@ -502,7 +502,7 @@ private fun AppUpdate.candidateKey(): String =
  */
 @Composable
 fun UpdateGroupCard(
-	candidates: List<AppUpdate>,
+	group: UpdateGroup,
 	onInstall: (AppUpdate) -> Unit,
 	onIgnore: (AppUpdate) -> Unit,
 	modifier: Modifier = Modifier,
@@ -511,8 +511,9 @@ fun UpdateGroupCard(
 	onCancel: ((AppUpdate) -> Unit)? = null,
 	onPauseToggle: ((AppUpdate) -> Unit)? = null
 ) {
+	val candidates = group.candidates
 	if (candidates.isEmpty()) return
-	val packageName = candidates.first().packageName
+	val packageName = group.packageName
 	val context = LocalContext.current
 	val colors = frontendColors()
 
