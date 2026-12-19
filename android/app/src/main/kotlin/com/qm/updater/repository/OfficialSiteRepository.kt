@@ -34,6 +34,8 @@ import okhttp3.CacheControl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.ResponseBody
+import okio.Buffer
 import org.jsoup.Jsoup
 import java.net.URI
 import java.net.URLDecoder
@@ -749,11 +751,9 @@ class OfficialSiteRepository(
 				return PageFetch(finalUrl, contentType, null, contentLength, dispositionName, true)
 			}
 			val body = response.body ?: return null
-			val html = if (body.contentLength() > MAX_HTML_BYTES) {
-				body.source().readUtf8(MAX_HTML_BYTES)
-			} else {
-				body.string()
-			}
+			// 不能直接 body.string()（分块/未知长度响应会把整个包读进内存，可能 OOM），
+			// 也不能用 source().readUtf8(limit)（字节数不足时抛 EOFException）。
+			val (html, _) = body.readTextCapped(MAX_HTML_BYTES)
 			return PageFetch(finalUrl, contentType, html, 0L, dispositionName, false)
 		}
 	}
@@ -775,9 +775,31 @@ class OfficialSiteRepository(
 			val body = response.body ?: return null
 			val length = body.contentLength()
 			if (length > maxBytes) return null
-			val limit = if (length > 0L) minOf(length, maxBytes) else maxBytes
-			return body.source().readUtf8(limit)
+			val (text, oversize) = body.readTextCapped(maxBytes)
+			if (oversize) return null
+			return text
 		}
+	}
+
+	/**
+	 * 最多读取 [maxBytes] 字节并按响应字符集解码，返回「文本（超长时截断到上限）」与「是否超出上限」。
+	 *
+	 * 适用于 Content-Length 缺失的响应（分块传输，或 OkHttp 透明解压 gzip 后移除了该头）：
+	 * `source().readUtf8(limit)` 会要求恰好读满 limit 字节，短于上限的响应直接抛 EOFException，
+	 * 导致 QQ / 腾讯视频 / WPS 等依赖接口或脚本抓取的官网源整源异常。
+	 */
+	private fun ResponseBody.readTextCapped(maxBytes: Long): Pair<String, Boolean> {
+		val source = source()
+		val buffer = Buffer()
+		val cap = maxBytes + 1
+		while (buffer.size < cap) {
+			val read = source.read(buffer, cap - buffer.size)
+			if (read == -1L) break
+		}
+		val oversize = buffer.size > maxBytes
+		val charset = contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+		val text = buffer.readString(minOf(buffer.size, maxBytes), charset)
+		return text to oversize
 	}
 
 	private fun loadPage(url: String, depth: Int = 0): PageFetch? {

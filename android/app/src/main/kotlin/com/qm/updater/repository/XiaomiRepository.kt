@@ -229,6 +229,8 @@ class XiaomiRepository(
 					// 排查时根本无法区分，这一点在接入阶段已经吃过亏。
 					try {
 						query(chunk)
+					} catch (cancelled: kotlinx.coroutines.CancellationException) {
+						throw cancelled
 					} catch (t: Throwable) {
 						Log.w(TAG, "第 " + targets.indexOf(chunk.first()) + " 批查询失败。", t)
 						emptyList()

@@ -5,6 +5,7 @@ import com.qm.updater.R
 import com.qm.updater.adb.AdbManager
 import com.qm.updater.application.App
 import com.qm.updater.util.RootShell.quote
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -83,6 +84,8 @@ object RootInstaller {
     ): Result {
         val connection = try {
             AdbManager.connectPreferred(8000)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (t: Throwable) {
             Log.w(TAG, "连接自研 ADB 失败。", t)
             return Result(false, t.message ?: t.javaClass.simpleName)
@@ -196,6 +199,10 @@ object RootInstaller {
                 if (failed) Result(false, combined.ifBlank { App.instance.getString(R.string.install_error_pm_failed_no_output, verb) })
                 else Result(true, output)
             }
+        } catch (cancelled: CancellationException) {
+            // 用户取消：把取消原样抛给调用方（下面的 finally 仍会以 NonCancellable 清理暂存文件），
+            // 否则调用方会把「已取消」当成「安装失败」并弹失败提示。
+            throw cancelled
         } catch (t: Throwable) {
             Log.e(TAG, "Root 安装异常。", t)
             Result(false, t.message ?: t.javaClass.simpleName)

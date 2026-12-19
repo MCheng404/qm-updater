@@ -162,6 +162,8 @@ class VivoRepository(
 		val found = targets.chunked(BATCH).flatMap { chunk ->
 			try {
 				query(chunk)
+			} catch (cancelled: kotlinx.coroutines.CancellationException) {
+				throw cancelled
 			} catch (t: Throwable) {
 				// 必须留痕：否则「请求失败」与「确实没更新」在日志里无法区分
 				Log.w(TAG, "批次 " + chunk.size + " 个应用查询失败。", t)

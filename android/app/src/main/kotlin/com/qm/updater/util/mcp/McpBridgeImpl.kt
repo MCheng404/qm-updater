@@ -25,6 +25,7 @@ import com.qm.updater.util.SplitArchiveReader
 import com.qm.updater.util.isRootInstall
 import com.qm.updater.util.isSystemApp
 import com.qm.updater.util.filterVersionTag
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.sync.Mutex
@@ -101,7 +102,8 @@ class McpBridgeImpl(
             ?: return McpInstallResult(false, "未在待更新列表中找到该应用：$packageName。请先调用 list_updates。")
 
         val target = if (source.isNullOrBlank()) {
-            candidates.maxByOrNull { it.versionCode } ?: candidates.first()
+            // 与 list_updates 报告的 recommendedSource 保持同一判定规则
+            AppGrouping.recommended(candidates) ?: candidates.first()
         } else {
             candidates.firstOrNull { it.source.name.equals(source, ignoreCase = true) }
                 ?: return McpInstallResult(
@@ -116,6 +118,8 @@ class McpBridgeImpl(
         InstallForegroundController.start(target.id, target.name)
         return try {
             installLink(target)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (t: Throwable) {
             AppLog.log("McpBridge", "install 失败：$packageName · " + (t.message ?: t.javaClass.simpleName))
             McpInstallResult(false, t.message ?: t.javaClass.simpleName)

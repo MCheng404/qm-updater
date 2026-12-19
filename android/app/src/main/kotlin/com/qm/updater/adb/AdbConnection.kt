@@ -323,46 +323,52 @@ class AdbConnection private constructor(
          */
         fun connect(host: String, port: Int, key: AdbKey, timeoutMs: Int = 8000): AdbConnection {
             val socket = Socket()
-            socket.tcpNoDelay = true
-            socket.connect(InetSocketAddress(host, port), timeoutMs)
-            socket.soTimeout = timeoutMs
-            val plainIn = DataInputStream(socket.getInputStream())
-            val plainOut = DataOutputStream(socket.getOutputStream())
-
-            writeStatic(plainOut, A_CNXN, A_VERSION, MAX_PAYLOAD, "host::".toByteArray(Charsets.UTF_8) + 0)
-            var message = readStatic(plainIn)
-
             var tls: SSLSocket? = null
-            var finalIn = plainIn
-            var finalOut = plainOut
-            if (message.command == A_STLS) {
-                writeStatic(plainOut, A_STLS, A_STLS_VERSION, 0, ByteArray(0))
-                tls = key.sslContext.socketFactory.createSocket(socket, host, port, true) as SSLSocket
-                tls.soTimeout = timeoutMs
-                tls.startHandshake()
-                finalIn = DataInputStream(tls.inputStream)
-                finalOut = DataOutputStream(tls.outputStream)
-                message = readStatic(finalIn)
-            }
+            try {
+                socket.tcpNoDelay = true
+                socket.connect(InetSocketAddress(host, port), timeoutMs)
+                socket.soTimeout = timeoutMs
+                val plainIn = DataInputStream(socket.getInputStream())
+                val plainOut = DataOutputStream(socket.getOutputStream())
 
-            if (message.command == A_AUTH) {
-                runCatching { tls?.close() ?: socket.close() }
-                throw UnauthorizedException("设备未授权此密钥，请重新配对")
+                writeStatic(plainOut, A_CNXN, A_VERSION, MAX_PAYLOAD, "host::".toByteArray(Charsets.UTF_8) + 0)
+                var message = readStatic(plainIn)
+
+                var finalIn = plainIn
+                var finalOut = plainOut
+                if (message.command == A_STLS) {
+                    writeStatic(plainOut, A_STLS, A_STLS_VERSION, 0, ByteArray(0))
+                    tls = key.sslContext.socketFactory.createSocket(socket, host, port, true) as SSLSocket
+                    tls.soTimeout = timeoutMs
+                    tls.startHandshake()
+                    finalIn = DataInputStream(tls.inputStream)
+                    finalOut = DataOutputStream(tls.outputStream)
+                    message = readStatic(finalIn)
+                }
+
+                if (message.command == A_AUTH) {
+                    throw UnauthorizedException("设备未授权此密钥，请重新配对")
+                }
+                if (message.command != A_CNXN) {
+                    throw IOException("意外的 ADB 响应：0x${Integer.toHexString(message.command)}")
+                }
+                val bannerData = message.data ?: ByteArray(0)
+                val end = bannerData.indexOf(0).let { if (it < 0) bannerData.size else it }
+                val banner = String(bannerData, 0, end, Charsets.UTF_8)
+                val serverMax = if (message.arg1 > 0) message.arg1 else 4096
+                Log.i(TAG, "已连接 adbd：$banner")
+                // 握手完成：清除握手阶段设置的读取超时，后续每次命令按自己的 timeoutMs 动态设置
+                runCatching { socket.soTimeout = 0 }
+                runCatching { tls?.soTimeout = 0 }
+                return AdbConnection(socket, finalIn, finalOut, banner, serverMax)
+                    .also { it.tlsSocket = tls }
+            } catch (t: Throwable) {
+                // 握手任意阶段失败（连接/读取超时、TLS 握手失败、帧 magic 不匹配、未授权）都必须关闭 socket，
+                // 否则每次失败的重连尝试都会泄漏一个文件描述符，多次重试后可能出现 too many open files。
+                runCatching { tls?.close() }
+                runCatching { socket.close() }
+                throw t
             }
-            if (message.command != A_CNXN) {
-                runCatching { tls?.close() ?: socket.close() }
-                throw IOException("意外的 ADB 响应：0x${Integer.toHexString(message.command)}")
-            }
-            val bannerData = message.data ?: ByteArray(0)
-            val end = bannerData.indexOf(0).let { if (it < 0) bannerData.size else it }
-            val banner = String(bannerData, 0, end, Charsets.UTF_8)
-            val serverMax = if (message.arg1 > 0) message.arg1 else 4096
-            Log.i(TAG, "已连接 adbd：$banner")
-            // 握手完成：清除握手阶段设置的读取超时，后续每次命令按自己的 timeoutMs 动态设置
-            runCatching { socket.soTimeout = 0 }
-            runCatching { tls?.soTimeout = 0 }
-            return AdbConnection(socket, finalIn, finalOut, banner, serverMax)
-                .also { it.tlsSocket = tls }
         }
 
         private fun readStatic(stream: DataInputStream): AdbMessage {

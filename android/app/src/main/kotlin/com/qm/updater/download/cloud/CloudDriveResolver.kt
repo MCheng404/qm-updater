@@ -2,6 +2,7 @@ package com.qm.updater.download.cloud
 
 import com.qm.updater.prefs.Prefs
 import com.qm.updater.util.AppLog
+import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
@@ -68,6 +69,9 @@ class CloudDriveResolver(
 			} catch (e: CloudDriveException) {
 				lastError = e
 				AppLog.log(TAG, "网盘直链解析失败 ${provider.label}: ${e.message}")
+			} catch (cancelled: CancellationException) {
+				// 用户取消下载时必须立即中断，不能当作「该网盘失败」继续尝试下一个候选
+				throw cancelled
 			} catch (e: Exception) {
 				lastError = CloudDriveException("${provider.label}解析失败：${e.message ?: "未知错误"}", e)
 				AppLog.log(TAG, "网盘直链解析异常 ${provider.label}: ${e.message}")

@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import com.qm.updater.application.App
 import com.qm.updater.util.ExecResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -87,6 +88,8 @@ object AdbManager {
                 return@withContext connect(saved.host, saved.port, minOf(timeoutMs, 5000))
             } catch (e: AdbConnection.Companion.UnauthorizedException) {
                 throw e
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (t: Throwable) {
                 lastError = t
                 Log.w(TAG, "保存的 ADB 端点 ${saved.host}:${saved.port} 不可用，尝试 mDNS 重新发现", t)
@@ -119,6 +122,8 @@ object AdbManager {
         try {
             connection = connectPreferred(timeoutMs)
             connection.shell(command)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             Log.w(TAG, "ADB 命令失败：$command", e)
             ExecResult(false, 1, "", e.message ?: e.javaClass.simpleName)

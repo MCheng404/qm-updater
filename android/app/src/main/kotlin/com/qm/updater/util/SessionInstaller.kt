@@ -20,6 +20,7 @@ import com.qm.updater.data.official.isSyntheticOfficialPackage
 import com.qm.updater.data.ui.AppInstallProgress
 import com.qm.updater.data.ui.AppInstallStatus
 import com.qm.updater.prefs.Prefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -319,6 +320,10 @@ class SessionInstaller(
                 )
             )
             return success
+        } catch (cancelled: CancellationException) {
+            // 用户取消安装：原样抛出由调用方走取消路径（finally 仍会注销回调并放弃未提交会话），
+            // 不能吞成「安装失败」提示。
+            throw cancelled
         } catch (t: Throwable) {
             Log.e(TAG, "安装流程异常。", t)
             installLog.emitStatus(
@@ -426,6 +431,8 @@ class SessionInstaller(
                     streams.forEach { runCatching { it.close() } }
                 }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (t: Throwable) {
             Log.e(TAG, "分卷包安装异常。", t)
             installLog.emitStatus(
