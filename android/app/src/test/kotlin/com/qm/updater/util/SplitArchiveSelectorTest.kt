@@ -240,6 +240,63 @@ class SplitArchiveSelectorTest {
     }
 
     @Test
+    fun `single apk with nested assets manifest json is not treated as split archive`() {
+        val tempDir = kotlin.io.path.createTempDirectory("single-apk-marker-test").toFile()
+        try {
+            val apk = File(tempDir, "app.apk")
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                fun put(name: String, content: String) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(content.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                }
+                put("AndroidManifest.xml", "MANIFEST")
+                put("classes.dex", "DEX")
+                put("assets/unicon-v2/manifest.json", """{"name":"unicon"}""")
+                put("assets/err_info.json", "{}")
+                put("assets/plugin/info.json", "{}")
+                put("assets/splits/toc.pb", "pb")
+            }
+            val names = listOf(
+                "AndroidManifest.xml",
+                "classes.dex",
+                "assets/unicon-v2/manifest.json",
+                "assets/plugin/info.json",
+                "assets/splits/toc.pb"
+            )
+            assertEquals(SplitArchiveFormat.GENERIC, SplitArchiveSelector.detectFormat(names))
+            assertFalse(SplitArchiveReader.isSplitArchive(apk))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `wrapped xapk container under a single folder is still detected and parsed`() {
+        val tempDir = kotlin.io.path.createTempDirectory("wrapped-xapk-test").toFile()
+        try {
+            val xapk = File(tempDir, "wrapped.xapk")
+            ZipOutputStream(xapk.outputStream()).use { zip ->
+                fun put(name: String, content: String) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(content.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                }
+                put("Demo/manifest.json", """{"package_name":"com.demo","version_code":"9","version_name":"1.0.9"}""")
+                put("Demo/com.demo.apk", "BASE-CONTENT")
+                put("Demo/config.arm64_v8a.apk", "ARM64-CONTENT")
+            }
+            assertTrue(SplitArchiveReader.isSplitArchive(xapk))
+            val plan = SplitArchiveReader.readPlan(xapk, arm64Phone)
+            assertEquals(SplitArchiveFormat.XAPK, plan.format)
+            assertEquals("com.demo", plan.metadata.packageName)
+            assertEquals("Demo/com.demo.apk", plan.selected.first().entryName)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `placeholder package names do not fail split archive package matching`() {
         assertTrue(isPlaceholderInstallPackage(""))
         assertTrue(isPlaceholderInstallPackage("official.demo"))

@@ -62,7 +62,7 @@ async function fetchGithubReleases(urls: string[], timeoutMs: number): Promise<u
   }
 }
 
-const version = ref('2.5.13');
+const version = ref('2.5.14');
 const arch = ref('x64');
 const platform = ref('Windows');
 const checking = ref(false);

@@ -408,21 +408,13 @@ private fun UiStep(viewModel: SettingsViewModel, state: SettingsSnapshot) {
 	)
 
 	UiSectionTitle(stringResource(R.string.ui_frontend_group))
-	Column(
+	FrontendStyleSelector(
 		modifier = Modifier
 			.fillMaxWidth()
-			.padding(horizontal = 12.dp),
-		verticalArrangement = Arrangement.spacedBy(8.dp)
-	) {
-		UiFrontend.entries.forEach { frontend ->
-			UiFrontendOption(
-				frontend = frontend,
-				selected = UiFrontend.fromId(state.uiFrontend) == frontend,
-				supported = frontend.supported,
-				onSelect = { viewModel.setUiFrontend(frontend.id) }
-			)
-		}
-	}
+			.padding(horizontal = 12.dp, vertical = 4.dp),
+		selected = UiFrontend.fromId(state.uiFrontend),
+		onSelect = { viewModel.setUiFrontend(it.id) }
+	)
 	if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
 		UiNote(stringResource(R.string.ui_frontend_unsupported))
 	}

@@ -121,6 +121,40 @@ object SplitArchiveSelector {
 
     private val DPI_REGEX = Regex("^(\\d{2,4})dpi$")
     private const val CONFIG_PREFIX = "config."
+    internal const val ROOT_ANDROID_MANIFEST = "androidmanifest.xml"
+
+    /**
+     * 判断某个条目是否为「容器级」元数据标记。
+     *
+     * 单 APK 内部的 `assets/.../manifest.json`、`assets/err_info.json` 等资源文件
+     * 经常与 APKM/XAPK 的根目录元数据同名；如果只看 basename 后缀，会把普通 APK
+     * 误判成分卷容器，随后解包时因找不到 `.apk` 条目而报「没有可安装的 APK」。
+     * 因此这里只接受两种位置：
+     *  - 压缩包根目录（`manifest.json` / `info.json` / `toc.pb`）；
+     *  - 单层包装目录，且该目录下确实存在 `.apk` 条目（`Demo/manifest.json` + `Demo/base.apk`）。
+     */
+    internal fun isContainerMarker(
+        path: String,
+        marker: String,
+        normalizedNames: Collection<String>
+    ): Boolean {
+        val normalized = normalizeEntryPath(path)
+        val parent = when {
+            normalized == marker -> ""
+            normalized.endsWith("/$marker") -> normalized.removeSuffix("/$marker")
+            else -> return false
+        }
+        if (parent.isEmpty()) return true
+        if ('/' in parent) return false
+        val prefix = "$parent/"
+        return normalizedNames.any { it.startsWith(prefix) && it.endsWith(".apk") }
+    }
+
+    internal fun hasContainerMarker(normalizedNames: Collection<String>, marker: String): Boolean =
+        normalizedNames.any { isContainerMarker(it, marker, normalizedNames) }
+
+    private fun isSingleApkEntries(normalizedNames: Collection<String>): Boolean =
+        normalizedNames.any { it == ROOT_ANDROID_MANIFEST }
 
     private sealed interface Qualifier {
         data class Abi(val value: String) : Qualifier
@@ -244,10 +278,12 @@ object SplitArchiveSelector {
 
     fun detectFormat(entryNames: Collection<String>, fileName: String? = null): SplitArchiveFormat {
         val normalized = entryNames.map { normalizeEntryPath(it) }
-        fun hasMarker(marker: String) = normalized.any { it == marker || it.endsWith("/$marker") }
-        if (hasMarker("info.json")) return SplitArchiveFormat.APKM
-        if (hasMarker("manifest.json")) return SplitArchiveFormat.XAPK
-        if (hasMarker("toc.pb")) return SplitArchiveFormat.APKS
+        // 根目录带 AndroidManifest.xml 的是普通单 APK，而不是分卷容器；
+        // 即便内部 assets 含有同名 manifest.json 也不能当成 XAPK。
+        if (isSingleApkEntries(normalized)) return SplitArchiveFormat.GENERIC
+        if (hasContainerMarker(normalized, "info.json")) return SplitArchiveFormat.APKM
+        if (hasContainerMarker(normalized, "manifest.json")) return SplitArchiveFormat.XAPK
+        if (hasContainerMarker(normalized, "toc.pb")) return SplitArchiveFormat.APKS
         val lowerName = fileName?.lowercase(Locale.ROOT).orEmpty()
         return when {
             lowerName.endsWith(".apkm") -> SplitArchiveFormat.APKM
@@ -422,11 +458,14 @@ object SplitArchiveReader {
                     .map { it.name }
                     .toList()
                 val normalized = names.map { SplitArchiveSelector.normalizeEntryPath(it) }
-                val hasMarker = normalized.any {
-                    it == "info.json" || it.endsWith("/info.json") ||
-                        it == "manifest.json" || it.endsWith("/manifest.json") ||
-                        it == "toc.pb" || it.endsWith("/toc.pb")
+                // 普通 APK 自身就是一个 ZIP：根目录有 AndroidManifest.xml，
+                // 优先按单 APK 处理，避免被 assets 里同名的 manifest.json / info.json 误判。
+                if (normalized.any { it == SplitArchiveSelector.ROOT_ANDROID_MANIFEST }) {
+                    return@use false
                 }
+                val hasMarker = SplitArchiveSelector.hasContainerMarker(normalized, "info.json") ||
+                    SplitArchiveSelector.hasContainerMarker(normalized, "manifest.json") ||
+                    SplitArchiveSelector.hasContainerMarker(normalized, "toc.pb")
                 if (hasMarker) return@use true
                 val apkNames = names.filter { it.endsWith(".apk", ignoreCase = true) }
                 if (apkNames.size < 2) return@use false
@@ -538,13 +577,12 @@ object SplitArchiveReader {
         }
     }
 
-    private fun findEntry(entries: List<SplitZipEntry>, basename: String): SplitZipEntry? =
-        entries
-            .filter {
-                val normalized = SplitArchiveSelector.normalizeEntryPath(it.name)
-                normalized.substringAfterLast('/') == basename
-            }
+    private fun findEntry(entries: List<SplitZipEntry>, basename: String): SplitZipEntry? {
+        val normalizedNames = entries.map { SplitArchiveSelector.normalizeEntryPath(it.name) }
+        return entries
+            .filter { SplitArchiveSelector.isContainerMarker(it.name, basename, normalizedNames) }
             .minByOrNull { SplitArchiveSelector.normalizeEntryPath(it.name).count { ch -> ch == '/' } }
+    }
 
     private fun readEntryText(zip: ZipFile, entry: SplitZipEntry): String? {
         if (entry.size > MAX_METADATA_JSON_BYTES) return null

@@ -1,8 +1,6 @@
 package com.qm.updater.ui.component
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -11,26 +9,25 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -61,6 +58,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -146,6 +144,19 @@ fun InstallProgressBannerHost(
 			}
 		}
 	}
+}
+
+private fun lerpDp(start: Dp, stop: Dp, fraction: Float): Dp =
+	start + (stop - start) * fraction.coerceIn(0f, 1f)
+
+private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float =
+	start + (stop - start) * fraction.coerceIn(0f, 1f)
+
+/** 平滑阶跃：让内容交叉淡入淡出在中间段柔顺过渡，避免线性变化带来的突兀感。 */
+private fun smoothStep(edge0: Float, edge1: Float, value: Float): Float {
+	if (edge1 <= edge0) return if (value >= edge1) 1f else 0f
+	val t = ((value - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+	return t * t * (3f - 2f * t)
 }
 
 /** 通知栏文案与进度快照，供两套风格的排版复用。 */
@@ -469,39 +480,51 @@ private fun GlassInstallBanner(state: ActiveInstallState, modifier: Modifier = M
 			}
 			Spacer(Modifier.width(8.dp))
 			// 右侧玻璃泡徽标：与 Miuix 的横向强调色胶囊区分开
-			Box(
-				modifier = Modifier
-					.size(46.dp)
-					.clip(CircleShape)
-					.background(Color.White.copy(alpha = if (glass.isDark) 0.10f else 0.36f))
-					.border(
-						width = 1.dp,
-						color = Color.White.copy(alpha = if (glass.isDark) 0.18f else 0.60f),
-						shape = CircleShape
-					),
-				contentAlignment = Alignment.Center
-			) {
-				when {
-					texts.paused -> UiIcon(
-						imageVector = Icons.Rounded.Pause,
-						contentDescription = null,
-						tint = colors.primary,
-						size = 20.dp
-					)
+			GlassBannerBadge(texts)
+		}
+	}
+}
 
-					texts.installing || texts.percent == null -> CircularProgressIndicator(
-						modifier = Modifier.size(18.dp),
-						color = colors.primary,
-						strokeWidth = 2.dp
-					)
+/** 展开态玻璃横幅右侧的圆形进度徽标；折叠时由父级缩放/淡出，保持同一视觉元素连续过渡。 */
+@Composable
+private fun GlassBannerBadge(
+	texts: BannerTexts,
+	modifier: Modifier = Modifier,
+	size: Dp = 46.dp
+) {
+	val colors = frontendColors()
+	val glass = LocalGlassColors.current
+	Box(
+		modifier = modifier
+			.size(size)
+			.clip(CircleShape)
+			.background(Color.White.copy(alpha = if (glass.isDark) 0.10f else 0.36f))
+			.border(
+				width = 1.dp,
+				color = Color.White.copy(alpha = if (glass.isDark) 0.18f else 0.60f),
+				shape = CircleShape
+			),
+		contentAlignment = Alignment.Center
+	) {
+		when {
+			texts.paused -> UiIcon(
+				imageVector = Icons.Rounded.Pause,
+				contentDescription = null,
+				tint = colors.primary,
+				size = 20.dp
+			)
 
-					else -> UiText(
-						text = stringResource(R.string.install_banner_percent, texts.percent),
-						style = UiTextStyle.Caption,
-						color = colors.primary
-					)
-				}
-			}
+			texts.installing || texts.percent == null -> CircularProgressIndicator(
+				modifier = Modifier.size(18.dp),
+				color = colors.primary,
+				strokeWidth = 2.dp
+			)
+
+			else -> UiText(
+				text = stringResource(R.string.install_banner_percent, texts.percent),
+				style = UiTextStyle.Caption,
+				color = colors.primary
+			)
 		}
 	}
 }
@@ -535,101 +558,28 @@ private fun GlassDockInstallBanner(
 	}
 	val collapsed = dockCompact && !userExpanded
 
-	// 底栏几何：与 GlassNavigationDock 的 padding / 高度保持一致
-	val density = LocalDensity.current
-	val navInset = with(density) {
-		WindowInsets.navigationBars.getBottom(this).toDp()
-	}
-	// 展开态卡片：底部预留整个底栏高度，卡片落在底栏正上方
-	val dockReserved = navInset + GlassDockReservedHeight
-	// 折叠态迷你胶囊：与 CompactBottomControlSize 同高，垂直中心对齐底栏紧凑圆圈
-	val capsuleSize = CompactBottomControlSize
-	val compactBottomPadding = navInset + GlassDockVerticalMargin + (GlassDockHeight - capsuleSize) / 2
-	// 紧凑底栏圆圈位于左侧（水平边距 + 内部居中偏移），胶囊从该位置向右延伸
-	val compactStartPadding = GlassDockHorizontalMargin + (GlassDockHeight - capsuleSize) / 2
-	// 避开紧凑圆圈后再留 10dp 间距，避免迷你胶囊向右延伸时遮住底栏圆圈；
-	// 启用独立搜索按钮时左右两侧都要避开各自圆圈，胶囊在中间居中。
-	val compactCircleClearance = compactStartPadding + capsuleSize + 10.dp
-
-	AnimatedContent(
-		targetState = collapsed,
-		modifier = Modifier.fillMaxWidth(),
-		contentAlignment = Alignment.BottomCenter,
+	// 单一容器连续变形容器：背景玻璃、图标、圆角、位置和尺寸都从同一个状态插值，
+	// 内容仅在容器内部做交叉淡入淡出，避免旧实现「两个独立卡片交叉淡入」的割裂感。
+	val transition = updateTransition(targetState = collapsed, label = "glassInstallBannerMorph")
+	val morph by transition.animateFloat(
 		transitionSpec = {
 			if (targetState) {
-				// 展开 → 胶囊：卡片向下滑出，迷你胶囊自上方落位（折叠到底栏同一行）
-				(fadeIn(tween(200, delayMillis = 50)) +
-					scaleIn(initialScale = 0.82f, animationSpec = tween(260, easing = FastOutSlowInEasing)) +
-					slideInVertically(tween(260, easing = FastOutSlowInEasing)) { -it / 3 })
-					.togetherWith(
-						fadeOut(tween(120)) +
-							scaleOut(targetScale = 0.86f, animationSpec = tween(160)) +
-							slideOutVertically(tween(160, easing = FastOutSlowInEasing)) { it / 4 }
-					)
+				tween(durationMillis = 320, easing = FastOutSlowInEasing)
 			} else {
-				// 胶囊 → 展开：卡片带回弹展开，迷你胶囊向下滑出
-				(fadeIn(tween(200)) +
-					scaleIn(initialScale = 0.92f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f)) +
-					slideInVertically(tween(260, easing = FastOutSlowInEasing)) { -it / 4 })
-					.togetherWith(
-						fadeOut(tween(110)) +
-							scaleOut(targetScale = 0.82f, animationSpec = tween(150)) +
-							slideOutVertically(tween(150, easing = FastOutSlowInEasing)) { it / 4 }
-					)
-			}.using(SizeTransform(clip = false))
+				// 点击胶囊重新展开：用带轻微回弹的弹簧，且中断/反向时从当前进度继续。
+				spring(dampingRatio = 0.84f, stiffness = 420f, visibilityThreshold = 0.001f)
+			}
 		},
-		label = "glassInstallBannerMorph"
-	) { compact ->
-		if (compact) {
-			Box(
-				modifier = Modifier
-					.fillMaxWidth()
-					.padding(bottom = compactBottomPadding),
-				contentAlignment = if (searchButtonEnabled) Alignment.Center else Alignment.CenterStart
-			) {
-				GlassCompactCapsule(
-					state = state,
-					onClick = { userExpanded = true },
-					modifier = if (searchButtonEnabled) {
-						// 独立搜索按钮启用：左右各避开圆圈并留间距，水平居中于两个圆圈之间
-						Modifier.padding(horizontal = compactCircleClearance)
-					} else {
-						// 未启用独立搜索按钮：从左侧紧凑圆圈右侧留出间距后向右延伸
-						Modifier.padding(start = compactCircleClearance, end = GlassDockHorizontalMargin)
-					}
-				)
-			}
-		} else {
-			Box(
-				modifier = Modifier
-					.fillMaxWidth()
-					.padding(bottom = dockReserved)
-			) {
-				GlassInstallBanner(state = state)
-			}
-		}
-	}
-}
+		label = "glassInstallBannerMorphProgress"
+	) { compact -> if (compact) 1f else 0f }
 
-/**
- * 折叠态迷你玻璃胶囊（与底栏共用位置）：
- *  - 单应用：进度环 + 百分比（安装中 / 未知总量显示应用名）；
- *  - 多应用：进度环（整体进度）+ 已完成数/总应用数；
- * 点击重新展开。
- */
-@Composable
-private fun GlassCompactCapsule(
-	state: ActiveInstallState,
-	onClick: () -> Unit,
-	modifier: Modifier = Modifier
-) {
 	val colors = frontendColors()
 	val glass = LocalGlassColors.current
 	val blurActive = glassBannerBlurActive()
 	val animatedFraction by animateFloatAsState(
 		targetValue = state.fraction ?: 0f,
 		animationSpec = tween(220),
-		label = "glassCapsuleProgress"
+		label = "glassBannerProgress"
 	)
 	val texts = rememberBannerTexts(state, animatedFraction)
 	val multiApp = state.isMultiApp
@@ -639,113 +589,242 @@ private fun GlassCompactCapsule(
 	} else {
 		animatedFraction
 	}
-	val shape = remember { RoundedCornerShape(50) }
+	val ringFraction = lerpFloat(animatedFraction, overallFraction, morph)
+	val expandFade = 1f - smoothStep(0.02f, 0.30f, morph)
+	val compactFade = smoothStep(0.28f, 0.66f, morph)
 	val expandLabel = stringResource(R.string.install_banner_expand)
 	val interaction = remember { MutableInteractionSource() }
 	val pressed by interaction.collectIsPressedAsState()
 	val pressScale by animateFloatAsState(
-		targetValue = if (pressed) 0.93f else 1f,
+		targetValue = if (pressed && collapsed) 0.93f else 1f,
 		animationSpec = spring(dampingRatio = 0.7f, stiffness = 700f),
 		label = "glassCapsulePress"
 	)
 
+	// 折叠态两行简洁文案：单应用 = 应用名 + 状态/进度；多应用 = 已完成/总数 + 当前应用名
+	val compactPrimary: String
+	val compactSecondary: String
+	if (multiApp) {
+		compactPrimary = stringResource(
+			R.string.install_banner_batch_progress,
+			state.completedApps,
+			state.totalApps
+		)
+		compactSecondary = texts.appName
+	} else {
+		compactPrimary = texts.appName
+		compactSecondary = when {
+			texts.paused || texts.installing -> texts.status
+			texts.percent != null -> stringResource(
+				R.string.install_banner_compact_progress,
+				texts.percent,
+				ApkCache.format(state.progress)
+			)
+			state.progress > 0L -> stringResource(
+				R.string.install_banner_compact_downloaded,
+				ApkCache.format(state.progress)
+			)
+			else -> stringResource(R.string.install_banner_phase_preparing)
+		}
+	}
+
 	val backgroundBrush = remember(colors.cardContainer, colors.primary, glass.isDark, blurActive) {
-		val baseAlpha = if (blurActive) (if (glass.isDark) 0.54f else 0.48f) else (if (glass.isDark) 0.82f else 0.78f)
-		val tintAlpha = if (blurActive) (if (glass.isDark) 0.50f else 0.44f) else (if (glass.isDark) 0.78f else 0.72f)
+		val baseAlpha = if (blurActive) (if (glass.isDark) 0.52f else 0.46f) else (if (glass.isDark) 0.80f else 0.74f)
+		val tintAlpha = if (blurActive) (if (glass.isDark) 0.48f else 0.42f) else (if (glass.isDark) 0.76f else 0.68f)
 		val base = colors.cardContainer.copy(alpha = baseAlpha)
 		val tinted = lerp(colors.cardContainer, colors.primary, 0.16f).copy(alpha = tintAlpha)
-		Brush.linearGradient(listOf(tinted, base))
+		Brush.linearGradient(listOf(tinted, base, base))
 	}
 	val borderBrush = remember(colors.primary, glass.isDark) {
 		Brush.linearGradient(
 			listOf(
-				Color.White.copy(alpha = if (glass.isDark) 0.38f else 0.90f),
-				colors.primary.copy(alpha = 0.34f),
-				Color.White.copy(alpha = if (glass.isDark) 0.12f else 0.36f)
+				Color.White.copy(alpha = if (glass.isDark) 0.36f else 0.88f),
+				colors.primary.copy(alpha = 0.30f),
+				Color.White.copy(alpha = if (glass.isDark) 0.10f else 0.32f)
 			)
 		)
 	}
 
-	Row(
-		modifier = modifier
-			.graphicsLayer {
-				scaleX = pressScale
-				scaleY = pressScale
-			}
-			.shadow(
-				elevation = 10.dp,
-				shape = shape,
-				ambientColor = colors.primary.copy(alpha = 0.20f),
-				spotColor = colors.primary.copy(alpha = 0.26f)
-			)
-			.clip(shape)
-			.glassBannerBlur()
-			.background(backgroundBrush)
-			.border(1.dp, borderBrush, shape)
-			.clickable(
-				interactionSource = interaction,
-				indication = null,
-				onClickLabel = expandLabel,
-				role = Role.Button,
-				onClick = onClick
-			)
-			.padding(start = 5.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
-		verticalAlignment = Alignment.CenterVertically
-	) {
-		GlassProgressIcon(
-			state = state,
-			fraction = if (texts.installing) null else overallFraction,
-			indeterminate = texts.installing || state.fraction == null,
-			paused = texts.paused,
-			ringSize = 34.dp,
-			iconSize = 24.dp,
-			strokeWidth = 2.2.dp
-		)
-		Spacer(Modifier.width(8.dp))
-		// 两行简洁内容：单应用 = 应用名 + 状态/进度；多应用 = 已完成/总数 + 当前应用名
-		val primaryLabel: String
-		val secondaryLabel: String
-		if (multiApp) {
-			primaryLabel = stringResource(
-				R.string.install_banner_batch_progress,
-				state.completedApps,
-				state.totalApps
-			)
-			secondaryLabel = texts.appName
-		} else {
-			primaryLabel = texts.appName
-			secondaryLabel = when {
-				texts.paused || texts.installing -> texts.status
-				texts.percent != null -> stringResource(
-					R.string.install_banner_compact_progress,
-					texts.percent,
-					ApkCache.format(state.progress)
-				)
-				state.progress > 0L -> stringResource(
-					R.string.install_banner_compact_downloaded,
-					ApkCache.format(state.progress)
-				)
-				else -> stringResource(R.string.install_banner_phase_preparing)
-			}
+	BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+		// 底栏几何：与 GlassNavigationDock 的 padding / 高度保持一致
+		val density = LocalDensity.current
+		val navInset = with(density) {
+			WindowInsets.navigationBars.getBottom(this).toDp()
 		}
-		Column(
-			modifier = Modifier.widthIn(max = 150.dp),
-			verticalArrangement = Arrangement.Center
+		val capsuleSize = CompactBottomControlSize
+		val expandedOuterWidth = minOf(maxWidth, 500.dp)
+		val expandedWidth = maxOf(0.dp, expandedOuterWidth - 32.dp)
+		val expandedLeft = (maxWidth - expandedOuterWidth) / 2 + 16.dp
+		val expandedBottom = navInset + GlassDockReservedHeight + 4.dp
+		val compactBottom = navInset + GlassDockVerticalMargin + (GlassDockHeight - capsuleSize) / 2
+		// 紧凑底栏圆圈位于左侧（水平边距 + 内部居中偏移）
+		val compactStart = GlassDockHorizontalMargin + (GlassDockHeight - capsuleSize) / 2
+		val compactClearance = compactStart + capsuleSize + 10.dp
+		// 折叠宽度做成确定值，位置/宽度才能随 morph 连续插值：
+		//  - 无独立搜索按钮：从左侧圆圈右侧一直延伸到右边距（与原先「延申至右边」一致）；
+		//  - 有独立搜索按钮：在两个圆圈之间居中，最大宽度与胶囊内容上限一致。
+		val compactWidth = if (searchButtonEnabled) {
+			minOf(211.dp, maxOf(0.dp, maxWidth - compactClearance * 2))
+		} else {
+			maxOf(0.dp, maxWidth - compactClearance - GlassDockHorizontalMargin)
+		}
+		val compactLeft = if (searchButtonEnabled) (maxWidth - compactWidth) / 2 else compactClearance
+
+		val surfaceWidth = lerpDp(expandedWidth, compactWidth, morph)
+		val surfaceHeight = lerpDp(72.dp, capsuleSize, morph)
+		val surfaceLeft = lerpDp(expandedLeft, compactLeft, morph)
+		val surfaceBottom = lerpDp(expandedBottom, compactBottom, morph)
+		val surfaceRight = maxOf(0.dp, maxWidth - surfaceLeft - surfaceWidth)
+		val cornerRadius = lerpDp(28.dp, capsuleSize / 2, morph)
+		val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+		val elevation = lerpDp(14.dp, 10.dp, morph)
+		val badgeSlot = expandFade
+		val badgeSize = 46.dp * badgeSlot
+		val badgeSpacing = 8.dp * badgeSlot
+
+		Box(
+			modifier = Modifier
+				.fillMaxWidth()
+				.padding(start = surfaceLeft, end = surfaceRight, bottom = surfaceBottom)
 		) {
-			UiText(
-				text = primaryLabel,
-				style = UiTextStyle.Label,
-				color = if (texts.paused) colors.secondaryText else colors.onCardContainer,
-				maxLines = 1,
-				overflow = TextOverflow.Ellipsis
-			)
-			UiText(
-				text = secondaryLabel,
-				style = UiTextStyle.Tiny,
-				color = colors.secondaryText,
-				maxLines = 1,
-				overflow = TextOverflow.Ellipsis
-			)
+			Row(
+				modifier = Modifier
+					.fillMaxWidth()
+					.height(surfaceHeight)
+					.graphicsLayer {
+						scaleX = pressScale
+						scaleY = pressScale
+					}
+					.shadow(
+						elevation = elevation,
+						shape = shape,
+						ambientColor = colors.primary.copy(alpha = 0.20f),
+						spotColor = colors.primary.copy(alpha = 0.26f)
+					)
+					.clip(shape)
+					.glassBannerBlur()
+					.background(backgroundBrush)
+					.border(1.dp, borderBrush, shape)
+					.then(
+						if (collapsed) {
+							Modifier.clickable(
+								interactionSource = interaction,
+								indication = null,
+								onClickLabel = expandLabel,
+								role = Role.Button,
+								onClick = { userExpanded = true }
+							)
+						} else {
+							Modifier
+						}
+					)
+					.padding(
+						start = lerpDp(10.dp, 5.dp, morph),
+						end = lerpDp(12.dp, 14.dp, morph),
+						top = lerpDp(9.dp, 5.dp, morph),
+						bottom = lerpDp(9.dp, 5.dp, morph)
+					),
+				verticalAlignment = Alignment.CenterVertically
+			) {
+				// 共用的进度环 + 应用图标：尺寸随 morph 连续缩放，避免两套内容各画一个图标。
+				// 图标位图尺寸固定为 38dp，只通过 graphicsLayer 缩放画面，避免动画期间每帧
+				// 以不同 sizePx 重新加载/落盘图标缓存导致掉帧。
+				GlassProgressIcon(
+					state = state,
+					fraction = if (texts.installing) null else ringFraction,
+					indeterminate = texts.installing || state.fraction == null,
+					paused = texts.paused,
+					ringSize = lerpDp(54.dp, 34.dp, morph),
+					iconSize = 38.dp,
+					iconScale = lerpFloat(1f, 24f / 38f, morph),
+					strokeWidth = lerpDp(3.dp, 2.2.dp, morph)
+				)
+				Spacer(Modifier.width(lerpDp(11.dp, 8.dp, morph)))
+
+				// 文字区域共用同一列：展开态三行与胶囊态两行在内部交叉淡入淡出
+				Box(
+					modifier = Modifier
+						.weight(1f)
+						.fillMaxHeight()
+				) {
+					Column(
+						modifier = Modifier
+							.align(Alignment.CenterStart)
+							.fillMaxWidth()
+							.graphicsLayer {
+								alpha = expandFade
+								val scale = 0.96f + 0.04f * expandFade
+								scaleX = scale
+								scaleY = scale
+								transformOrigin = TransformOrigin(0f, 0.5f)
+							}
+					) {
+						UiText(
+							text = texts.appName,
+							style = UiTextStyle.Sub,
+							maxLines = 1,
+							overflow = TextOverflow.Ellipsis
+						)
+						if (texts.versionLine != null) {
+							UiText(
+								text = texts.versionLine,
+								style = UiTextStyle.Tiny,
+								color = colors.secondaryText,
+								maxLines = 1,
+								overflow = TextOverflow.Ellipsis
+							)
+						}
+						UiText(
+							text = texts.status,
+							style = UiTextStyle.Tiny,
+							color = if (texts.paused) colors.primary else colors.secondaryText,
+							maxLines = 1,
+							overflow = TextOverflow.Ellipsis
+						)
+					}
+					Column(
+						modifier = Modifier
+							.align(Alignment.CenterStart)
+							.fillMaxWidth()
+							.graphicsLayer {
+								alpha = compactFade
+								val scale = 0.97f + 0.03f * compactFade
+								scaleX = scale
+								scaleY = scale
+								transformOrigin = TransformOrigin(0f, 0.5f)
+							}
+					) {
+						UiText(
+							text = compactPrimary,
+							style = UiTextStyle.Label,
+							color = if (texts.paused) colors.secondaryText else colors.onCardContainer,
+							maxLines = 1,
+							overflow = TextOverflow.Ellipsis
+						)
+						UiText(
+							text = compactSecondary,
+							style = UiTextStyle.Tiny,
+							color = colors.secondaryText,
+							maxLines = 1,
+							overflow = TextOverflow.Ellipsis
+						)
+					}
+				}
+
+				// 展开态右侧徽标：随展开内容一起缩小并淡出，腾出宽度给胶囊文字
+				if (badgeSize > 0.5.dp) {
+					Spacer(Modifier.width(badgeSpacing))
+					GlassBannerBadge(
+						texts = texts,
+						modifier = Modifier.graphicsLayer {
+							alpha = expandFade
+							scaleX = 0.82f + 0.18f * expandFade
+							scaleY = 0.82f + 0.18f * expandFade
+						},
+						size = badgeSize
+					)
+				}
+			}
 		}
 	}
 }
@@ -763,6 +842,7 @@ private fun GlassProgressIcon(
 	ringSize: Dp,
 	iconSize: Dp,
 	strokeWidth: Dp,
+	iconScale: Float = 1f,
 	modifier: Modifier = Modifier
 ) {
 	val colors = frontendColors()
@@ -815,7 +895,11 @@ private fun GlassProgressIcon(
 		AppIcon(
 			packageName = state.packageName,
 			iconUri = state.iconUri,
-			size = iconSize
+			size = iconSize,
+			modifier = Modifier.graphicsLayer {
+				scaleX = iconScale
+				scaleY = iconScale
+			}
 		)
 	}
 }

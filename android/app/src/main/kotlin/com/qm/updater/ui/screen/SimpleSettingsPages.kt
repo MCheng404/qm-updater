@@ -6,15 +6,22 @@ import android.os.Build
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.RadioButton
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -38,9 +45,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
@@ -160,16 +182,13 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 		LazyColumn(modifier = Modifier, state = LocalSettingsListState.current, contentPadding = pad) {
 			item {
 				UiSectionTitle(stringResource(R.string.ui_frontend_group))
-				UiGroup {
-					UiFrontend.entries.forEach { frontend ->
-						UiFrontendOption(
-							frontend = frontend,
-							selected = UiFrontend.fromId(s.uiFrontend) == frontend,
-							supported = frontend.supported,
-							onSelect = { vm.setUiFrontend(frontend.id) }
-						)
-					}
-				}
+				FrontendStyleSelector(
+					modifier = Modifier
+						.fillMaxWidth()
+						.padding(horizontal = 12.dp, vertical = 4.dp),
+					selected = UiFrontend.fromId(s.uiFrontend),
+					onSelect = { vm.setUiFrontend(it.id) }
+				)
 				if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
 					UiNote(stringResource(R.string.ui_frontend_unsupported))
 				}
@@ -840,17 +859,46 @@ private fun parseHexColor(text: String): Int? {
 }
 
 /**
- * 界面风格的单选项卡片。
+ * 界面风格选择：并排对比卡片 + 手绘风格预览 + 弹性选中反馈。
  *
- * 不用下拉框而用带说明的卡片：两套前端的差异（兼容范围 / 视觉特征）是用户做选择
- * 唯一需要的信息，下拉框只给一个名字，选完才知道发生了什么。
+ * 设计目标：
+ *  - 把两套前端最核心的材质差异（HyperOS 实体卡片 / Liquid Glass 折射玻璃）直接画成
+ *    微型界面预览，用户不用点进去才知道区别；
+ *  - 选中态由边框、微抬升、缩放、勾选徽标共同表达，切换时使用弹簧动画，避免列表行的单调；
+ *  - 仍复用 [UiCard]，因此两套前端下卡片的材质与设置页其余内容保持一致。
  */
 @Composable
-internal fun UiFrontendOption(
+internal fun FrontendStyleSelector(
+	selected: UiFrontend,
+	onSelect: (UiFrontend) -> Unit,
+	modifier: Modifier = Modifier
+) {
+	val active = selected.effective()
+	Row(
+		modifier = modifier.height(IntrinsicSize.Max),
+		horizontalArrangement = Arrangement.spacedBy(10.dp)
+	) {
+		UiFrontend.entries.forEach { frontend ->
+			FrontendStyleCard(
+				frontend = frontend,
+				selected = active == frontend,
+				supported = frontend.supported,
+				onSelect = { onSelect(frontend) },
+				modifier = Modifier
+					.weight(1f)
+					.fillMaxHeight()
+			)
+		}
+	}
+}
+
+@Composable
+private fun FrontendStyleCard(
 	frontend: UiFrontend,
 	selected: Boolean,
 	supported: Boolean,
-	onSelect: () -> Unit
+	onSelect: () -> Unit,
+	modifier: Modifier = Modifier
 ) {
 	val colors = frontendColors()
 	val title = when (frontend) {
@@ -861,42 +909,511 @@ internal fun UiFrontendOption(
 		UiFrontend.MIUIX -> stringResource(R.string.ui_frontend_miuix_summary)
 		UiFrontend.LIQUID_GLASS -> stringResource(R.string.ui_frontend_glass_summary)
 	}
-	UiCard(
-		modifier = Modifier.fillMaxWidth(),
-		onClick = if (supported) onSelect else null
-	) {
-		Row(verticalAlignment = Alignment.CenterVertically) {
-			RadioButton(
-				selected = selected && supported,
-				onClick = if (supported) onSelect else null,
-				enabled = supported
+	val currentLabel = stringResource(R.string.ui_frontend_current)
+	val interaction = remember { MutableInteractionSource() }
+	val pressed by interaction.collectIsPressedAsState()
+	val selection by animateFloatAsState(
+		targetValue = if (selected) 1f else 0f,
+		animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+		label = "frontendCardSelection"
+	)
+	val pressScale by animateFloatAsState(
+		targetValue = if (pressed && supported) 0.96f else 1f,
+		animationSpec = spring(dampingRatio = 0.72f, stiffness = 650f),
+		label = "frontendCardPress"
+	)
+	val badgeScale by animateFloatAsState(
+		targetValue = if (selected) 1f else 0.55f,
+		animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
+		label = "frontendCardBadgeScale"
+	)
+	val badgeAlpha by animateFloatAsState(
+		targetValue = if (selected) 1f else 0f,
+		animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+		label = "frontendCardBadgeAlpha"
+	)
+
+	val shape = RoundedCornerShape(24.dp)
+	val borderColor = lerp(colors.divider.copy(alpha = 0.55f), colors.primary, selection)
+	val borderWidth = 1.dp + 0.5.dp * selection
+	val cardScale = pressScale * (0.985f + 0.015f * selection)
+	val cardAlpha = if (supported) 1f else 0.55f
+
+	Box(
+		modifier = modifier
+			.graphicsLayer {
+				scaleX = cardScale
+				scaleY = cardScale
+				alpha = cardAlpha
+			}
+			.shadow(
+				elevation = 1.dp + 8.dp * selection,
+				shape = shape,
+				ambientColor = colors.primary.copy(alpha = 0.28f * selection),
+				spotColor = colors.primary.copy(alpha = 0.34f * selection)
 			)
-			Spacer(Modifier.width(8.dp))
-			Column(
-				modifier = Modifier.weight(1f),
-				verticalArrangement = Arrangement.spacedBy(2.dp)
+			.clip(shape)
+			.clickable(
+				interactionSource = interaction,
+				indication = null,
+				enabled = supported,
+				onClickLabel = title,
+				role = Role.RadioButton,
+				onClick = onSelect
+			)
+			.semantics { this.selected = selected }
+	) {
+		UiCard(
+			modifier = Modifier
+				.fillMaxWidth()
+				.fillMaxHeight(),
+			contentPadding = PaddingValues(10.dp)
+		) {
+			Box(
+				modifier = Modifier
+					.fillMaxWidth()
+					.height(104.dp)
+					.clip(RoundedCornerShape(17.dp))
 			) {
-				UiText(
-					text = title,
-					style = UiTextStyle.Body,
-					color = if (supported) colors.onSurface else colors.secondaryText
+				FrontendStylePreview(
+					frontend = frontend,
+					modifier = Modifier.fillMaxSize()
 				)
-				UiText(
-					text = summary,
-					style = UiTextStyle.Tiny,
-					color = colors.secondaryText
-				)
+				if (!supported) {
+					Box(
+						modifier = Modifier
+							.matchParentSize()
+							.background(Color.Black.copy(alpha = 0.34f)),
+						contentAlignment = Alignment.Center
+					) {
+						Box(
+							modifier = Modifier
+								.size(34.dp)
+								.clip(CircleShape)
+								.background(Color.White.copy(alpha = 0.18f)),
+							contentAlignment = Alignment.Center
+						) {
+							UiIcon(
+								imageVector = Icons.Rounded.Lock,
+								contentDescription = stringResource(R.string.ui_frontend_unsupported),
+								tint = Color.White,
+								size = 17.dp
+							)
+						}
+					}
+				}
+				if (badgeAlpha > 0.01f) {
+					Box(
+						modifier = Modifier
+							.align(Alignment.TopEnd)
+							.padding(8.dp)
+							.size(24.dp)
+							.graphicsLayer {
+								alpha = badgeAlpha
+								scaleX = badgeScale
+								scaleY = badgeScale
+							}
+							.shadow(4.dp, CircleShape)
+							.clip(CircleShape)
+							.background(colors.primary)
+							.border(1.5.dp, Color.White.copy(alpha = 0.86f), CircleShape),
+						contentAlignment = Alignment.Center
+					) {
+						UiIcon(
+							imageVector = Icons.Rounded.Check,
+							contentDescription = currentLabel,
+							tint = colors.onPrimary,
+							size = 14.dp
+						)
+					}
+				}
 			}
-			if (selected && supported) {
-				UiText(
-					text = stringResource(R.string.ui_frontend_current),
-					style = UiTextStyle.Tiny,
-					color = colors.primary,
-					modifier = Modifier.padding(start = 8.dp)
-				)
-			}
+			Spacer(Modifier.height(9.dp))
+			UiText(
+				text = title,
+				style = UiTextStyle.Sub,
+				color = if (selected) colors.primary else colors.onSurface,
+				maxLines = 1,
+				overflow = TextOverflow.Ellipsis
+			)
+			Spacer(Modifier.height(3.dp))
+			UiText(
+				text = summary,
+				style = UiTextStyle.Tiny,
+				color = colors.secondaryText,
+				maxLines = 4,
+				overflow = TextOverflow.Ellipsis
+			)
+		}
+		// 选中描边覆盖在卡片最上层，避免被卡片材质遮挡。
+		Box(
+			modifier = Modifier
+				.matchParentSize()
+				.clip(shape)
+				.border(borderWidth, borderColor, shape)
+		)
+	}
+}
+
+@Composable
+private fun FrontendStylePreview(frontend: UiFrontend, modifier: Modifier = Modifier) {
+	val colors = frontendColors()
+	val dark = colors.background.luminance() < 0.5f
+	val accent = colors.primary
+	Canvas(modifier = modifier) {
+		when (frontend) {
+			UiFrontend.MIUIX -> drawMiuixStylePreview(dark, accent)
+			UiFrontend.LIQUID_GLASS -> drawGlassStylePreview(dark, accent)
 		}
 	}
+}
+
+/** Miuix / HyperOS：浅色底、实体圆角卡片、强调色胶囊开关与悬浮胶囊底栏。 */
+private fun DrawScope.drawMiuixStylePreview(dark: Boolean, accent: Color) {
+	val w = size.width
+	val h = size.height
+	val bgTop = if (dark) Color(0xFF19191C) else Color(0xFFF7F8FB)
+	val bgBottom = if (dark) Color(0xFF0F0F12) else Color(0xFFEBEDF2)
+	drawRect(
+		brush = Brush.linearGradient(
+			colors = listOf(bgTop, bgBottom),
+			start = Offset.Zero,
+			end = Offset(w, h)
+		)
+	)
+	drawCircle(
+		brush = Brush.radialGradient(
+			colors = listOf(accent.copy(alpha = if (dark) 0.20f else 0.14f), Color.Transparent),
+			center = Offset(w * 0.10f, h * 0.04f),
+			radius = w * 0.62f
+		),
+		radius = w * 0.62f,
+		center = Offset(w * 0.10f, h * 0.04f)
+	)
+
+	val card = if (dark) Color(0xFF252529) else Color.White
+	val cardBorder = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+	val subtle = if (dark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.14f)
+	val strong = if (dark) Color.White.copy(alpha = 0.74f) else Color.Black.copy(alpha = 0.72f)
+	val strokeWidth = w * 0.007f
+
+	// 顶部标题占位
+	drawRoundRect(
+		color = strong,
+		topLeft = Offset(w * 0.08f, h * 0.085f),
+		size = Size(w * 0.27f, h * 0.034f),
+		cornerRadius = CornerRadius(h * 0.017f, h * 0.017f)
+	)
+	drawRoundRect(
+		color = subtle,
+		topLeft = Offset(w * 0.38f, h * 0.091f),
+		size = Size(w * 0.16f, h * 0.024f),
+		cornerRadius = CornerRadius(h * 0.012f, h * 0.012f)
+	)
+
+	// 主列表卡片
+	val cx = w * 0.07f
+	val cy = h * 0.19f
+	val cw = w * 0.86f
+	val ch = h * 0.50f
+	val cardRadius = CornerRadius(h * 0.09f, h * 0.09f)
+	drawRoundRect(
+		color = card,
+		topLeft = Offset(cx, cy),
+		size = Size(cw, ch),
+		cornerRadius = cardRadius
+	)
+	drawRoundRect(
+		color = cardBorder,
+		topLeft = Offset(cx, cy),
+		size = Size(cw, ch),
+		cornerRadius = cardRadius,
+		style = Stroke(width = strokeWidth)
+	)
+
+	val iconSize = ch * 0.22f
+	val lineHeights = listOf(0.34f, 0.43f, 0.29f)
+	for (i in 0..2) {
+		val rowCenter = cy + ch * (0.20f + i * 0.30f)
+		val iconLeft = cx + cw * 0.075f
+		drawRoundRect(
+			color = if (i == 0) accent.copy(alpha = 0.90f) else subtle,
+			topLeft = Offset(iconLeft, rowCenter - iconSize / 2f),
+			size = Size(iconSize, iconSize),
+			cornerRadius = CornerRadius(iconSize * 0.28f, iconSize * 0.28f)
+		)
+		val textLeft = iconLeft + iconSize + cw * 0.055f
+		val lineHeight = iconSize * 0.20f
+		drawRoundRect(
+			color = strong.copy(alpha = if (i == 0) 0.92f else 0.68f),
+			topLeft = Offset(textLeft, rowCenter - iconSize * 0.28f),
+			size = Size(cw * lineHeights[i], lineHeight),
+			cornerRadius = CornerRadius(lineHeight / 2f, lineHeight / 2f)
+		)
+		drawRoundRect(
+			color = subtle,
+			topLeft = Offset(textLeft, rowCenter + iconSize * 0.05f),
+			size = Size(cw * lineHeights[i] * 0.62f, lineHeight * 0.82f),
+			cornerRadius = CornerRadius(lineHeight / 2f, lineHeight / 2f)
+		)
+
+		val pillWidth = cw * 0.15f
+		val pillHeight = iconSize * 0.56f
+		val pillLeft = cx + cw * 0.925f - pillWidth
+		val pillTop = rowCenter - pillHeight / 2f
+		drawRoundRect(
+			color = when (i) {
+				0 -> accent.copy(alpha = 0.92f)
+				1 -> subtle
+				else -> accent.copy(alpha = 0.32f)
+			},
+			topLeft = Offset(pillLeft, pillTop),
+			size = Size(pillWidth, pillHeight),
+			cornerRadius = CornerRadius(pillHeight / 2f, pillHeight / 2f)
+		)
+		if (i == 0) {
+			drawCircle(
+				color = Color.White.copy(alpha = 0.92f),
+				radius = pillHeight * 0.34f,
+				center = Offset(pillLeft + pillWidth - pillHeight * 0.5f, pillTop + pillHeight / 2f)
+			)
+		}
+	}
+
+	// 底部悬浮胶囊底栏
+	val dockWidth = w * 0.62f
+	val dockHeight = h * 0.155f
+	val dockLeft = (w - dockWidth) / 2f
+	val dockTop = h * 0.79f
+	val dockRadius = CornerRadius(dockHeight / 2f, dockHeight / 2f)
+	drawRoundRect(
+		color = card,
+		topLeft = Offset(dockLeft, dockTop),
+		size = Size(dockWidth, dockHeight),
+		cornerRadius = dockRadius
+	)
+	drawRoundRect(
+		color = cardBorder,
+		topLeft = Offset(dockLeft, dockTop),
+		size = Size(dockWidth, dockHeight),
+		cornerRadius = dockRadius,
+		style = Stroke(width = strokeWidth)
+	)
+	val slotWidth = dockWidth / 3f
+	drawRoundRect(
+		color = accent.copy(alpha = if (dark) 0.24f else 0.14f),
+		topLeft = Offset(dockLeft + slotWidth * 0.18f, dockTop + dockHeight * 0.18f),
+		size = Size(slotWidth * 0.64f, dockHeight * 0.64f),
+		cornerRadius = CornerRadius(dockHeight / 2f, dockHeight / 2f)
+	)
+	drawCircle(
+		color = accent,
+		radius = dockHeight * 0.13f,
+		center = Offset(dockLeft + slotWidth * 0.50f, dockTop + dockHeight * 0.50f)
+	)
+	for (i in 1..2) {
+		drawCircle(
+			color = strong.copy(alpha = 0.52f),
+			radius = dockHeight * 0.11f,
+			center = Offset(dockLeft + slotWidth * (0.50f + i), dockTop + dockHeight * 0.50f)
+		)
+	}
+}
+
+/** Liquid Glass：彩色流体背景、半透明高光玻璃卡片与描边玻璃胶囊底栏。 */
+private fun DrawScope.drawGlassStylePreview(dark: Boolean, accent: Color) {
+	val w = size.width
+	val h = size.height
+	val c1 = if (dark) Color(0xFF3A4DDA) else Color(0xFF76A9FF)
+	val c2 = if (dark) Color(0xFF8448D4) else Color(0xFFC28BFF)
+	val c3 = if (dark) Color(0xFFBC4782) else Color(0xFFFF9CC4)
+	val c4 = if (dark) Color(0xFF147B86) else Color(0xFF68E0D0)
+	drawRect(
+		brush = Brush.linearGradient(
+			colors = listOf(c1, c2, c3),
+			start = Offset(0f, h),
+			end = Offset(w, 0f)
+		)
+	)
+	drawCircle(
+		brush = Brush.radialGradient(
+			colors = listOf(c4.copy(alpha = 0.86f), Color.Transparent),
+			center = Offset(w * 0.78f, h * 0.12f),
+			radius = w * 0.62f
+		),
+		radius = w * 0.62f,
+		center = Offset(w * 0.78f, h * 0.12f)
+	)
+	drawCircle(
+		brush = Brush.radialGradient(
+			colors = listOf(Color.White.copy(alpha = 0.42f), Color.Transparent),
+			center = Offset(w * 0.18f, h * 0.82f),
+			radius = w * 0.52f
+		),
+		radius = w * 0.52f,
+		center = Offset(w * 0.18f, h * 0.82f)
+	)
+
+	val glassFill = Color.White.copy(alpha = if (dark) 0.20f else 0.30f)
+	val glassHighlight = Color.White.copy(alpha = if (dark) 0.38f else 0.62f)
+	val glassStroke = Color.White.copy(alpha = if (dark) 0.38f else 0.66f)
+	val strong = Color.White.copy(alpha = if (dark) 0.78f else 0.88f)
+	val subtle = Color.White.copy(alpha = if (dark) 0.30f else 0.42f)
+	val strokeWidth = w * 0.008f
+
+	// 顶部标题占位
+	drawRoundRect(
+		color = strong,
+		topLeft = Offset(w * 0.08f, h * 0.085f),
+		size = Size(w * 0.27f, h * 0.034f),
+		cornerRadius = CornerRadius(h * 0.017f, h * 0.017f)
+	)
+	drawRoundRect(
+		color = subtle,
+		topLeft = Offset(w * 0.38f, h * 0.091f),
+		size = Size(w * 0.16f, h * 0.024f),
+		cornerRadius = CornerRadius(h * 0.012f, h * 0.012f)
+	)
+
+	// 主玻璃卡片
+	val cx = w * 0.07f
+	val cy = h * 0.19f
+	val cw = w * 0.86f
+	val ch = h * 0.50f
+	val cardRadius = CornerRadius(h * 0.10f, h * 0.10f)
+	drawRoundRect(
+		brush = Brush.linearGradient(
+			colors = listOf(glassFill, glassHighlight.copy(alpha = glassFill.alpha * 0.55f)),
+			start = Offset(cx, cy),
+			end = Offset(cx + cw, cy + ch)
+		),
+		topLeft = Offset(cx, cy),
+		size = Size(cw, ch),
+		cornerRadius = cardRadius
+	)
+	drawRoundRect(
+		color = glassStroke,
+		topLeft = Offset(cx, cy),
+		size = Size(cw, ch),
+		cornerRadius = cardRadius,
+		style = Stroke(width = strokeWidth)
+	)
+	drawLine(
+		color = Color.White.copy(alpha = 0.52f),
+		start = Offset(cx + cw * 0.08f, cy + ch * 0.10f),
+		end = Offset(cx + cw * 0.40f, cy + ch * 0.10f),
+		strokeWidth = w * 0.008f,
+		cap = StrokeCap.Round
+	)
+
+	val iconSize = ch * 0.22f
+	val lineHeights = listOf(0.34f, 0.43f, 0.29f)
+	for (i in 0..2) {
+		val rowCenter = cy + ch * (0.20f + i * 0.30f)
+		val iconLeft = cx + cw * 0.075f
+		drawRoundRect(
+			color = if (i == 0) accent.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.22f),
+			topLeft = Offset(iconLeft, rowCenter - iconSize / 2f),
+			size = Size(iconSize, iconSize),
+			cornerRadius = CornerRadius(iconSize * 0.28f, iconSize * 0.28f)
+		)
+		val textLeft = iconLeft + iconSize + cw * 0.055f
+		val lineHeight = iconSize * 0.20f
+		drawRoundRect(
+			color = strong.copy(alpha = if (i == 0) 0.94f else 0.72f),
+			topLeft = Offset(textLeft, rowCenter - iconSize * 0.28f),
+			size = Size(cw * lineHeights[i], lineHeight),
+			cornerRadius = CornerRadius(lineHeight / 2f, lineHeight / 2f)
+		)
+		drawRoundRect(
+			color = subtle,
+			topLeft = Offset(textLeft, rowCenter + iconSize * 0.05f),
+			size = Size(cw * lineHeights[i] * 0.62f, lineHeight * 0.82f),
+			cornerRadius = CornerRadius(lineHeight / 2f, lineHeight / 2f)
+		)
+
+		val pillWidth = cw * 0.15f
+		val pillHeight = iconSize * 0.56f
+		val pillLeft = cx + cw * 0.925f - pillWidth
+		val pillTop = rowCenter - pillHeight / 2f
+		val pillRadius = CornerRadius(pillHeight / 2f, pillHeight / 2f)
+		drawRoundRect(
+			color = if (i == 0) accent.copy(alpha = 0.86f) else Color.White.copy(alpha = 0.16f),
+			topLeft = Offset(pillLeft, pillTop),
+			size = Size(pillWidth, pillHeight),
+			cornerRadius = pillRadius
+		)
+		if (i != 0) {
+			drawRoundRect(
+				color = Color.White.copy(alpha = 0.26f),
+				topLeft = Offset(pillLeft, pillTop),
+				size = Size(pillWidth, pillHeight),
+				cornerRadius = pillRadius,
+				style = Stroke(width = w * 0.006f)
+			)
+		} else {
+			drawCircle(
+				color = Color.White.copy(alpha = 0.94f),
+				radius = pillHeight * 0.34f,
+				center = Offset(pillLeft + pillWidth - pillHeight * 0.5f, pillTop + pillHeight / 2f)
+			)
+		}
+	}
+
+	// 底部悬浮玻璃胶囊
+	val dockWidth = w * 0.64f
+	val dockHeight = h * 0.155f
+	val dockLeft = (w - dockWidth) / 2f
+	val dockTop = h * 0.79f
+	val dockRadius = CornerRadius(dockHeight / 2f, dockHeight / 2f)
+	drawRoundRect(
+		brush = Brush.linearGradient(
+			colors = listOf(
+				Color.White.copy(alpha = if (dark) 0.30f else 0.40f),
+				Color.White.copy(alpha = if (dark) 0.12f else 0.18f)
+			),
+			start = Offset(dockLeft, dockTop),
+			end = Offset(dockLeft + dockWidth, dockTop + dockHeight)
+		),
+		topLeft = Offset(dockLeft, dockTop),
+		size = Size(dockWidth, dockHeight),
+		cornerRadius = dockRadius
+	)
+	drawRoundRect(
+		color = glassStroke,
+		topLeft = Offset(dockLeft, dockTop),
+		size = Size(dockWidth, dockHeight),
+		cornerRadius = dockRadius,
+		style = Stroke(width = strokeWidth)
+	)
+	val slotWidth = dockWidth / 3f
+	drawRoundRect(
+		color = Color.White.copy(alpha = 0.16f),
+		topLeft = Offset(dockLeft + slotWidth * 0.18f, dockTop + dockHeight * 0.18f),
+		size = Size(slotWidth * 0.64f, dockHeight * 0.64f),
+		cornerRadius = CornerRadius(dockHeight / 2f, dockHeight / 2f)
+	)
+	drawCircle(
+		color = accent,
+		radius = dockHeight * 0.13f,
+		center = Offset(dockLeft + slotWidth * 0.50f, dockTop + dockHeight * 0.50f)
+	)
+	for (i in 1..2) {
+		drawCircle(
+			color = Color.White.copy(alpha = 0.62f),
+			radius = dockHeight * 0.11f,
+			center = Offset(dockLeft + slotWidth * (0.50f + i), dockTop + dockHeight * 0.50f)
+		)
+	}
+
+	// 右上角斜向高光，强调玻璃折射感
+	drawLine(
+		color = Color.White.copy(alpha = 0.34f),
+		start = Offset(w * 0.84f, h * 0.04f),
+		end = Offset(w * 0.97f, h * 0.16f),
+		strokeWidth = w * 0.018f,
+		cap = StrokeCap.Round
+	)
 }
 
 /**
