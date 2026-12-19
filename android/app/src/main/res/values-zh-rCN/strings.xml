@@ -784,6 +784,33 @@
     <string name="apk_cache_clear_action">点击清理</string>
     <string name="apk_cache_note">超出上限时按最久未使用淘汰；清理不会影响已安装的应用。</string>
     <string name="apk_cache_cleared">缓存已清理，释放 %1$s</string>
+    <string name="apk_storage_location">保存位置</string>
+    <string name="apk_storage_dialog_title">安装包保存位置</string>
+    <string name="apk_storage_dialog_summary">新下载的安装包会保存到所选目录，切换时会自动迁移已有缓存</string>
+    <string name="apk_storage_private_title">应用私有目录</string>
+    <string name="apk_storage_private_summary">仅本应用可访问，不需要额外权限</string>
+    <string name="apk_storage_app_external_title">应用外部目录</string>
+    <string name="apk_storage_app_external_summary">不需要额外权限，可通过 USB 或文件管理器访问</string>
+    <string name="apk_storage_public_title">公共下载目录</string>
+    <string name="apk_storage_public_summary">位于 Download/QM Updater，文件管理器中可直接找到</string>
+    <string name="apk_storage_custom_title">自定义目录</string>
+    <string name="apk_storage_custom_summary">通过系统文件夹选择器选择任意本地文件夹</string>
+    <string name="apk_storage_custom_pick">选择文件夹</string>
+    <string name="apk_storage_custom_not_chosen">尚未选择文件夹</string>
+    <string name="apk_storage_target_label">将保存到：%1$s</string>
+    <string name="apk_storage_apply">应用</string>
+    <string name="apk_storage_cancel">取消</string>
+    <string name="apk_storage_custom_not_local">所选文件夹无法映射到本机路径，请选择内部存储中的文件夹</string>
+    <string name="apk_storage_permission_request">需要授予存储权限才能使用该目录，请在接下来的页面中允许</string>
+    <string name="apk_storage_permission_denied">未获得存储权限，保存位置未改变</string>
+    <string name="apk_storage_permission_launcher_failed">无法打开存储权限设置页面</string>
+    <string name="apk_storage_invalid">保存位置不可用</string>
+    <string name="apk_storage_not_writable">无法写入所选目录</string>
+    <string name="apk_storage_migrate_failed">迁移已有安装包失败，已保留原保存位置</string>
+    <string name="apk_storage_changed">安装包保存位置已更新：%1$s</string>
+    <string name="apk_storage_prefix_private">应用私有</string>
+    <string name="apk_storage_prefix_app_external">应用外部</string>
+    <string name="apk_storage_prefix_internal">内部存储</string>
 
     <!-- 引导：权限 -->
     <string name="onboarding_step_permissions_title">必要权限</string>

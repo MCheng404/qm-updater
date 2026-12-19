@@ -244,12 +244,19 @@ class Prefs(
 	//
 	// 下载完成的安装包默认留在 filesDir/apk-cache，安装成功也不立刻删除：
 	// 进程被杀、误关应用、系统安装器等待确认时都还能复用，不必重下。
+	// 存放位置可在安装设置中切换（应用私有 / 应用外部 / 公共下载目录 / 自定义目录）。
 
 	/** 是否保留已下载的安装包（默认开启）。 */
 	val apkCacheEnabled = boolean("apkCacheEnabled", defValue = true)
 
 	/** 缓存上限（MB，默认 1024）。超出后按最久未使用淘汰。 */
 	val apkCacheLimitMb = int("apkCacheLimitMb", defValue = 1024)
+
+	/** 安装包存放位置：0 应用私有（默认）/ 1 应用外部 / 2 公共下载目录 / 3 自定义目录。 */
+	val apkCacheStorageMode = int("apkCacheStorageMode", defValue = 0)
+
+	/** 自定义安装包目录的绝对路径（仅 apkCacheStorageMode = 3 时生效）。 */
+	val apkCacheCustomPath = string("apkCacheCustomPath", defValue = "")
 
 	// ---------- 自定义背景与透明度 ----------
 

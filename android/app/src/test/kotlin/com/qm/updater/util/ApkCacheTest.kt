@@ -139,6 +139,92 @@ class ApkCacheTest {
 	}
 
 	@Test
+	fun `migrateTo moves entries into new root and commits`() {
+		var current = root
+		val dynamic = ApkCache({ current }) { limitMb }
+		val newRoot = Files.createTempDirectory("apk-cache-new").toFile()
+		try {
+			val key = dynamic.keyFor("com.example.app", 9, "https://example.com/new.apk")
+			dynamic.store(key, listOf(source("new.apk", 128)))
+			val moved = dynamic.migrateTo(newRoot) { current = newRoot }
+			assertTrue(moved)
+			val hit = dynamic.find(key)
+			assertNotNull(hit)
+			assertEquals(128L, hit!!.bytes)
+			assertTrue(hit.files.first().absolutePath.startsWith(newRoot.absolutePath))
+			assertTrue(dynamic.usage() >= 128L)
+			assertTrue(root.listFiles().isNullOrEmpty())
+		} finally {
+			newRoot.deleteRecursively()
+		}
+	}
+
+	@Test
+	fun `migrateTo failure keeps old cache and does not commit`() {
+		val dynamic = ApkCache({ root }) { limitMb }
+		val blocker = File(root.parentFile, "not-a-dir-${System.nanoTime()}").apply { writeText("x") }
+		try {
+			val key = dynamic.keyFor("com.example.app", 10, "https://example.com/keep.apk")
+			dynamic.store(key, listOf(source("keep.apk", 64)))
+			var committed = false
+			val moved = dynamic.migrateTo(blocker) { committed = true }
+			assertTrue(!moved)
+			assertTrue(!committed)
+			assertNotNull(dynamic.find(key))
+		} finally {
+			blocker.delete()
+		}
+	}
+
+	@Test
+	fun `migrateTo preserves unrelated files and clear only removes cache entries`() {
+		var current = root
+		val dynamic = ApkCache({ current }) { limitMb }
+		val newRoot = Files.createTempDirectory("apk-cache-new").toFile()
+		try {
+			val key = dynamic.keyFor("com.example.app", 11, "https://example.com/user.apk")
+			dynamic.store(key, listOf(source("user.apk", 64)))
+			val userFile = File(newRoot, "用户资料.txt").apply { writeText("keep me") }
+			val userDir = File(newRoot, "OtherApp").apply { mkdirs() }
+			File(userDir, "note.txt").writeText("keep dir")
+			var committed = false
+			val moved = dynamic.migrateTo(newRoot) { current = newRoot; committed = true }
+			assertTrue(moved)
+			assertTrue(committed)
+			assertNotNull(dynamic.find(key))
+			assertEquals("keep me", userFile.readText())
+			assertEquals("keep dir", File(userDir, "note.txt").readText())
+			dynamic.clear()
+			assertNull(dynamic.find(key))
+			assertTrue(userFile.exists())
+			assertTrue(File(userDir, "note.txt").exists())
+		} finally {
+			newRoot.deleteRecursively()
+		}
+	}
+
+	@Test
+	fun `migrateTo keeps newer entry already in destination`() {
+		var current = root
+		val dynamic = ApkCache({ current }) { limitMb }
+		val newRoot = Files.createTempDirectory("apk-cache-new").toFile()
+		try {
+			val key = dynamic.keyFor("com.example.app", 12, "https://example.com/dup.apk")
+			dynamic.store(key, listOf(source("old.apk", 32)))
+			val incremental = ApkCache(newRoot) { limitMb }
+			incremental.store(key, listOf(source("fresh.apk", 128)))
+			Thread.sleep(20)
+			val moved = dynamic.migrateTo(newRoot) { current = newRoot }
+			assertTrue(moved)
+			val hit = dynamic.find(key)
+			assertNotNull(hit)
+			assertEquals(128L, hit!!.bytes)
+		} finally {
+			newRoot.deleteRecursively()
+		}
+	}
+
+	@Test
 	fun `format renders human readable sizes`() {
 		assertEquals("0 B", ApkCache.format(0))
 		assertTrue(ApkCache.format(1024).endsWith("KB"))

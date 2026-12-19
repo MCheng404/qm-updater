@@ -814,6 +814,33 @@
     <string name="apk_cache_clear_action">tap to clear</string>
     <string name="apk_cache_note">Oldest entries are evicted first when the limit is exceeded. Clearing never affects installed apps.</string>
     <string name="apk_cache_cleared">Cache cleared, %1$s freed</string>
+    <string name="apk_storage_location">Storage location</string>
+    <string name="apk_storage_dialog_title">Package storage location</string>
+    <string name="apk_storage_dialog_summary">Downloaded packages are saved to the selected folder. Existing cache is moved automatically when you switch.</string>
+    <string name="apk_storage_private_title">App private storage</string>
+    <string name="apk_storage_private_summary">Accessible only by this app, no extra permission required</string>
+    <string name="apk_storage_app_external_title">App external storage</string>
+    <string name="apk_storage_app_external_summary">No extra permission required, visible over USB or file managers</string>
+    <string name="apk_storage_public_title">Public Downloads folder</string>
+    <string name="apk_storage_public_summary">Saved under Download/QM Updater, easy to find in file managers</string>
+    <string name="apk_storage_custom_title">Custom folder</string>
+    <string name="apk_storage_custom_summary">Pick any local folder with the system folder picker</string>
+    <string name="apk_storage_custom_pick">Choose folder</string>
+    <string name="apk_storage_custom_not_chosen">No folder selected</string>
+    <string name="apk_storage_target_label">Save to: %1$s</string>
+    <string name="apk_storage_apply">Apply</string>
+    <string name="apk_storage_cancel">Cancel</string>
+    <string name="apk_storage_custom_not_local">That folder cannot be mapped to local storage. Please choose a folder on internal storage.</string>
+    <string name="apk_storage_permission_request">Storage permission is required to use this folder. Grant it on the next screen.</string>
+    <string name="apk_storage_permission_denied">Storage permission was not granted; location unchanged</string>
+    <string name="apk_storage_permission_launcher_failed">Unable to open storage permission settings</string>
+    <string name="apk_storage_invalid">Storage location unavailable</string>
+    <string name="apk_storage_not_writable">Cannot write to the selected folder</string>
+    <string name="apk_storage_migrate_failed">Failed to move cached packages; previous location kept</string>
+    <string name="apk_storage_changed">Package storage location updated: %1$s</string>
+    <string name="apk_storage_prefix_private">App private</string>
+    <string name="apk_storage_prefix_app_external">App external</string>
+    <string name="apk_storage_prefix_internal">Internal storage</string>
 
     <!-- 引导：权限 -->
     <string name="onboarding_step_permissions_title">Permissions</string>

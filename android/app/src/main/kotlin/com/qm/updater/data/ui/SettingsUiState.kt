@@ -159,6 +159,12 @@ data class SettingsSnapshot(
 	val apkCacheEnabled: Boolean = true,
 	/** 安装包缓存上限（MB）。 */
 	val apkCacheLimitMb: Int = 1024,
+	/** 安装包存放位置模式（0 应用私有 / 1 应用外部 / 2 公共下载 / 3 自定义）。 */
+	val apkCacheStorageMode: Int = 0,
+	/** 自定义安装包目录绝对路径。 */
+	val apkCacheCustomPath: String = "",
+	/** 当前实际生效的保存位置（展示用）。 */
+	val apkCacheDirDisplay: String = "",
 
 	// 定时检查
 	val enableAlarm: Boolean = false,

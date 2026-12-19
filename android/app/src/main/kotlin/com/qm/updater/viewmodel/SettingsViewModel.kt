@@ -1,6 +1,7 @@
 package com.qm.updater.viewmodel
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
@@ -17,6 +18,7 @@ import com.qm.updater.repository.SourceExtensionRepository
 import com.qm.updater.service.GitHubRateLimitService
 import com.qm.updater.ui.frontend.AppearanceLimits
 import com.qm.updater.util.ApkCache
+import com.qm.updater.util.ApkStorageLocation
 import com.qm.updater.util.AppLog
 import com.qm.updater.util.Clipboard
 import com.qm.updater.util.RootShell
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 
 class SettingsViewModel(
@@ -106,6 +109,8 @@ class SettingsViewModel(
 
 	/** WorkManager 延迟到真正开启/调整定时检查时才初始化。 */
 	private val workManager: WorkManager by lazy { WorkManager.getInstance(context.applicationContext) }
+
+	private val storageLocation = ApkStorageLocation(context, prefs)
 
 	private val screenState = MutableStateFlow<SettingsUiState>(SettingsUiState.Settings)
 	private val snapshot = MutableStateFlow(readSnapshot())
@@ -634,6 +639,59 @@ class SettingsViewModel(
 		)
 	}
 
+	// ---------------- 安装包保存位置 ----------------
+
+	fun apkStorageTargetDir(
+		modeId: Int,
+		customPath: String = prefs.apkCacheCustomPath.get()
+	): File? = storageLocation.targetDir(ApkStorageLocation.Mode.fromId(modeId), customPath)
+
+	fun apkStoragePermission(dir: File): ApkStorageLocation.Permission = storageLocation.permissionFor(dir)
+
+	fun apkStoragePermissionGranted(dir: File): Boolean = storageLocation.hasPermission(dir)
+
+	fun formatApkStoragePath(dir: File): String = storageLocation.displayPath(dir)
+
+	fun resolveApkStorageTree(uri: Uri): File? = storageLocation.resolveTreeUri(uri)
+
+	/** 切换安装包保存位置：先迁移已有缓存，成功后写入偏好；失败保留原位置。 */
+	fun setApkCacheLocation(modeId: Int, customPath: String) {
+		val mode = ApkStorageLocation.Mode.fromId(modeId)
+		val path = if (mode == ApkStorageLocation.Mode.CUSTOM) customPath.trim() else prefs.apkCacheCustomPath.get()
+		viewModelScope.launch(Dispatchers.IO) {
+			val newDir = storageLocation.targetDir(mode, path)
+			if (newDir == null) {
+				snackBar.snackBar(viewModelScope, stringer.get(com.qm.updater.R.string.apk_storage_invalid))
+				return@launch
+			}
+			if (!storageLocation.hasPermission(newDir)) {
+				snackBar.snackBar(viewModelScope, stringer.get(com.qm.updater.R.string.apk_storage_permission_denied))
+				return@launch
+			}
+			if (!ApkStorageLocation.isWritableDir(newDir)) {
+				snackBar.snackBar(viewModelScope, stringer.get(com.qm.updater.R.string.apk_storage_not_writable))
+				return@launch
+			}
+			val ok = runCatching {
+				apkCache.migrateTo(newDir) {
+					prefs.apkCacheStorageMode.put(mode.id)
+					if (mode == ApkStorageLocation.Mode.CUSTOM) prefs.apkCacheCustomPath.put(path)
+				}
+			}.getOrDefault(false)
+			if (!ok) {
+				snackBar.snackBar(viewModelScope, stringer.get(com.qm.updater.R.string.apk_storage_migrate_failed))
+				return@launch
+			}
+			runCatching { apkCache.trim() }
+			cacheUsageBytes.value = runCatching { apkCache.usage() }.getOrDefault(0L)
+			refresh()
+			snackBar.snackBar(
+				viewModelScope,
+				stringer.get(com.qm.updater.R.string.apk_storage_changed, storageLocation.displayPath(newDir))
+			)
+		}
+	}
+
 	// ---------------- 定时检查 ----------------
 
 	fun setEnableAlarm(v: Boolean) = put {
@@ -1050,6 +1108,9 @@ class SettingsViewModel(
 		downloadThreads = prefs.downloadThreads.get(),
 		apkCacheEnabled = prefs.apkCacheEnabled.get(),
 		apkCacheLimitMb = prefs.apkCacheLimitMb.get(),
+		apkCacheStorageMode = prefs.apkCacheStorageMode.get(),
+		apkCacheCustomPath = prefs.apkCacheCustomPath.get(),
+		apkCacheDirDisplay = storageLocation.displayPath(storageLocation.currentDir()),
 		enableAlarm = prefs.enableAlarm.get(),
 		alarmHour = prefs.alarmHour.get(),
 		alarmFrequency = prefs.alarmFrequency.get(),

@@ -37,6 +37,7 @@ import com.qm.updater.service.XiaomiService
 import com.qm.updater.util.net.XiaomiWebDetail
 import com.qm.updater.service.GitLabService
 import com.qm.updater.util.ApkCache
+import com.qm.updater.util.ApkStorageLocation
 import com.qm.updater.util.Badger
 import com.qm.updater.util.Clipboard
 import com.qm.updater.util.Downloader
@@ -321,8 +322,12 @@ val mainModule = module {
 		Downloader(client, apkPureClient, auroraClient, dir, get(), get(), androidContext())
 	}
 
-	// 安装包缓存：落 filesDir，避免 cacheDir 被系统在低存储时清空
-	single { ApkCache(File(androidContext().filesDir, "apk-cache").apply { mkdirs() }) { get<Prefs>().apkCacheLimitMb.get().toLong() } }
+	// 安装包缓存：目录由“保存位置”设置决定（默认应用私有 filesDir/apk-cache，避免 cacheDir 被系统清理）
+	single {
+		val location = ApkStorageLocation(androidContext(), get())
+		val prefs = get<Prefs>()
+		ApkCache({ location.currentDir() }) { prefs.apkCacheLimitMb.get().toLong() }
+	}
 
 	single { ApkMirrorRepository(get(), get(), androidContext().packageManager) }
 
