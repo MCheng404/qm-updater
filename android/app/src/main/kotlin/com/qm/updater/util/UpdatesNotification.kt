@@ -31,6 +31,14 @@ class UpdatesNotification(private val context: Context) {
     private val channelName = context.getString(R.string.notification_channel_name)
     private val updateTitle = context.getString(R.string.notification_update_title)
 
+    init {
+        // 渠道必须一启动就存在：下载前台服务（InstallForegroundService）的 startForeground()
+        // 用的也是这个渠道，渠道不存在时系统会抛 RemoteServiceException 直接杀掉进程。
+        // 之前渠道只在「发通知时」创建，而通知权限被拒时会提前 return —— 全新安装的设备
+        // 一点下载就闪退，正是这个原因。
+        runCatching { createNotificationChannel() }
+    }
+
     @SuppressLint("MissingPermission")
     fun showUpdateNotification(num: Int) {
         // Intent for the notification click
@@ -49,7 +57,7 @@ class UpdatesNotification(private val context: Context) {
 
         createNotificationChannel()
         if (areNotificationsEnabled()) {
-            NotificationManagerCompat.from(context).notify(UPDATE_ID, builder.build())
+            runCatching { NotificationManagerCompat.from(context).notify(UPDATE_ID, builder.build()) }
         }
     }
 
@@ -82,7 +90,8 @@ class UpdatesNotification(private val context: Context) {
         } else {
             builder.setProgress(0, 0, true)
         }
-        NotificationManagerCompat.from(context).notify(PROGRESS_BASE + id, builder.build())
+        // 通知栏更新发生在 viewModelScope 的收集器里，任何异常都会冒泡成应用崩溃，全部兜底。
+        runCatching { NotificationManagerCompat.from(context).notify(PROGRESS_BASE + id, builder.build()) }
     }
 
     /**
@@ -94,7 +103,7 @@ class UpdatesNotification(private val context: Context) {
         val notificationId = PROGRESS_BASE + id
         if (!areNotificationsEnabled()) return
         if (success) {
-            NotificationManagerCompat.from(context).cancel(notificationId)
+            runCatching { NotificationManagerCompat.from(context).cancel(notificationId) }
             return
         }
         createNotificationChannel()
@@ -104,7 +113,7 @@ class UpdatesNotification(private val context: Context) {
             .setContentText(message ?: context.getString(R.string.notification_install_failed_unknown))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
-        NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+        runCatching { NotificationManagerCompat.from(context).notify(notificationId, builder.build()) }
     }
 
     fun checkNotificationPermission(launcher: ManagedActivityResultLauncher<String, Boolean>) {
@@ -121,10 +130,12 @@ class UpdatesNotification(private val context: Context) {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = context.getString(R.string.notification_channel_description)
+            runCatching {
+                val channel = NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = context.getString(R.string.notification_channel_description)
+                }
+                notificationManager.createNotificationChannel(channel)
             }
-            notificationManager.createNotificationChannel(channel)
         }
     }
 

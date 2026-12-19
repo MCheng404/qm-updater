@@ -64,6 +64,7 @@ class McpServer(
         private const val MIN_PORT = 1024
         private const val MAX_PORT = 65535
         private const val MAX_BODY_BYTES = 512 * 1024
+        private const val MAX_HEADER_COUNT = 64
         private const val TOOL_TIMEOUT_MS = 120_000L
 
         /** 同时执行的耗时工具数上限。 */
@@ -281,9 +282,15 @@ class McpServer(
         val rawPath = parts[1]
 
         val headers = HashMap<String, String>()
+        var headerCount = 0
         while (true) {
             val line = readLine(input) ?: break
             if (line.isEmpty()) break
+            // 限制请求头数量：局域网模式下超长/超多请求头会把线程和内存拖死。
+            if (++headerCount > MAX_HEADER_COUNT) {
+                respond(output, 431, "Request Header Fields Too Large", null)
+                return
+            }
             val idx = line.indexOf(':')
             if (idx > 0) headers[line.substring(0, idx).trim().lowercase()] = line.substring(idx + 1).trim()
         }

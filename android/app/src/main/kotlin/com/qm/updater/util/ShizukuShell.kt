@@ -83,6 +83,7 @@ object ShizukuShell {
             // 第三参数 dir 传 "/"：Shizuku 以 shell 身份运行，工作目录给个一定存在的路径
             val process = Shizuku.newProcess(arrayOf("/system/bin/sh", "-c", command), null, "/")
             var output = ""
+            var errorOutput = ""
             // 与 RootShell 同样的坑：stdout/stderr 都必须在独立线程读，否则进程迟迟不退出时
             // waitFor 的超时永远等不到执行；stderr 管道写满还会让远端进程阻塞在写错误上。
             val reader = Thread {
@@ -91,7 +92,11 @@ object ShizukuShell {
                 }.getOrDefault("")
             }.apply { isDaemon = true }
             val stderrDrain = Thread {
-                runCatching { process.errorStream.bufferedReader().use { it.readText() } }
+                // 原来这里读完就丢，`pm install` 的失败原因（如 INSTALL_FAILED_*）正好写在
+                // stderr 里，结果界面上只剩一句笼统的失败提示。
+                errorOutput = runCatching {
+                    process.errorStream.bufferedReader().use { it.readText() }
+                }.getOrDefault("")
             }.apply { isDaemon = true }
             reader.start()
             stderrDrain.start()
@@ -99,12 +104,14 @@ object ShizukuShell {
             val finished = process.waitFor(EXEC_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
             if (!finished) {
                 process.destroy()
+                reader.join(300)
+                stderrDrain.join(300)
             } else {
                 reader.join(1000)
                 stderrDrain.join(300)
             }
             val code = if (finished) runCatching { process.exitValue() }.getOrDefault(-1) else -1
-            ExecResult(code == 0, code, output.trim(), "")
+            ExecResult(code == 0, code, output.trim(), errorOutput.trim())
         }.getOrElse {
             Log.w(TAG, "Shizuku 执行命令失败。", it)
             ExecResult(false, -1, "", it.message ?: it.javaClass.simpleName)

@@ -38,6 +38,7 @@ import com.qm.updater.util.silentInstall
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -95,7 +96,9 @@ abstract class InstallViewModel(
     fun install(update: AppUpdate, uriHandler: UriHandler) {
         val id = update.id
         if (update.source == ApkMirrorSource && prefs.apkMirrorMode.get() == 2) {
-            linkUrl(update.link)?.let { uriHandler.openUri(it) }
+            // 交给浏览器打开下载页：链接异常或没有可处理的 Activity 时不能因此崩溃。
+            runCatching { linkUrl(update.link)?.let { uriHandler.openUri(it) } }
+                .onFailure { Log.w(TAG, "打开 APKMirror 网页失败：${it.message}") }
             return
         }
         val displayName = update.name.ifBlank { update.packageName }
@@ -191,20 +194,24 @@ abstract class InstallViewModel(
      */
     protected fun beginInstall(update: AppUpdate) {
         val displayName = update.name.ifBlank { update.packageName }
-        installingNames[update.id] = displayName
-        installLog.markStarted(
-            id = update.id,
-            appName = displayName,
-            packageName = update.packageName,
-            iconUri = update.iconUri,
-            version = update.version
-        )
-        installLog.emitProgress(AppInstallProgress(update.id, 0L, null))
-        controls[update.id] = DownloadControl()
-        onInstallingChanged(update.id, true)
-        onPausedChanged(update.id, false)
-        onDownloadingChanged(update.id, true)
-        InstallForegroundController.start(update.id, displayName)
+        // 整段在点击回调（主线程）里同步执行，任何异常都不能冒泡成崩溃：
+        // 之前「别人一点下载就闪退」有一部分就是这里的状态/前台服务初始化抛异常导致的。
+        runCatching {
+            installingNames[update.id] = displayName
+            installLog.markStarted(
+                id = update.id,
+                appName = displayName,
+                packageName = update.packageName,
+                iconUri = update.iconUri,
+                version = update.version
+            )
+            installLog.emitProgress(AppInstallProgress(update.id, 0L, null))
+            controls[update.id] = DownloadControl()
+            onInstallingChanged(update.id, true)
+            onPausedChanged(update.id, false)
+            onDownloadingChanged(update.id, true)
+            InstallForegroundController.start(update.id, displayName)
+        }.onFailure { Log.e(TAG, "初始化安装状态失败：${update.packageName}", it) }
     }
 
     /** 下载阶段结束（或直接命中缓存）进入安装阶段：此后不再允许暂停，只能取消。 */
@@ -613,7 +620,10 @@ abstract class InstallViewModel(
             )
         }
         if (status.success) onInstalled(status.id) else onInstallFailed(status.id)
-    }.launchIn(viewModelScope)
+    }
+        // 事件总线在 viewModelScope 里收集：收集器抛异常 = 应用崩溃，必须兜底。
+        .catch { Log.e(TAG, "处理安装结束事件失败", it) }
+        .launchIn(viewModelScope)
 
     override fun onCleared() {
         // 页面销毁（Activity finish / 进程内重建）时主动打断下载与安装等待，避免协程悬挂。
@@ -628,7 +638,10 @@ abstract class InstallViewModel(
             // 安装阶段进度（系统会话写入 / Root 暂存）也同步到通知栏
             notification.showProgress(p.id, installingNames[p.id].orEmpty(), p.progress ?: 0L, p.total ?: -1L)
             block(p)
-        }.launchIn(viewModelScope)
+        }
+        // 同上：通知栏 / 卡片进度回调抛异常不能让整个应用崩溃。
+        .catch { Log.e(TAG, "处理安装进度事件失败", it) }
+        .launchIn(viewModelScope)
 
     /** 下载阶段进度 → 全局进度条 + 通知栏（未知总大小时显示不定进度条）。 */
     private fun notifyDownloadProgress(update: AppUpdate, written: Long, total: Long) {

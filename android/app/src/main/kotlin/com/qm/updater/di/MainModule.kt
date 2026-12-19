@@ -103,7 +103,7 @@ val mainModule = module {
 	 */
 	single {
 		OkHttpClient.Builder()
-			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
+			.dispatcher(com.qm.updater.util.sched.QmScheduler.newNetworkDispatcher())
 			.cache(get())
 			.addInterceptor(MirrorInterceptor(get()))
 			.addUserAgentInterceptor(AppIdentity.userAgent(BuildConfig.VERSION_NAME))
@@ -141,7 +141,7 @@ val mainModule = module {
 		// 顺序很重要：先附加 Token（仅 api.github.com），再交给镜像拦截器；
 		// 镜像拦截器改写线路时会主动移除 Authorization，避免令牌泄露给第三方加速节点。
 		val client = OkHttpClient.Builder()
-			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
+			.dispatcher(com.qm.updater.util.sched.QmScheduler.newNetworkDispatcher())
 			.cache(get())
 			.addInterceptor(
 				com.qm.updater.service.GitHubAuthInterceptor {
@@ -152,6 +152,7 @@ val mainModule = module {
 			.addUserAgentInterceptor(AppIdentity.userAgent(BuildConfig.VERSION_NAME))
 			.connectTimeout(20, TimeUnit.SECONDS)
 			.readTimeout(60, TimeUnit.SECONDS)
+			.callTimeout(30, TimeUnit.SECONDS)
 			.apply { ProxyConfig.from(prefs).let { if (it != null) proxy(it) } }
 			.build()
 		Retrofit.Builder()
@@ -160,6 +161,31 @@ val mainModule = module {
 			.addConverterFactory(GsonConverterFactory.create(get()))
 			.build()
 			.create(GitHubService::class.java)
+	}
+
+	// 配额查询专用轻量客户端：不走镜像、不带缓存、短超时，保存密钥后快速返回结果或失败。
+	single {
+		val prefs = get<Prefs>()
+		val client = OkHttpClient.Builder()
+			.dispatcher(com.qm.updater.util.sched.QmScheduler.newNetworkDispatcher())
+			.addInterceptor(
+				com.qm.updater.service.GitHubAuthInterceptor {
+					prefs.githubToken.get()
+				}
+			)
+			.addUserAgentInterceptor(AppIdentity.userAgent(BuildConfig.VERSION_NAME))
+			.connectTimeout(5, TimeUnit.SECONDS)
+			.readTimeout(8, TimeUnit.SECONDS)
+			.callTimeout(12, TimeUnit.SECONDS)
+			.retryOnConnectionFailure(true)
+			.apply { ProxyConfig.from(prefs).let { if (it != null) proxy(it) } }
+			.build()
+		Retrofit.Builder()
+			.client(client)
+			.baseUrl("https://api.github.com")
+			.addConverterFactory(GsonConverterFactory.create(get()))
+			.build()
+			.create(com.qm.updater.service.GitHubRateLimitService::class.java)
 	}
 
 	single {

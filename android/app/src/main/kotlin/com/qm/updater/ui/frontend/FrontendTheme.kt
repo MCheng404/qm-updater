@@ -23,6 +23,19 @@ import com.qm.updater.ui.theme.systemKeyColorOrNull
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.defaultGlassColors
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
+import io.github.neoruaa.glasmio.icons.GlasmioIconProvider
+import io.github.neoruaa.glasmio.icons.GlasmioIconResolver
+import io.github.neoruaa.glasmio.icons.MaterialGlasmioIconResolver
+
+/**
+ * Liquid Glass 前端统一使用 Glasmio 内置的 Material 图标回退，不加载 glasmio-icons 自带的
+ * 71 MB 全量 SF Symbols 资源（打包时已剔除 assets/glasmio/sfcompose）。
+ * 单独包一层 resolver 而不是直接传 MaterialGlasmioIconResolver：Glasmio 内部以其对象身份
+ * 判断是否需要回退，只有传入其它 resolver 才会跳过 SF Symbols 资源加载。
+ */
+private val MaterialFallbackIconResolver = GlasmioIconResolver { systemName ->
+	MaterialGlasmioIconResolver.resolve(systemName)
+}
 
 /**
  * 双前端主题入口：同一份 `theme` 偏好同时驱动两套设计系统。
@@ -134,12 +147,14 @@ private fun LiquidGlassAppTheme(
 		isDark = dark,
 		colors = glassColors
 	) {
-		GlasmioBackdropHost(
-			modifier = Modifier.fillMaxSize(),
-			sampledContent = { AppBackdropLayer(dark = dark) },
-			overlayContent = {
-				Box(Modifier.fillMaxSize()) { content() }
-			}
-		)
+		GlasmioIconProvider(resolver = MaterialFallbackIconResolver) {
+			GlasmioBackdropHost(
+				modifier = Modifier.fillMaxSize(),
+				sampledContent = { AppBackdropLayer(dark = dark) },
+				overlayContent = {
+					Box(Modifier.fillMaxSize()) { content() }
+				}
+			)
+		}
 	}
 }

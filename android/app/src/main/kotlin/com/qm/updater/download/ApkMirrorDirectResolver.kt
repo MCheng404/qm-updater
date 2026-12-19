@@ -259,6 +259,12 @@ class ApkMirrorDirectResolver(
 			response.use { resp ->
 				code = resp.code
 				cfMitigated = resp.header("cf-mitigated")
+				// 防御：这一跳如果返回的不是网页，就说明它其实已经是文件。
+				// 不做这个判断的话，下面会把整个安装包读进内存当 HTML 解析（OOM + 解析失败）。
+				val contentType = resp.header("Content-Type").orEmpty()
+				if (contentType.isNotBlank() && !contentType.contains("html", ignoreCase = true)) {
+					return@withContext ApkMirrorResolvedLink(current, referer, downloadHeaders(referer, clearance))
+				}
 				body = resp.body?.string().orEmpty()
 			}
 			if (looksLikeChallenge(code, cfMitigated, body)) {

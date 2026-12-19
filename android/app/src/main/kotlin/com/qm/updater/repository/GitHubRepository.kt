@@ -220,20 +220,27 @@ class GitHubRepository(
                 val apkAsset = ApkAbiSelector.select(
                     latest.assets,
                     Build.SUPPORTED_ABIS.toList(),
-                ) ?: GitHubReleaseAsset(0L, "")
-                emit(listOf(AppUpdate(
-                    name = App.instance.getString(R.string.app_name),
-                    packageName = BuildConfig.APPLICATION_ID,
-                    version = remoteVersion.toString(),
-                    oldVersion = current,
-                    // 本项目的发布标签里没有 versionCode，置 0；
-                    // 版本护栏以版本名为准，不会因此漏报
-                    versionCode = 0L,
-                    oldVersionCode = BuildConfig.VERSION_CODE.toLong(),
-                    source = GitHubSource,
-                    link = Link.Url(apkAsset.browser_download_url, apkAsset.size),
-                    whatsNew = latest.body
-                )))
+                )
+                if (apkAsset == null || apkAsset.browser_download_url.isBlank()) {
+                    // 与 checkSelfUpdate() 的 NoCompatibleAsset 保持一致：更新页里也不列出来，
+                    // 否则会多出一条点下去必然失败的空链接条目。
+                    Log.w(TAG, "本应用新版本没有适配当前 ABI 的安装包，更新页不列出。")
+                    emit(listOf())
+                } else {
+                    emit(listOf(AppUpdate(
+                        name = App.instance.getString(R.string.app_name),
+                        packageName = BuildConfig.APPLICATION_ID,
+                        version = remoteVersion.toString(),
+                        oldVersion = current,
+                        // 本项目的发布标签里没有 versionCode，置 0；
+                        // 版本护栏以版本名为准，不会因此漏报
+                        versionCode = 0L,
+                        oldVersionCode = BuildConfig.VERSION_CODE.toLong(),
+                        source = GitHubSource,
+                        link = Link.Url(apkAsset.browser_download_url, apkAsset.size),
+                        whatsNew = latest.body
+                    )))
+                }
             } else {
                 // 没有更新时也要 emit 空列表，后续才能与其它来源合并
                 emit(listOf())
@@ -290,19 +297,26 @@ class GitHubRepository(
                     latestVersion != null && runCatching { latestVersion > Version(currentVersion) }.getOrDefault(false)
                 }
                 if (newer) {
-                    emit(listOf(AppUpdate(
-                        name = repo,
-                        packageName = packageName,
-                        version = latest.tag_name,
-                        oldVersion = app?.version ?: "?",
-                        versionCode = 0L,
-                        oldVersionCode = app?.versionCode ?: 0L,
-                        source = GitHubSource,
-                        link = findApkAssetArch(latest.assets, extra).let { Link.Url(it.browser_download_url, it.size) },
-                        whatsNew = latest.body,
-                        iconUri = if (apps == null) latest.author.avatar_url.toUri() else Uri.EMPTY
-                    )))
-                    emitted = true
+                    // 没有适配当前 ABI 的安装包时**不要**生成条目：空链接只会让用户点下去
+                    // 报一个莫名其妙的下载失败（原来的 `?: GitHubReleaseAsset(0L, "")` 就是这样）。
+                    val asset = findApkAssetArch(latest.assets, extra)
+                    if (asset == null || asset.browser_download_url.isBlank()) {
+                        Log.w(TAG, "$user/$repo 最新 release 没有适配当前 ABI 的 APK，已跳过。")
+                    } else {
+                        emit(listOf(AppUpdate(
+                            name = repo,
+                            packageName = packageName,
+                            version = latest.tag_name,
+                            oldVersion = app?.version ?: "?",
+                            versionCode = 0L,
+                            oldVersionCode = app?.versionCode ?: 0L,
+                            source = GitHubSource,
+                            link = Link.Url(asset.browser_download_url, asset.size),
+                            whatsNew = latest.body,
+                            iconUri = if (apps == null) latest.author.avatar_url.toUri() else Uri.EMPTY
+                        )))
+                        emitted = true
+                    }
                 }
             }
         }
@@ -441,12 +455,12 @@ class GitHubRepository(
     private fun findApkAssetArch(
         assets: List<GitHubReleaseAsset>,
         extra: Regex?
-    ): GitHubReleaseAsset {
+    ): GitHubReleaseAsset? {
         return ApkAbiSelector.select(
             assets = assets,
             supportedAbis = Build.SUPPORTED_ABIS.toList(),
             extra = extra,
-        ) ?: GitHubReleaseAsset(0L, "")
+        )
     }
 
 }

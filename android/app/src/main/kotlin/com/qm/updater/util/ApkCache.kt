@@ -80,6 +80,9 @@ class ApkCache(private val root: File, private val limitMb: () -> Long) {
 		runCatching { dir.deleteRecursively() }
 		if (!dir.mkdirs()) return null
 		val moved = ArrayList<File>(files.size)
+		// 已搬走的「源文件 → 缓存文件」映射：任一步失败时要把它们搬回原位，
+		// 否则调用方拿到的还是原始路径，而文件已经被 rename 走了（多分卷时尤其致命）。
+		val movedPairs = ArrayList<Pair<File, File>>(files.size)
 		files.forEachIndexed { index, source ->
 			val target = File(dir, "part-$index.apk")
 			val ok = runCatching { source.renameTo(target) }.getOrDefault(false) ||
@@ -89,10 +92,25 @@ class ApkCache(private val root: File, private val limitMb: () -> Long) {
 					true
 				}.getOrDefault(false)
 			if (!ok) {
+				// 回滚：把已经搬走的文件还原，保证调用方手里的原始路径仍然可用，
+				// 避免「缓存写入失败」连带把刚下载好的安装包弄丢。
+				movedPairs.forEach { (original, cached) ->
+					runCatching {
+						if (!original.exists() && cached.isFile) {
+							if (!cached.renameTo(original)) {
+								cached.inputStream().use { input ->
+									original.outputStream().use { output -> input.copyTo(output) }
+								}
+								cached.delete()
+							}
+						}
+					}
+				}
 				runCatching { dir.deleteRecursively() }
 				return null
 			}
 			moved += target
+			movedPairs += source to target
 		}
 		val bytes = moved.sumOf { it.length() }
 		runCatching {

@@ -66,6 +66,8 @@ class HttpDownloadEngine(
 	private val maxAttempts: Int = 3,
 	private val bufferSize: Int = 64 * 1024,
 	private val minSegmentBytes: Long = SegmentPlanner.MIN_SEGMENT_BYTES,
+	/** 下载协程调度器：由 Downloader 注入独立线程池，测试默认沿用 QmScheduler.ioDispatcher。 */
+	private val ioDispatcher: kotlinx.coroutines.CoroutineDispatcher = QmScheduler.ioDispatcher,
 ) : DownloadEngine {
 
 	override suspend fun download(
@@ -78,18 +80,30 @@ class HttpDownloadEngine(
 		}
 		val store = PartStore(partsRoot, spec.key)
 		val client = clientFor(spec.url)
-		onProgress(DownloadProgress(DownloadPhase.CONNECTING, 0L, -1L))
+		// 进度回调来自 UI/通知层，绝不能让它抛出的异常中断下载（更不能冒泡成崩溃）。
+		runCatching { onProgress(DownloadProgress(DownloadPhase.CONNECTING, 0L, -1L)) }
 		return try {
-			withContext(QmScheduler.ioDispatcher) {
+			withContext(ioDispatcher) {
 				control?.checkpoint()
 				outputDir.mkdirs()
 				PartStore.sweepStale(partsRoot)
 				val probe = probe(client, spec)
 				if (probe.total > 0L) ensureSpace(probe.total, store)
+				AppLog.log(
+					TAG,
+					"探测完成：Range=${probe.acceptRanges} 总长=${probe.total} ETag=${probe.etag.take(32)} · ${spec.url}"
+				)
 
 				val target = if (probe.acceptRanges && spec.connections > 1 && probe.total > 0L) {
 					segmented(client, spec, store, probe, onProgress, control)
 				} else {
+					val reason = when {
+						probe.total <= 0L -> "总长未知"
+						!probe.acceptRanges -> "服务器未返回 206/Range 支持"
+						spec.connections <= 1 -> "单线程模式"
+						else -> "文件过小"
+					}
+					AppLog.log(TAG, "回退单流下载（$reason）· ${spec.url}")
 					singleStream(client, spec, store, probe, onProgress, control)
 				}
 				control?.checkpoint()
@@ -189,7 +203,7 @@ class HttpDownloadEngine(
 		// 只保证「块结束时子协程都已结束」，块内的后续代码仍然会立刻执行。
 		coroutineScope {
 			ranges.forEachIndexed { index, range ->
-				launch(QmScheduler.ioDispatcher) {
+				launch(ioDispatcher) {
 					downloadRange(client, spec, range, store.segmentFile(index), reporter, control)
 				}
 			}
@@ -360,7 +374,7 @@ class HttpDownloadEngine(
 		spec: DownloadSpec,
 		onProgress: (DownloadProgress) -> Unit,
 	) {
-		onProgress(DownloadProgress(DownloadPhase.VERIFYING, file.length(), file.length()))
+		runCatching { onProgress(DownloadProgress(DownloadPhase.VERIFYING, file.length(), file.length())) }
 		if (file.length() <= 0L) {
 			file.delete()
 			throw DownloadException(describe(DownloadError.Empty), DownloadError.Empty)
@@ -374,7 +388,7 @@ class HttpDownloadEngine(
 				throw DownloadException(describe(error), error)
 			}
 		}
-		onProgress(DownloadProgress(DownloadPhase.COMPLETED, file.length(), file.length()))
+		runCatching { onProgress(DownloadProgress(DownloadPhase.COMPLETED, file.length(), file.length())) }
 	}
 
 	private fun sha256(file: File): String {

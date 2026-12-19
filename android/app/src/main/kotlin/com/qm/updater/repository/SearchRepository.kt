@@ -13,6 +13,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -147,19 +148,40 @@ class SearchRepository(
 
 		tasks.forEach { task ->
 			launch(Dispatchers.IO) {
-				val result = try {
-					withTimeoutOrNull(SOURCE_DEADLINE_MS) { task.flow.collectLatestResult() }
-						?: run {
-							Log.w(TAG, "源 ${task.name} 超时（${SOURCE_DEADLINE_MS}ms），已跳过。")
-							Result.success(emptyList())
+				var sent = false
+				try {
+					val result = try {
+						withTimeoutOrNull(SOURCE_DEADLINE_MS) { task.flow.collectLatestResult() }
+							?: run {
+								Log.w(TAG, "源 ${task.name} 超时（${SOURCE_DEADLINE_MS}ms），已跳过。")
+								Result.success(emptyList())
+							}
+					} catch (cancelled: CancellationException) {
+						// 只有父协程真的被取消才向上抛；源内部自带超时等「外来」取消
+						// 必须当作该源失败处理，否则这个任务永远不会回填槽位。
+						if (!isActive) throw cancelled
+						Log.w(TAG, "源 ${task.name} 被取消，已跳过。", cancelled)
+						Result.failure(cancelled)
+					} catch (t: Throwable) {
+						Log.e(TAG, "源 ${task.name} 异常，已跳过。", t)
+						Result.failure(t)
+					}
+					outcomes.send(SourceOutcome(task.name, result))
+					sent = true
+				} finally {
+					// 每个任务必须**恰好**回填一个槽位：少一个，下面的 repeat() 就会永远
+					// 等在 receive() 上，搜索永远停在 Loading、searchJob 也永不结束。
+					if (!sent) {
+						runCatching {
+							outcomes.send(
+								SourceOutcome(
+									task.name,
+									Result.failure(CancellationException("源 ${task.name} 未返回结果"))
+								)
+							)
 						}
-				} catch (cancelled: CancellationException) {
-					throw cancelled
-				} catch (t: Throwable) {
-					Log.e(TAG, "源 ${task.name} 异常，已跳过。", t)
-					Result.failure(t)
+					}
 				}
-				outcomes.send(SourceOutcome(task.name, result))
 			}
 		}
 
@@ -307,6 +329,8 @@ private class SearchAggregator(
 	private val orderedSources = sourceNames.sortedWith(
 		compareByDescending<String> { SearchSourcePriority.of(it) }.thenBy { it }
 	)
+	/** 去重后的来源数：同名任务只占一个槽位，否则 settled 永远为 false，结果与缓存都不会落定。 */
+	private val expectedSources = sourceNames.toSet().size
 	private var firstError: Throwable? = null
 	private var lastEmitted: List<AppUpdate>? = null
 
@@ -315,7 +339,7 @@ private class SearchAggregator(
 			if (firstError == null) firstError = error
 			bySource[sourceName] = emptyList()
 		}
-		val settled = bySource.size >= orderedSources.size
+		val settled = bySource.size >= expectedSources
 		val merged = merge()
 
 		if (merged.isEmpty()) {

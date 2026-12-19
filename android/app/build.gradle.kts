@@ -163,6 +163,13 @@ android {
         }
     }
 
+    androidResources {
+        // glasmio-icons 的 AAR 内置了约 71 MB 的全量 SF Symbols 预编译分片（assets/glasmio/sfcompose/*.sfc）。
+        // 应用通过 GlasmioIconProvider 统一使用 Glasmio 自带的 Material 图标回退，
+        // 不加载 SF Symbols，打包时忽略这些未使用资源，显著减小安装包体积。
+        ignoreAssetsPatterns += listOf("sfcompose", "*.sfc")
+    }
+
     lint {
         warning.addAll(arrayOf("ExtraTranslation", "MissingTranslation", "MissingQuantity"))
     }

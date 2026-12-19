@@ -2209,7 +2209,7 @@ dependencies = [
 
 [[package]]
 name = "qm-updater"
-version = "2.5.9"
+version = "2.5.10"
 dependencies = [
  "encoding_rs",
  "serde",

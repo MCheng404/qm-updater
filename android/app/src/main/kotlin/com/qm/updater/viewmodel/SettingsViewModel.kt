@@ -13,7 +13,7 @@ import com.qm.updater.data.ui.SettingsUiState
 import com.qm.updater.prefs.Prefs
 import com.qm.updater.repository.AppsRepository
 import com.qm.updater.repository.SourceExtensionRepository
-import com.qm.updater.service.GitHubService
+import com.qm.updater.service.GitHubRateLimitService
 import com.qm.updater.ui.frontend.AppearanceLimits
 import com.qm.updater.util.ApkCache
 import com.qm.updater.util.AppLog
@@ -53,7 +53,7 @@ class SettingsViewModel(
 	private val mcpServer: McpServer,
 	private val extensionRepository: SourceExtensionRepository,
 	private val apkCache: ApkCache,
-	private val githubService: GitHubService
+	private val githubService: GitHubRateLimitService
 ) : ViewModel() {
 
 	companion object {

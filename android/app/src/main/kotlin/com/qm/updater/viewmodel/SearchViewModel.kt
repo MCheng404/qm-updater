@@ -38,6 +38,13 @@ class SearchViewModel(
 	private val state = MutableStateFlow<SearchUiState>(SearchUiState.Empty)
 	private var searchJob: Job? = null
 	private var activeQuery: String = ""
+
+	/**
+	 * 请求令牌：界面线程递增、IO 协程读取。
+	 *
+	 * 必须 @Volatile —— 否则 IO 线程可能读到旧值，迟到的旧查询结果会覆盖新查询的结果。
+	 */
+	@Volatile
 	private var requestToken: Long = 0L
 
 	fun state(): StateFlow<SearchUiState> = state

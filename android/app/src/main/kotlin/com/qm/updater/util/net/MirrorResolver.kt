@@ -6,6 +6,7 @@ import com.qm.updater.prefs.Prefs
 import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /**
  * 把「官方地址」解析为当前镜像配置下的「实际请求地址」。
@@ -153,18 +154,31 @@ class MirrorInterceptor(private val prefs: Prefs) : Interceptor {
         // `/rate_limit` 必须直连 api.github.com 才能携带 Authorization 查询到令牌配额；
         // 公益镜像会剥离 Authorization，返回的只是匿名 60 次/小时，不能用于展示密钥额度。
         val rateLimitRequest = isGithub && host == API_HOST && request.url.encodedPath == "/rate_limit"
-        val mirrorEnabled = prefs.useChinaMirror.get() && !rateLimitRequest
+        // 携带 Authorization 的请求（已配置 GitHub Token）必须直连 api.github.com：
+        // 镜像节点会剥离 Authorization，走镜像只会白白失败/回退，反而让配置密钥和更新检查变慢。
+        val authenticated = request.header("Authorization") != null
+        val mirrorEnabled = prefs.useChinaMirror.get() && !rateLimitRequest && !authenticated
         val apiRequest = isGithub && host == API_HOST
         val allowGithubRouting = isGithub && mirrorEnabled &&
             (apiRequest || prefs.githubProxyDownloads.get())
-        val resolved = if (rateLimitRequest) original else resolver.resolve(original)
+        val resolved = if (mirrorEnabled) resolver.resolve(original) else original
 
         var lastFailure: Response? = null
         var lastError: IOException? = null
         val triedUrls = LinkedHashSet<String>()
+        val startedAt = SystemClock.elapsedRealtime()
+        // 单条线路连接/读取超时收紧：失败线路尽快换路，而不是每条都卡 20s/60s。
+        val failoverBudgetMs = if (apiRequest) 14_000L else 18_000L
+        val attemptConnectSec = 8
+        val attemptReadSec = if (apiRequest) 10 else 25
 
         fun attempt(url: String): Response? {
             if (!triedUrls.add(url)) return null
+            // 已经尝试过至少一条线路且超出本次请求的故障转移预算：不再无休止串行重试。
+            if (triedUrls.size > 1 && SystemClock.elapsedRealtime() - startedAt > failoverBudgetMs) {
+                Log.w(TAG, "线路故障转移超时预算已用完，停止继续尝试：$original")
+                return null
+            }
             // OkHttp 不允许在同一 Call 上带着未关闭的响应发起下一个请求；
             // 进入下一次尝试前先释放上一次的可重试响应，正常响应会直接返回给调用方保持打开。
             lastFailure?.close()
@@ -172,8 +186,15 @@ class MirrorInterceptor(private val prefs: Prefs) : Interceptor {
             // 改写为公益镜像/加速地址时必须移除 Authorization：GitHub Token 只允许发往 api.github.com，
 // 不能泄露给第三方线路；直连原始地址时仍保留 Token。
             val req = if (url == original) request else request.newBuilder().url(url).removeHeader("Authorization").build()
+            val attemptChain = if (isGithub) {
+                chain
+                    .withConnectTimeout(attemptConnectSec, TimeUnit.SECONDS)
+                    .withReadTimeout(attemptReadSec, TimeUnit.SECONDS)
+            } else {
+                chain
+            }
             return try {
-                chain.proceed(req)
+                attemptChain.proceed(req)
             } catch (e: IOException) {
                 lastError = e
                 Log.w(TAG, "线路请求异常（$url）：${e.message ?: e.javaClass.simpleName}")
@@ -210,13 +231,8 @@ class MirrorInterceptor(private val prefs: Prefs) : Interceptor {
             return lastFailure ?: throw (lastError ?: IOException("Request failed: $original"))
         }
 
-        // 先试一次直连官方：releases.atom/Cookie 等场景直连可能可用，
-        // 也避免把「代理节点异常」误判成官方不可达。
-        if (resolved != original) {
-            accept(attempt(original))?.let { return it }
-        }
-
-        // API 刚在全线路失败过：冷却期内不再对每个仓库重复多线路超时，直接回退给上层网页解析。
+        // 开启国内加速时先换其它加速线路，最后才尝试直连官方：
+        // 国内网络直连 GitHub 经常被重置/丢包，先直连会白等连接超时，拖慢整个故障转移。
         val skipProxyRetry = apiRequest && SystemClock.elapsedRealtime() < apiFailFastUntil
         if (!skipProxyRetry) {
             val limit = if (apiRequest) MAX_API_FAILOVER else MAX_ASSET_FAILOVER
@@ -230,6 +246,10 @@ class MirrorInterceptor(private val prefs: Prefs) : Interceptor {
             }
             for (prefix in candidates) {
                 accept(attempt(prefix + original))?.let { return it }
+            }
+            // 所有加速线路都不可用时再用直连官方兜底（保留 Authorization）。
+            if (resolved != original) {
+                accept(attempt(original))?.let { return it }
             }
             if (apiRequest) {
                 apiFailFastUntil = SystemClock.elapsedRealtime() + API_FAIL_FAST_MS

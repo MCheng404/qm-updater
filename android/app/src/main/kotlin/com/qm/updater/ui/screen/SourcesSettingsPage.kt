@@ -563,7 +563,9 @@ private fun GitHubRateLimitCard(vm: SettingsViewModel, token: String) {
 	val colors = frontendColors()
 	val errorMessage = state.error
 
-	LaunchedEffect(token) {
+	// 只在首次进入页面时刷新一次；保存/清除 Token 由 SettingsViewModel.setGithubToken 主动刷新，
+	// 避免 token 状态变化时这里再次触发导致同一请求发出两次、额度卡片等待翻倍。
+	LaunchedEffect(Unit) {
 		vm.refreshGithubRateLimit()
 	}
 	LaunchedEffect(token, state.updatedAtMs, state.resetEpochSec, state.error) {

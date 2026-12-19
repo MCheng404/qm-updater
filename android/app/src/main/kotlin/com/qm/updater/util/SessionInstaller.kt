@@ -283,8 +283,12 @@ class SessionInstaller(
                     userActionRequested.await()
                     while (isActive && !terminal.isCompleted) {
                         delay(WATCHDOG_INTERVAL_MS)
+                        // getSessionInfo() 对「会话不存在」是**返回 null**，只有极少数 ROM 才抛异常。
+                        // 原实现只判 isFailure，等于永远检测不到会话消失：在那些用户点取消后
+                        // 不回调 onFinished 的 ROM 上，安装会一直挂到 30 分钟超时，期间还会
+                        // 占住串行安装锁，导致后续任何应用都装不了。
                         val gone = runCatching { packageInstaller.getSessionInfo(currentSessionId) }
-                            .isFailure
+                            .getOrNull() == null
                         if (gone) {
                             delay(2_000)
                             if (!terminal.isCompleted) {

@@ -19,13 +19,16 @@ import com.qm.updater.download.cloud.CloudDriveException
 import com.qm.updater.download.cloud.CloudDriveResolver
 import com.qm.updater.prefs.Prefs
 import com.qm.updater.repository.ApkAbiSelector
+import com.qm.updater.util.sched.QmScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withPermit
+import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import java.io.Closeable
@@ -35,6 +38,7 @@ import java.io.InputStream
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 
 /** 下载失败。携带可直接展示给用户的原因。 */
@@ -99,16 +103,37 @@ class Downloader(
 	 */
 	private val downloadClients = ConcurrentHashMap<OkHttpClient, OkHttpClient>()
 
+	/**
+	 * 为下载派生独立客户端。
+	 *
+	 * 关键修复（多线程分段下载不生效）：
+	 *  1. **强制 HTTP/1.1**：OkHttp 默认优先 HTTP/2，多个 Range 请求会被多路复用到**同一条 TCP 连接**；
+	 *     国内网络/VPN/加速节点往往按单连接限速，8 段加起来速度还是单线程，甚至一条流卡住全部超时。
+	 *     HTTP/1.1 下每个并发请求都会建立独立连接，才能真正跑满多线程。
+	 *  2. **独立 Dispatcher（maxRequestsPerHost=32）**：默认每主机上限 5，会把 6~8 段请求排队压回 5 段。
+	 *  3. **独立线程池**：不再与 QmScheduler.lightExecutor（最多 4 线程）共用，避免 body 阻塞读取饿死
+	 *     OkHttp 异步回调，导致实际并发数只有 4。
+	 *  4. 关闭 HTTP 缓存并放宽连接池，避免大文件 Range 响应写两份缓存、连接被复用占用。
+	 */
 	private fun downloadClientFor(url: String): OkHttpClient =
 		downloadClients.computeIfAbsent(clientFor(url)) { base ->
-			base.newBuilder().dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher()).build()
+			base.newBuilder()
+				.protocols(listOf(Protocol.HTTP_1_1))
+				.dispatcher(QmScheduler.newDownloadDispatcher())
+				.connectionPool(ConnectionPool(32, 30, TimeUnit.SECONDS))
+				.cache(null)
+				.connectTimeout(10, TimeUnit.SECONDS)
+				.readTimeout(30, TimeUnit.SECONDS)
+				.writeTimeout(20, TimeUnit.SECONDS)
+				.build()
 		}
 
 	private val engine: DownloadEngine = HttpDownloadEngine(
 		outputDir = dir,
 		partsRoot = File(dir, ".parts"),
 		clientFor = ::downloadClientFor,
-		describe = messages::describe
+		describe = messages::describe,
+		ioDispatcher = QmScheduler.downloadDispatcher
 	)
 
 	private val gate = Semaphore(MAX_CONCURRENT_FILES)
@@ -142,7 +167,7 @@ class Downloader(
 		// GitHub Actions 产物是一个 ZIP（内含一个或多个 APK），先完整下载再按 ABI 解包出 APK。
 		if (GitHubArtifactUrl.isArtifactUrl(url)) {
 			AppLog.log(TAG, "GitHub Actions 构建产物下载：$url")
-			return downloadGitHubArtifact(url, onProgress, foreground, control)
+			return downloadGitHubArtifact(url, onProgress, foreground, control, connections)
 		}
 		var targetUrl = url
 		var targetHeaders: Map<String, String> = emptyMap()
@@ -291,7 +316,8 @@ class Downloader(
 		artifactUrl: String,
 		onProgress: ((written: Long, total: Long) -> Unit)?,
 		foreground: Boolean,
-		control: DownloadControl?
+		control: DownloadControl?,
+		connections: Int
 	): File {
 		val candidates = GitHubArtifactUrl.candidateUrls(artifactUrl)
 		var lastError: DownloadException? = null
@@ -307,7 +333,7 @@ class Downloader(
 			}
 			val spec = DownloadSpec(
 				url = candidate,
-				connections = 1,
+				connections = connections,
 				foreground = foreground,
 				headers = headers,
 				cacheKey = artifactUrl

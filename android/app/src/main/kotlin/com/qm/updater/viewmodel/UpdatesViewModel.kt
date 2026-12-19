@@ -48,9 +48,15 @@ class UpdatesViewModel(
 	private val state = MutableStateFlow<UpdatesUiState>(UpdatesUiState.Loading)
 	private val refreshing = MutableStateFlow(false)
 
-	/** 进度回调节流，避免每个 8 KB 数据块都重组整个列表。 */
-	private var lastProgressAt = 0L
-	private var lastProgressValue = 0L
+	/**
+	 * 进度回调节流，避免每个 8 KB 数据块都重组整个列表。
+	 *
+	 * 按 id 分桶：原实现用一对全局的「上次时间/上次进度」，「全部安装」串行跑时勉强能用，
+	 * 但只要有两个条目同时在下载（不同 id 互不排斥），A 的进度就会把 B 的节流窗口顶掉，
+	 * 导致 B 的进度条长时间不刷新。
+	 */
+	private val lastProgressAt = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+	private val lastProgressValue = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
 	fun state(): StateFlow<UpdatesUiState> = state
 
@@ -147,20 +153,26 @@ class UpdatesViewModel(
 		val now = System.currentTimeMillis()
 		val total = state.value.updates().firstOrNull { it.id == progress.id }?.total ?: 0L
 		val value = progress.progress ?: 0L
+		val previousAt = lastProgressAt[progress.id] ?: 0L
+		val previousValue = lastProgressValue[progress.id] ?: 0L
 		val advancedEnough = total <= 0L ||
-			value - lastProgressValue > total / 100 ||
+			value - previousValue > total / 100 ||
 			value >= total
-		if (now - lastProgressAt < 200L && !advancedEnough) return
-		lastProgressAt = now
-		lastProgressValue = value
+		if (now - previousAt < 200L && !advancedEnough) return
+		lastProgressAt[progress.id] = now
+		lastProgressValue[progress.id] = value
 		state.value = UpdatesUiState.Success(state.value.mutableUpdates().setProgress(progress), state.value.scannedAppCount(), state.value.systemAppsIncluded())
 	}
 
 	override fun onInstalled(id: Int) {
+		lastProgressAt.remove(id)
+		lastProgressValue.remove(id)
 		setLocalUpdates(state.value.mutableUpdates().removeId(id))
 	}
 
 	override fun onInstallFailed(id: Int) {
+		lastProgressAt.remove(id)
+		lastProgressValue.remove(id)
 		state.value = UpdatesUiState.Success(state.value.mutableUpdates().setIsInstalling(id, false), state.value.scannedAppCount(), state.value.systemAppsIncluded())
 	}
 

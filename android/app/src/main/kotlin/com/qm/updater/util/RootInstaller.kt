@@ -182,25 +182,34 @@ object RootInstaller {
                     installSplits(exec, staged, flags, user)
                 }
                 val output = installResult.stdout
-                Log.i(TAG, "pm $verb (user=$user) -> exit=${installResult.exitCode}\n$output")
+                val errorOutput = installResult.stderr
+                // Shizuku 通道是分开读两个流的，而 `pm install` 的失败原因（INSTALL_FAILED_*）
+                // 在不少 ROM 上正好写在 stderr 里；root 通道已合并流、ADB 通道不区分，stderr 为空。
+                val combined = listOf(output, errorOutput).filter { it.isNotBlank() }.joinToString("\n").trim()
+                Log.i(TAG, "pm $verb (user=$user) -> exit=${installResult.exitCode}\n$combined")
 
                 // pm install 在部分 ROM 上即使失败也返回 0，因此不能只看退出码
                 val failed = !installResult.success ||
-                    output.contains("Failure", ignoreCase = true) ||
+                    combined.contains("Failure", ignoreCase = true) ||
                     !output.contains("Success", ignoreCase = true)
 
-                if (failed) Result(false, output.ifBlank { App.instance.getString(R.string.install_error_pm_failed_no_output, verb) })
+                if (failed) Result(false, combined.ifBlank { App.instance.getString(R.string.install_error_pm_failed_no_output, verb) })
                 else Result(true, output)
             }
         } catch (t: Throwable) {
             Log.e(TAG, "Root 安装异常。", t)
             Result(false, t.message ?: t.javaClass.simpleName)
         } finally {
-            // 3) 无论成败都清理暂存文件，避免 /data/local/tmp 堆积
-            runCatching {
-                exec("rm -f " + staged.joinToString(" ") { quote(it) })
+            // 3) 无论成败都清理暂存文件，避免 /data/local/tmp 堆积。
+            //    必须放在 NonCancellable 里：exec 是挂起函数，协程被取消（用户点取消 / 页面退出）时
+            //    它会立刻抛 CancellationException，rm 根本不会执行，几十上百 MB 的暂存文件就泄漏了。
+            withContext(kotlinx.coroutines.NonCancellable) {
+                runCatching { exec("rm -f " + staged.joinToString(" ") { quote(it) }) }
             }
-            apks.forEach { runCatching { it.delete() } }
+            // 注意：**不要**在这里删除调用方传进来的 APK。
+            // 所有调用方（InstallViewModel / McpBridgeImpl / SessionInstaller.installXapk）都自己在
+            // finally 里清理；这里再删一次会把「命中缓存」路径下的缓存文件一起删掉，
+            // 导致安装包缓存功能在静默安装通道下完全失效（装一次缓存就没了，失败还要重下）。
         }
     }
 

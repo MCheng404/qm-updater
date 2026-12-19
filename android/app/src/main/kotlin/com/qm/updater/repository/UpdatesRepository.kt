@@ -120,10 +120,14 @@ class UpdatesRepository(
                     }
             }.onFailure {
                 Log.e("UpdatesRepository", "读取已安装应用失败。", it)
+                // 读取失败也必须给界面一个终态：否则 UpdatesViewModel 收不到任何发射，
+                // 「更新」页会永远停在骨架屏（下拉刷新动画倒是会收起）。
+                emit(UpdateScan(emptyList(), 0, systemIncluded))
             }
         }
     }.catch {
         Log.e("UpdatesRepository", "扫描更新失败。", it)
+        emit(UpdateScan(emptyList(), 0, false))
     }
 
 }

@@ -28,8 +28,32 @@ class SharedPreferencesStorage private constructor(
 	private val sharedPreferences: SharedPreferences
 ) : PreferenceStorage {
 
-	override fun read(key: String): Any? =
-		if (sharedPreferences.contains(key)) sharedPreferences.all[key] else null
+	/**
+	 * 键值快照缓存。
+	 *
+	 * `SharedPreferences.getAll()` **每次调用都会复制整张表**（本项目约 120 个键），
+	 * 而偏好读取发生在拦截器（每个 HTTP 请求）、下载流程、Compose 重组等极高频路径上，
+	 * 原实现每次 read 都复制一遍，属于白白的主线程开销。
+	 *
+	 * 这里缓存一份快照，并用系统的变更监听在任意写入后失效（自己的写入同样会触发），
+	 * 于是「读多写少」场景下基本只有第一次会复制。
+	 */
+	@Volatile
+	private var snapshot: Map<String, Any?>? = null
+
+	private val changeListener =
+		SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> snapshot = null }
+
+	init {
+		runCatching { sharedPreferences.registerOnSharedPreferenceChangeListener(changeListener) }
+	}
+
+	override fun read(key: String): Any? {
+		snapshot?.let { return it[key] }
+		val fresh = runCatching { sharedPreferences.all }.getOrNull() ?: return null
+		snapshot = fresh
+		return fresh[key]
+	}
 
 	override fun write(key: String, value: Any?) {
 		sharedPreferences.edit {
@@ -43,6 +67,8 @@ class SharedPreferencesStorage private constructor(
 				else -> error("Unsupported preference type: ${value::class.java.name}")
 			}
 		}
+		// 写入是异步落盘的，变更监听可能稍后才回调；这里立即失效，避免读到旧值。
+		snapshot = null
 	}
 
 	companion object {
