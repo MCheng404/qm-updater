@@ -1,18 +1,15 @@
 package com.qm.updater.ui.frontend
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -23,6 +20,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import com.qm.updater.ui.theme.LocalEffectiveAccentColor
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -51,6 +49,57 @@ object DynamicWallpaperStyle {
 }
 
 private const val TAU = 6.2831855f
+
+/**
+ * 壁纸的基础渐变色（不包含光斑/星点等前景元素）。
+ *
+ * 用于页面下方兜底层：Liquid Glass / 页面切换等场景需要一层与动态壁纸同色系的不透明底色，
+ * 但不需要再完整绘制一份多径向渐变壁纸（首帧三份叠加会显著拖慢冷启动）。
+ */
+internal fun wallpaperBaseGradient(styleId: Int, dark: Boolean, accent: Color): List<Color> =
+	when (DynamicWallpaperStyle.normalize(styleId)) {
+		DynamicWallpaperStyle.NEBULA -> listOf(
+			if (dark) Color(0xFF070A16) else Color(0xFFF1F3FF),
+			if (dark) Color(0xFF0E1630) else Color(0xFFEAF2FF),
+			if (dark) Color(0xFF15102B) else Color(0xFFFFF4FB)
+		)
+		DynamicWallpaperStyle.TIDE -> listOf(
+			if (dark) Color(0xFF061B2E) else Color(0xFFE8F7FF),
+			if (dark) Color(0xFF0A2A3F) else Color(0xFFD8F1FB),
+			if (dark) Color(0xFF0B1626) else Color(0xFFF0FBFF)
+		)
+		DynamicWallpaperStyle.SUNSET -> listOf(
+			if (dark) Color(0xFF13102E) else Color(0xFFBFD8FF),
+			if (dark) lerp(Color(0xFF4B1D52), accent, 0.16f) else Color(0xFFFDE5D5),
+			if (dark) Color(0xFFB85C4E) else Color(0xFFFFD1B0)
+		)
+		DynamicWallpaperStyle.BOKEH -> listOf(
+			if (dark) Color(0xFF07101E) else Color(0xFFF3F8FF),
+			if (dark) Color(0xFF0E1B2C) else Color(0xFFECF1FF),
+			if (dark) Color(0xFF141226) else Color(0xFFFDF1F7)
+		)
+		else -> listOf(
+			if (dark) Color(0xFF070B18) else Color(0xFFEEF5FF),
+			if (dark) Color(0xFF0D1A33) else Color(0xFFF7F2FF),
+			if (dark) Color(0xFF130F2A) else Color(0xFFE7FAF5)
+		)
+	}
+
+/**
+ * 动态壁纸更新间隔（纳秒，约 22fps）。
+ *
+ * 壁纸本身是 22~32 秒的超慢速循环，30fps 在 Liquid Glass 下每帧都会触发
+ * 整页采样层录制 + 顶栏/底栏模糊重算，开销仍然偏大；降到 22fps 视觉几乎无差别，
+ * 但能把持续重绘与滚动/加载争抢的帧预算降下来。
+ */
+private const val WALLPAPER_FRAME_INTERVAL_NS = 45_000_000L
+
+/**
+ * 冷启动后的壁纸静默窗口：应用刚打开时先让首帧、首次组合与安装列表刷新完成，
+ * 壁纸动效延后约 1.4s 再启动，避免从第一帧起就持续触发整页录制 + 顶栏模糊。
+ * 首次进入动画壁纸时才初始化，之后切页/切主题不会再延迟。
+ */
+private val wallpaperAnimationGateUntil: Long by lazy { SystemClock.elapsedRealtime() + 1400L }
 
 private data class StarSeed(
 	val x: Float,
@@ -108,17 +157,26 @@ fun DynamicWallpaper(
 		DynamicWallpaperStyle.BOKEH -> 24000
 		else -> 26000
 	}
+	// 动态壁纸本身是 22~32 秒的慢速循环，没必要跟随 60/120Hz 每帧重绘：
+	// 按约 30fps 量化更新 phase，减少背景 Canvas、玻璃采样层和顶栏模糊的整帧重算
+	// （120Hz 设备上降为 1/4 帧量，显著降低冷启动与持续滚动时的 GPU/CPU 争抢）。
 	val phase: State<Float>? = if (animated) {
-		val transition = rememberInfiniteTransition(label = "dynamicWallpaper-$style")
-		transition.animateFloat(
-			initialValue = 0f,
-			targetValue = 1f,
-			animationSpec = infiniteRepeatable(
-				animation = tween(durationMillis = durationMs, easing = LinearEasing),
-				repeatMode = RepeatMode.Restart
-			),
-			label = "dynamicWallpaperPhase"
-		)
+		produceState<Float>(initialValue = 0f, key1 = style, key2 = durationMs) {
+			val gateUntil = wallpaperAnimationGateUntil
+			val remaining = gateUntil - SystemClock.elapsedRealtime()
+			if (remaining > 0L) delay(remaining)
+			val durationNanos = durationMs * 1_000_000L
+			val startNanos = withFrameNanos { it }
+			var lastUpdateNanos = startNanos
+			while (true) {
+				withFrameNanos { now ->
+					if (now - lastUpdateNanos >= WALLPAPER_FRAME_INTERVAL_NS) {
+						lastUpdateNanos = now
+						value = ((now - startNanos) % durationNanos).toFloat() / durationNanos.toFloat()
+					}
+				}
+			}
+		}
 	} else {
 		null
 	}

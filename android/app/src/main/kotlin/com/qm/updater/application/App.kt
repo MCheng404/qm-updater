@@ -19,6 +19,7 @@ import org.koin.android.ext.koin.androidLogger
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import org.koin.core.context.startKoin
+import org.koin.core.logger.Level
 
 class App : Application(), SingletonImageLoader.Factory, KoinComponent {
 
@@ -49,7 +50,7 @@ class App : Application(), SingletonImageLoader.Factory, KoinComponent {
 		Shell.setDefaultBuilder(Shell.Builder.create().setTimeout(0))
 
 		startKoin {
-			androidLogger()
+			androidLogger(Level.ERROR)
 			androidContext(this@App)
 			modules(mainModule)
 		}
@@ -58,21 +59,23 @@ class App : Application(), SingletonImageLoader.Factory, KoinComponent {
 		runCatching { Migrations.run(get()) }
 			.onFailure { Log.e("App", "配置迁移失败。", it) }
 
-		// 预热 CPU 拓扑探测（识别大小核簇），供下载/校验/网络线程池自适应绑定
-		runCatching { com.qm.updater.util.sched.QmScheduler.warmUp() }
-			.onFailure { Log.w("App", "线程调度器预热失败", it) }
-
 		// 装/卸/更新应用后让应用清单缓存失效。
 		// 用广播而不是在每个安装调用点手写 invalidate()：安装路径有多条
 		// （Root 静默 / 会话安装 / MCP 远程安装），漏掉任何一条都会读到过期清单。
 		registerPackageWatcher()
 
-		// 内嵌 MCP 服务：仅在用户开启时启动。
-		// 端口/绑定地址/令牌都由服务自己读偏好决定，这里不传参——
-		// 否则会出现「设置页改了端口、服务还在用旧端口」的不一致。
-		runCatching {
-			if (get<Prefs>().mcpEnabled.get()) get<McpServer>().start()
-		}.onFailure { Log.e("App", "MCP 服务启动失败。", it) }
+		// 非首帧关键路径（CPU 拓扑预热、内嵌 MCP 服务）放到后台线程：
+		// 冷启动时主线程要尽快完成 Koin 图创建与首屏组合，避免被 sysfs 读写 / 线程池初始化拖慢。
+		Thread({
+			runCatching { com.qm.updater.util.sched.QmScheduler.warmUp() }
+				.onFailure { Log.w("App", "线程调度器预热失败", it) }
+			// 内嵌 MCP 服务：仅在用户开启时启动。
+			// 端口/绑定地址/令牌都由服务自己读偏好决定，这里不传参——
+			// 否则会出现「设置页改了端口、服务还在用旧端口」的不一致。
+			runCatching {
+				if (get<Prefs>().mcpEnabled.get()) get<McpServer>().start()
+			}.onFailure { Log.e("App", "MCP 服务启动失败。", it) }
+		}, "qm-init-bg").apply { isDaemon = true }.start()
 	}
 
 	/**

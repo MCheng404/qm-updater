@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -105,10 +106,18 @@ fun UiPage(
 	header: (@Composable () -> Unit)? = null,
 	content: @Composable (PaddingValues) -> Unit
 ) {
+	// 顶栏标题下方展示当前安装通道（Root / Shizuku / ADB，或权限丢失提醒），只显示一个；
+	// 外观设置可关闭。双前端悬浮顶栏共用各自的 subtitle 槽位。
+	val installBadge = LocalInstallBadgeText.current
+	val effectiveSubtitle = when {
+		installBadge.isNullOrBlank() -> subtitle
+		subtitle.isNullOrBlank() -> installBadge
+		else -> "$subtitle · $installBadge"
+	}
 	when (LocalUiFrontend.current) {
 		UiFrontend.MIUIX -> MiuixUiPage(
 			title = title,
-			subtitle = subtitle,
+			subtitle = effectiveSubtitle,
 			onBack = onBack,
 			actions = actions,
 			modifier = modifier,
@@ -118,7 +127,7 @@ fun UiPage(
 
 		UiFrontend.LIQUID_GLASS -> GlassUiPage(
 			title = title,
-			subtitle = subtitle,
+			subtitle = effectiveSubtitle,
 			onBack = onBack,
 			actions = actions,
 			modifier = modifier,
@@ -243,6 +252,7 @@ private fun GlassUiPage(
 	var headerHeightPx by remember { mutableIntStateOf(0) }
 	val density = LocalDensity.current
 	val glassColors = LocalGlassColors.current
+	val cardHazeState = rememberContentCardBlurSource()
 
 	GlasmioPinnedPage(
 		title = title,
@@ -260,7 +270,9 @@ private fun GlassUiPage(
 		background = {
 			AppBackdropLayer(
 				dark = glassColors.isDark,
-				modifier = Modifier.matchParentSize()
+				modifier = Modifier
+					.matchParentSize()
+					.then(if (cardHazeState != null) Modifier.hazeSource(cardHazeState) else Modifier)
 			)
 		},
 		bottomPadding = pageBottomPadding,
@@ -276,18 +288,20 @@ private fun GlassUiPage(
 			top = baseTop + headerHeight,
 			bottom = pad.calculateBottomPadding()
 		)
-		Box(Modifier.fillMaxSize()) {
-			content(contentPadding)
-			if (header != null) {
-				// 搜索栏悬浮在顶栏下方：参与页面内容的顶部排布，但不随列表滚动。
-				Box(
-					modifier = Modifier
-						.align(Alignment.TopCenter)
-						.fillMaxWidth()
-						.padding(top = (baseTop - 6.dp).coerceAtLeast(0.dp))
-						.onSizeChanged { headerHeightPx = it.height }
-				) {
-					header()
+		CompositionLocalProvider(LocalContentCardHaze provides cardHazeState) {
+			Box(Modifier.fillMaxSize()) {
+				content(contentPadding)
+				if (header != null) {
+					// 搜索栏悬浮在顶栏下方：参与页面内容的顶部排布，但不随列表滚动。
+					Box(
+						modifier = Modifier
+							.align(Alignment.TopCenter)
+							.fillMaxWidth()
+							.padding(top = (baseTop - 6.dp).coerceAtLeast(0.dp))
+							.onSizeChanged { headerHeightPx = it.height }
+					) {
+						header()
+					}
 				}
 			}
 		}

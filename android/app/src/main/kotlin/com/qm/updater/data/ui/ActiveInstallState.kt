@@ -34,9 +34,17 @@ data class ActiveInstallState(
 	val packageName: String = "",
 	val iconUri: Uri = Uri.EMPTY,
 	val version: String = "",
-	val phase: InstallBannerPhase = InstallBannerPhase.DOWNLOADING
+	val phase: InstallBannerPhase = InstallBannerPhase.DOWNLOADING,
+	/** 当前下载会话内的总应用数；> 1 表示多应用下载（迷你胶囊显示 已完成/总数）。 */
+	val totalApps: Int = 1,
+	/** 当前下载会话内已完成（成功/失败/取消）的应用数。 */
+	val completedApps: Int = 0
 ) {
 	/** 0f..1f；总大小未知时返回 null。 */
 	val fraction: Float?
 		get() = total.takeIf { it > 0L }?.let { (progress.toFloat() / it.toFloat()).coerceIn(0f, 1f) }
+
+	/** 是否为多应用下载会话。 */
+	val isMultiApp: Boolean
+		get() = totalApps > 1
 }

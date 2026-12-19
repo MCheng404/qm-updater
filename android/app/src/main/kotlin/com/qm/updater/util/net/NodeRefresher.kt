@@ -75,10 +75,11 @@ object NodeRefresher {
         prefs: Prefs,
         sourceUrl: String = DEFAULT_SOURCE
     ): RefreshResult = withContext(Dispatchers.IO) {
+        val dns = SecureDns(prefs)
         var lastError: Throwable? = null
         for (candidate in sourceCandidates(sourceUrl)) {
             try {
-                val raw = fetchRaw(candidate, prefs)
+                val raw = fetchRaw(candidate, prefs, dns)
                 val prefixes = parsePrefixes(raw)
                 val validated = validate(prefixes)
                 if (validated.isEmpty()) {
@@ -131,9 +132,10 @@ object NodeRefresher {
     }
 
     /** 拉取原始文本（聚合源是 ES module 的 .js 文件）；如用户开启了应用内代理也一并生效。 */
-    private fun fetchRaw(url: String, prefs: Prefs): String {
+    private fun fetchRaw(url: String, prefs: Prefs, dns: okhttp3.Dns): String {
         val proxy = ProxyConfig.from(prefs)
         val http = client.newBuilder()
+            .dns(dns)
             .apply { if (proxy != null) proxy(proxy) }
             .callTimeout(8, TimeUnit.SECONDS)
             .build()

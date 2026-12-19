@@ -167,7 +167,7 @@ fun UpdateCard(
 				UiInlineIconButton(onClick = onIgnore) {
 					UiIcon(
 						imageVector = Icons.Rounded.Block,
-						contentDescription = stringResource(R.string.ignore_version),
+						contentDescription = stringResource(R.string.ignore_cd),
 						tint = colors.secondaryText,
 						size = 20.dp
 					)
@@ -630,7 +630,7 @@ fun UpdateGroupCard(
 			UiInlineIconButton(onClick = { onIgnore(selected) }) {
 				UiIcon(
 					imageVector = Icons.Rounded.Block,
-					contentDescription = stringResource(R.string.ignore_version),
+					contentDescription = stringResource(R.string.ignore_cd),
 					tint = colors.secondaryText,
 					size = 20.dp
 				)

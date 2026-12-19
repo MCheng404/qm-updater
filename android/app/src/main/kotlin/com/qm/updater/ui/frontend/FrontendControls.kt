@@ -45,6 +45,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import io.github.neoruaa.glasmio.core.LocalGlassColors
 import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioButton
@@ -233,8 +238,9 @@ private fun TextActionChip(text: String, onClick: () -> Unit, modifier: Modifier
 /**
  * 通用卡片容器。
  *
- * Miuix：Card（不透明容器色）；Liquid Glass：轻量半透明玻璃卡片（高光渐变 + 细描边），
- * 不再为每张卡片创建 `clipShapeInLayer` 离屏层和 backdrop 着色器，长列表滚动更跟手。
+ * Miuix：Card（容器色）；Liquid Glass：半透明玻璃卡片（高光渐变 + 细描边）。
+ * 「内容卡片模糊」开启且处于 GPU 加速环境时，从 [LocalContentCardHaze] 采样页面背景，
+ * 在卡片范围内做 Haze 磨砂模糊；关闭或低版本时保持零额外开销的平面材质。
  */
 @Composable
 fun UiCard(
@@ -243,16 +249,53 @@ fun UiCard(
 	contentPadding: PaddingValues = PaddingValues(14.dp),
 	content: @Composable ColumnScope.() -> Unit
 ) {
+	val appearance = LocalAppearanceConfig.current
+	val gpuActive = gpuAccelerationActive(LocalGpuAcceleration.current)
+	val activeHaze = LocalContentCardHaze.current?.takeIf { appearance.contentCardBlur && gpuActive }
+	val perfMode = HazePerformanceMode.Fixed(appearance.blurQuality.coerceIn(0.25f, 1f))
+	val cardShape = RoundedCornerShape(24.dp)
+
 	when (LocalUiFrontend.current) {
 		UiFrontend.MIUIX -> {
 			// 卡片不透明度：LocalCardOpacity 默认 1f（与原 surfaceContainer 一致）；调低后透出下方背景
 			val opacity = LocalCardOpacity.current
+			val surfaceColor = MiuixTheme.colorScheme.surfaceContainer
 			val colors = MiuixCardDefaults.defaultColors(
-				color = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = opacity),
+				color = if (activeHaze != null) {
+					surfaceColor.copy(alpha = (opacity * 0.82f).coerceAtLeast(0.5f))
+				} else {
+					surfaceColor.copy(alpha = opacity)
+				},
 				contentColor = MiuixTheme.colorScheme.onSurfaceContainer
 			)
+			val blurStyle = remember(surfaceColor, opacity) {
+				HazeBlurStyle {
+					blurRadius(18.dp)
+					colorEffects(
+						listOf(
+							HazeColorEffect.tint(surfaceColor.copy(alpha = 0.18f * opacity))
+						)
+					)
+					fallbackColorEffect(HazeColorEffect.tint(surfaceColor.copy(alpha = 0.9f)))
+				}
+			}
+			val cardModifier = if (activeHaze != null) {
+				modifier
+					.clip(cardShape)
+					.hazeBlur(
+						input = HazeInput.Sources(activeHaze),
+						style = blurStyle,
+						performanceMode = perfMode,
+						expandLayerBounds = false
+					)
+					.let { if (onClick != null) it.clickable { onClick() } else it }
+			} else if (onClick != null) {
+				modifier.clickable { onClick() }
+			} else {
+				modifier
+			}
 			MiuixCard(
-				modifier = if (onClick != null) modifier.clickable { onClick() } else modifier,
+				modifier = cardModifier,
 				insideMargin = contentPadding,
 				colors = colors,
 				content = content
@@ -260,10 +303,30 @@ fun UiCard(
 		}
 
 		UiFrontend.LIQUID_GLASS -> {
-			// 使用 Glasmio 官方卡片：连续圆角、轻量 clipShapeInLayer 离屏层（不含 backdrop 着色器），
-			// 长列表里不会因为每项都做玻璃采样而掉帧。
+			val glassTint = frontendColors().surface
+			val blurStyle = remember(glassTint) {
+				HazeBlurStyle {
+					blurRadius(18.dp)
+					colorEffects(listOf(HazeColorEffect.tint(glassTint.copy(alpha = 0.10f))))
+					fallbackColorEffect(HazeColorEffect.tint(glassTint.copy(alpha = 0.8f)))
+				}
+			}
+			val cardModifier = modifier.fillMaxWidth().let { base ->
+				if (activeHaze != null) {
+					base
+						.clip(cardShape)
+						.hazeBlur(
+							input = HazeInput.Sources(activeHaze),
+							style = blurStyle,
+							performanceMode = perfMode,
+							expandLayerBounds = false
+						)
+				} else {
+					base
+				}
+			}
 			GlasmioCard(
-				modifier = modifier.fillMaxWidth(),
+				modifier = cardModifier,
 				onClick = onClick
 			) {
 				Column(

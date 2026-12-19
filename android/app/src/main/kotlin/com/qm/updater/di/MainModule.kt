@@ -5,6 +5,7 @@ import com.qm.updater.BuildConfig
 import com.qm.updater.domain.AppIdentity
 import com.qm.updater.data.ui.FdroidSource
 import com.qm.updater.data.ui.IzzySource
+import com.qm.updater.prefs.IgnoredAppsStore
 import com.qm.updater.prefs.Prefs
 import com.qm.updater.prefs.SharedPreferencesStorage
 import com.qm.updater.repository.ApkMirrorRepository
@@ -53,6 +54,7 @@ import com.qm.updater.util.net.MirrorInterceptor
 import com.qm.updater.util.net.ProxyConfig
 import com.qm.updater.util.net.MirrorResolver
 import com.qm.updater.util.net.NetworkDiagnostics
+import com.qm.updater.util.net.SecureDns
 import com.qm.updater.util.play.PlayHttpClient
 import com.qm.updater.viewmodel.AboutViewModel
 import com.qm.updater.viewmodel.AppsViewModel
@@ -93,6 +95,9 @@ val mainModule = module {
 		}
 	}
 
+	// 安全干净 DNS：所有业务 OkHttp 客户端共享同一份解析缓存与开关状态
+	single { SecureDns(get()) }
+
 	// 镜像解析器：把官方地址改写为当前配置的国内线路
 	single { MirrorResolver(get()) }
 
@@ -104,6 +109,7 @@ val mainModule = module {
 	single {
 		OkHttpClient.Builder()
 			.dispatcher(com.qm.updater.util.sched.QmScheduler.newNetworkDispatcher())
+			.dns(get<SecureDns>())
 			.cache(get())
 			.addInterceptor(MirrorInterceptor(get()))
 			.addUserAgentInterceptor(AppIdentity.userAgent(BuildConfig.VERSION_NAME))
@@ -118,6 +124,7 @@ val mainModule = module {
 	single(named("plain")) {
 		OkHttpClient.Builder()
 			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
+			.dns(get<SecureDns>())
 			.addUserAgentInterceptor(AppIdentity.userAgent(BuildConfig.VERSION_NAME))
 			.connectTimeout(8, TimeUnit.SECONDS)
 			// 诊断也要走代理：否则测出来的是「直连时哪条线路快」，与用户实际使用不符
@@ -142,6 +149,7 @@ val mainModule = module {
 		// 镜像拦截器改写线路时会主动移除 Authorization，避免令牌泄露给第三方加速节点。
 		val client = OkHttpClient.Builder()
 			.dispatcher(com.qm.updater.util.sched.QmScheduler.newNetworkDispatcher())
+			.dns(get<SecureDns>())
 			.cache(get())
 			.addInterceptor(
 				com.qm.updater.service.GitHubAuthInterceptor {
@@ -168,6 +176,7 @@ val mainModule = module {
 		val prefs = get<Prefs>()
 		val client = OkHttpClient.Builder()
 			.dispatcher(com.qm.updater.util.sched.QmScheduler.newNetworkDispatcher())
+			.dns(get<SecureDns>())
 			.addInterceptor(
 				com.qm.updater.service.GitHubAuthInterceptor {
 					prefs.githubToken.get()
@@ -208,6 +217,7 @@ val mainModule = module {
 	single {
 		val client = OkHttpClient.Builder()
 			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
+			.dns(get<SecureDns>())
 			.cache(get())
 			.addInterceptor(MirrorInterceptor(get()))
 			.addUserAgentInterceptor(XiaomiRepository.xiaomiUserAgent())
@@ -260,6 +270,7 @@ val mainModule = module {
 	single {
 		val client = OkHttpClient.Builder()
 			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
+			.dns(get<SecureDns>())
 			.cache(get())
 			.addInterceptor(MirrorInterceptor(get()))
 			.addUserAgentInterceptor(AptoideRepository.UserAgent)
@@ -285,12 +296,14 @@ val mainModule = module {
 	single {
 		val client = OkHttpClient.Builder()
 			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
+			.dns(get<SecureDns>())
 			.followRedirects(true)
 			.cache(get())
 			.addInterceptor(MirrorInterceptor(get()))
 			.build()
 		val auroraClient = OkHttpClient.Builder()
 			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
+			.dns(get<SecureDns>())
 			.followRedirects(true)
 			.cache(get())
 			.addUserAgentInterceptor(
@@ -299,6 +312,7 @@ val mainModule = module {
 			.build()
 		val apkPureClient = OkHttpClient.Builder()
 			.dispatcher(com.qm.updater.util.sched.QmScheduler.newLightDispatcher())
+			.dns(get<SecureDns>())
 			.followRedirects(true)
 			.cache(get())
 			.addUserAgentInterceptor("APKPure/3.19.39 (Aegon)")
@@ -378,6 +392,9 @@ val mainModule = module {
 
 	single { InstallLog() }
 
+	// 「已忽略的应用」唯一数据源：应用页、更新页、设置摘要与忽略页共用同一份可观察状态。
+	single { IgnoredAppsStore(get()) }
+
 	// ---------- 内嵌 MCP 服务 ----------
 	// 对外只暴露 McpBridge 接口：服务端（协议层）不直接依赖仓库与安装器，
 	// 这样协议代码可以喂假实现单独测试。
@@ -385,18 +402,18 @@ val mainModule = module {
 
 	single { McpServer(androidContext(), get(), get(), get()) }
 
-	single { PlayHttpClient(get()) }
+	single { PlayHttpClient(get(), get()) }
 
 	viewModel { MainViewModel(get(), get(), get()) }
 
 	viewModel { AboutViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
-	viewModel { AppsViewModel(get(), get(), get()) }
+	viewModel { AppsViewModel(get(), get(), get(), get()) }
 
-	viewModel { UpdatesViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+	viewModel { UpdatesViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
 	viewModel { SearchViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
-	viewModel { SettingsViewModel(get(), get(), get(), WorkManager.getInstance(androidContext()), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+	viewModel { SettingsViewModel(get(), get(), get(), androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 
 }

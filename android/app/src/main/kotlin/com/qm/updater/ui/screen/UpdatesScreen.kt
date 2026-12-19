@@ -112,7 +112,7 @@ fun UpdatesScreen(
 	val colors = frontendColors()
 	val listState = rememberLazyListState()
 	var infoTarget by remember { mutableStateOf<AppUpdate?>(null) }
-	// 忽略某个版本前的二次确认（设置里可关）。与列表项解耦，关闭后自动回到原状态。
+	// 忽略应用前的二次确认（设置里可关）。与列表项解耦，关闭后自动回到原状态。
 	var pendingIgnore by remember { mutableStateOf<AppUpdate?>(null) }
 
 	var searchActive by rememberSaveable { mutableStateOf(false) }
@@ -309,7 +309,7 @@ fun UpdatesScreen(
 											onInstall = { viewModel.install(it, handler) },
 											onIgnore = {
 											if (viewModel.confirmIgnore()) pendingIgnore = it
-											else viewModel.ignoreVersion(it.id)
+											else viewModel.ignoreApp(it.packageName)
 										},
 											modifier = Modifier.animateItem(),
 											onClick = { infoTarget = it },
@@ -348,7 +348,7 @@ fun UpdatesScreen(
 											onInstall = { viewModel.install(it, handler) },
 											onIgnore = {
 											if (viewModel.confirmIgnore()) pendingIgnore = it
-											else viewModel.ignoreVersion(it.id)
+											else viewModel.ignoreApp(it.packageName)
 										},
 											modifier = Modifier.animateItem(),
 											onClick = { infoTarget = it },
@@ -421,7 +421,7 @@ fun UpdatesScreen(
 		livePendingIgnore?.let { target ->
 			IgnoreConfirmDialog(
 				name = target.name.ifBlank { target.packageName },
-				onConfirm = { viewModel.ignoreVersion(target.id) },
+				onConfirm = { viewModel.ignoreApp(target.packageName) },
 				onDismiss = { pendingIgnore = null }
 			)
 		}

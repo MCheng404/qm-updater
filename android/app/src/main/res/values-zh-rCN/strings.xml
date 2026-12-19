@@ -105,6 +105,10 @@
     <string name="root_checking">正在申请 Root…</string>
     <string name="root_unknown">未检测，点按申请授权</string>
     <string name="settings_china_sources">国内网络加速</string>
+    <string name="settings_group_dns">安全 DNS</string>
+    <string name="secure_dns_title">使用安全干净的 DNS</string>
+    <string name="secure_dns_summary">通过 DNS-over-HTTPS 加密解析域名，减少劫持与污染</string>
+    <string name="secure_dns_note">优先经 Cloudflare 与 Google 加密 DNS 解析，失败时自动回退系统 DNS；本机地址与 IP 直连不受影响。</string>
     <string name="use_china_mirror">启用国内加速线路</string>
     <string name="use_china_mirror_summary">部分官方地址较慢时，自动改走国内可访问的镜像</string>
     <string name="github_proxy">GitHub 加速线路</string>
@@ -155,6 +159,8 @@
     <string name="install_banner_updating">正在更新 %1$s</string>
     <string name="install_banner_unknown_app">应用</string>
     <string name="install_banner_percent">%1$d%%</string>
+    <string name="install_banner_batch_progress">%1$d/%2$d</string>
+    <string name="install_banner_expand">展开下载通知</string>
 
     <string name="settings_update_scope">更新范围</string>
     <string name="update_system_apps">允许更新系统应用</string>
@@ -458,6 +464,8 @@
     <string name="appearance_icon_corner">应用图标圆角</string>
     <string name="appearance_percent_value">%1$d%%</string>
     <string name="ui_group_blur">背景模糊效果</string>
+    <string name="content_card_blur_title">内容卡片模糊</string>
+    <string name="content_card_blur_summary">为内容卡片启用背景磨砂模糊（需开启 GPU 加速且 Android 12 及以上）</string>
     <string name="blur_top_bar_radius">顶栏模糊程度</string>
     <string name="blur_dock_radius">底栏模糊程度</string>
     <string name="blur_radius_value">%1$d dp</string>
@@ -980,4 +988,28 @@
     <string name="developer_display_refresh_rate">显示刷新率</string>
     <string name="developer_cpu_topology">CPU 拓扑与线程调度</string>
     <string name="refresh_rate_summary_value">当前 %1$s Hz · 最高 %2$s Hz · 支持 %3$s Hz</string>
+
+    <!-- 安装通道标识 / 界面切换 / 迷你下载胶囊 -->
+    <string name="install_badge_root">Root</string>
+    <string name="install_badge_shizuku">Shizuku</string>
+    <string name="install_badge_adb">ADB</string>
+    <string name="install_badge_root_unavailable">Root 不可用</string>
+    <string name="install_badge_shizuku_unauthorized">Shizuku 未授权</string>
+    <string name="install_badge_adb_offline">ADB 未连接</string>
+    <string name="install_badge_permission_missing">需要安装权限</string>
+    <string name="appearance_install_badge">显示安装方式标识</string>
+    <string name="appearance_install_badge_summary">在顶栏左上角标题下方显示当前安装方式（Root / Shizuku / ADB），权限失效时给出提醒</string>
+    <string name="tab_switch_group">界面切换</string>
+    <string name="tab_swipe_enabled">左右滑动切换界面</string>
+    <string name="tab_swipe_enabled_summary">在应用、更新、设置主界面左右滑动即可切换</string>
+    <string name="tab_switch_style">切换动画风格</string>
+    <string name="tab_switch_style_summary">切换应用 / 更新 / 设置主界面时的转场动画</string>
+    <string name="tab_switch_style_follow">跟随当前界面风格</string>
+    <string name="tab_switch_style_slide">滑动平移</string>
+    <string name="tab_switch_style_fade_scale">淡入缩放</string>
+    <string name="tab_switch_style_stack">层叠视差</string>
+    <string name="tab_switch_note">“跟随当前界面风格”在 Miuix 下使用淡入缩放、Liquid Glass 下使用横向滑动；底栏点击与左右滑动手势共用同一套动画。</string>
+    <string name="install_banner_compact_progress">%1$d%% · %2$s</string>
+    <string name="install_banner_compact_downloaded">已下载 %1$s</string>
+    <string name="install_banner_phase_preparing">准备中</string>
 </resources>

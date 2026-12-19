@@ -73,7 +73,9 @@ data class AppearanceConfig(
 	val glassCardIntensity: Float = 1f,
 	val wallpaperIntensity: Float = 1f,
 	val wallpaperBlurRadius: Dp = 64.dp,
-	val appIconCorner: Float = 0.28f
+	val appIconCorner: Float = 0.28f,
+	/** 内容卡片是否应用背景磨砂模糊（默认开启）。 */
+	val contentCardBlur: Boolean = true
 ) {
 	companion object {
 		fun fromSettings(
@@ -86,7 +88,8 @@ data class AppearanceConfig(
 			glassCardIntensityPercent: Int,
 			wallpaperIntensityPercent: Int,
 			wallpaperBlurRadius: Int,
-			appIconCornerPercent: Int
+			appIconCornerPercent: Int,
+			contentCardBlur: Boolean = true
 		): AppearanceConfig = AppearanceConfig(
 			// 强调色强制不透明，避免误输入带 alpha 的色值让主题色透底
 			accentColor = Color(accentColor or 0xFF000000.toInt()),
@@ -122,7 +125,8 @@ data class AppearanceConfig(
 			appIconCorner = appIconCornerPercent.coerceIn(
 				AppearanceLimits.APP_ICON_CORNER_MIN,
 				AppearanceLimits.APP_ICON_CORNER_MAX
-			) / 100f
+			) / 100f,
+			contentCardBlur = contentCardBlur
 		)
 	}
 }

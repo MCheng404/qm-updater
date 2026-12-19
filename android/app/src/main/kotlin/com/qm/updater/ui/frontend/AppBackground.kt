@@ -6,10 +6,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
+import com.qm.updater.ui.theme.LocalEffectiveAccentColor
 
 /** 界面背景样式（设置 → 外观 → 界面背景）。 */
 object BackgroundStyle {
@@ -61,7 +64,9 @@ val LocalCardOpacity = compositionLocalOf { 1f }
 @Composable
 fun AppBackgroundLayer(
 	dark: Boolean,
-	modifier: Modifier = Modifier
+	modifier: Modifier = Modifier,
+	/** 是否驱动动态壁纸动画；底部兜底层可传 false 只画静止首帧，避免同一画面多份动画同时重绘。 */
+	animated: Boolean = true
 ) {
 	val bg = LocalUiBackground.current
 	when (bg.effectiveStyle) {
@@ -83,7 +88,8 @@ fun AppBackgroundLayer(
 		else -> DynamicWallpaper(
 			styleId = bg.dynamicStyle,
 			dark = dark,
-			modifier = modifier
+			modifier = modifier,
+			animated = animated
 		)
 	}
 }
@@ -93,9 +99,40 @@ fun AppBackgroundLayer(
  * 动态壁纸下同样铺 [DynamicWallpaper]。
  */
 @Composable
-fun AppBackdropLayer(dark: Boolean, modifier: Modifier = Modifier) {
+fun AppBackdropLayer(
+	dark: Boolean,
+	modifier: Modifier = Modifier,
+	animated: Boolean = true
+) {
 	AppBackgroundLayer(
 		dark = dark,
-		modifier = modifier.fillMaxSize()
+		modifier = modifier.fillMaxSize(),
+		animated = animated
 	)
+}
+
+/**
+ * 轻量兜底背景：只铺与当前背景同色系的静态渐变，不绘制光斑、星点或额外图片解码。
+ *
+ * 仅用于被页面自身背景完全覆盖的采样兜底层（Glasmio 根采样层、页面容器底层等），
+ * 避免同一帧里叠画 2~3 份完整的动态壁纸/图片。
+ */
+@Composable
+fun AppBackdropFillLayer(
+	dark: Boolean,
+	modifier: Modifier = Modifier
+) {
+	val bg = LocalUiBackground.current
+	val accent = LocalEffectiveAccentColor.current
+	val brush = remember(bg.effectiveStyle, bg.dynamicStyle, bg.solidColor, dark, accent) {
+		when (bg.effectiveStyle) {
+			BackgroundStyle.SOLID -> Brush.linearGradient(listOf(bg.solidColor, bg.solidColor))
+			BackgroundStyle.IMAGE -> {
+				val base = if (dark) Color(0xFF0B1020) else Color(0xFFF3F6FC)
+				Brush.linearGradient(listOf(base, base))
+			}
+			else -> Brush.verticalGradient(wallpaperBaseGradient(bg.dynamicStyle, dark, accent))
+		}
+	}
+	Box(modifier.fillMaxSize().background(brush))
 }

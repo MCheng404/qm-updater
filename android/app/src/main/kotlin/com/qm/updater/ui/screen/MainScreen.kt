@@ -23,6 +23,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalOverscrollFactory
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberPlatformOverscrollFactory
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,7 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -78,13 +80,17 @@ import com.qm.updater.ui.frontend.GlassSnackbarHost
 import com.qm.updater.ui.frontend.UiBackground
 import com.qm.updater.ui.frontend.GlassSnackbarState
 import com.qm.updater.ui.frontend.IosBounceOverscrollFactory
+import com.qm.updater.ui.frontend.ProvideInstallAccessBadgeText
 import com.qm.updater.ui.frontend.LocalPageScrollStateReporter
+import com.qm.updater.ui.frontend.LocalUiFrontend
 import com.qm.updater.ui.frontend.PageScrollStateReporter
 import com.qm.updater.ui.frontend.MiuixSnackbar
 import com.qm.updater.ui.frontend.PredictiveBackPolicy
 import com.qm.updater.ui.frontend.PredictiveBackStyle
 import com.qm.updater.ui.frontend.ScrollFeel
 import com.qm.updater.ui.frontend.ScrollStyle
+import com.qm.updater.ui.frontend.TabSwitchPolicy
+import com.qm.updater.ui.frontend.TabSwitchStyle
 import com.qm.updater.ui.frontend.UiBottomBar
 import com.qm.updater.ui.frontend.UiDockSearchButton
 import com.qm.updater.ui.frontend.UiFrontend
@@ -104,9 +110,37 @@ import com.qm.updater.viewmodel.SettingsViewModel
 import com.qm.updater.viewmodel.UpdatesViewModel
 import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationScrollState
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioNavigationScrollState
+import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import top.yukonga.miuix.kmp.basic.SnackbarHostState as MiuixSnackbarHostState
+
+/**
+ * 路由相关的轻量副作用：只在本组件内订阅当前路由，
+ * 避免 NavHost 首次确定起始目的地（null → 路由）或切换标签时导致 MainScreen 整页重组。
+ */
+@Composable
+private fun NavigationRouteEffects(
+	navController: NavHostController,
+	navigationScrollState: GlasmioNavigationScrollState,
+	onLeaveApps: () -> Unit,
+	onLeaveUpdates: () -> Unit
+) {
+	val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+	var lastTopRoute by rememberSaveable { mutableStateOf<String?>(null) }
+	LaunchedEffect(currentRoute) {
+		navigationScrollState.expand()
+		val topRoute = currentRoute?.substringBefore("/") ?: return@LaunchedEffect
+		val previous = lastTopRoute
+		if (previous != null && topRoute != previous) {
+			when (previous) {
+				Screen.Apps.route -> onLeaveApps()
+				Screen.Updates.route -> onLeaveUpdates()
+			}
+		}
+		lastTopRoute = topRoute
+	}
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -118,14 +152,11 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 	val aboutViewModel: AboutViewModel = koinViewModel()
 
 	val navController = rememberNavController()
-	val backStackEntry = navController.currentBackStackEntryAsState().value
-	val currentRoute = backStackEntry?.destination?.route
 	// 当前可见页面的列表状态：由各页通过 LocalPageScrollStateReporter 上报，
 	// 供 Glasmio 底栏驱动滚动收起（compact）与滚动提示动画。
 	var activeListState by remember { mutableStateOf<LazyListState?>(null) }
 	val navigationScrollState = rememberGlasmioNavigationScrollState(activeListState)
 	val scrollStateReporter = remember { PageScrollStateReporter { state -> activeListState = state } }
-	LaunchedEffect(currentRoute) { navigationScrollState.expand() }
 
 	// 主题（Int：0 跟随系统 / 1 深色 / 2 浅色 / 3 动态取色 / 4 纯黑）
 	val theme = koinInject<Themer>().flow().collectAsStateWithLifecycle().value
@@ -142,7 +173,8 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 			glassCardIntensityPercent = settings.glassCardIntensity,
 			wallpaperIntensityPercent = settings.wallpaperIntensity,
 			wallpaperBlurRadius = settings.wallpaperBlurRadius,
-			appIconCornerPercent = settings.appIconCorner
+			appIconCornerPercent = settings.appIconCorner,
+			contentCardBlur = settings.contentCardBlur
 		)
 	}
 	// 界面风格切换过渡：
@@ -184,26 +216,51 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 	// 若不主动重置，切去别的页面再切回来时搜索框仍会保持展开与旧关键词。
 	var appsSearchResetToken by rememberSaveable { mutableLongStateOf(0L) }
 	var updatesSearchResetToken by rememberSaveable { mutableLongStateOf(0L) }
-	var lastTopRoute by rememberSaveable { mutableStateOf<String?>(null) }
-	LaunchedEffect(currentRoute) {
-		val topRoute = currentRoute?.substringBefore("/") ?: return@LaunchedEffect
-		val previous = lastTopRoute
-		if (previous != null && topRoute != previous) {
-			when (previous) {
-				Screen.Apps.route -> appsSearchResetToken += 1
-				Screen.Updates.route -> updatesSearchResetToken += 1
+
+	// 主界面左右滑动切换界面（应用 / 更新 / 设置）：仅顶级页面生效，可在外观设置关闭。
+	// 注意：不在这里读取 currentBackStackEntryAsState，避免 NavHost 首次确定起始路由时
+	// 触发整个 MainScreen（包含全部页面与玻璃容器）重新组合/布局；手势结束时再从
+	// NavController 读取当前目的地即可。
+	val tabRoutes = remember(mainViewModel) { mainViewModel.screens.map { it.route } }
+	val tabSwipeModifier = Modifier.pointerInput(settings.tabSwipeEnabled, onboardingActive, tabRoutes) {
+		if (!settings.tabSwipeEnabled || onboardingActive) return@pointerInput
+		val threshold = 64.dp.toPx()
+		var dragTotal = 0f
+		detectHorizontalDragGestures(
+			onDragStart = { dragTotal = 0f },
+			onDragCancel = { dragTotal = 0f },
+			onDragEnd = {
+				val currentRoute = navController.currentDestination?.route
+				val fromIndex = tabRoutes.indexOf(currentRoute)
+				val step = when {
+					dragTotal <= -threshold -> 1
+					dragTotal >= threshold -> -1
+					else -> 0
+				}
+				val targetIndex = fromIndex + step
+				dragTotal = 0f
+				if (fromIndex >= 0 && targetIndex in tabRoutes.indices) {
+					mainViewModel.navigateTo(navController, tabRoutes[targetIndex])
+				}
+			},
+			onHorizontalDrag = { change, dragAmount ->
+				change.consume()
+				dragTotal += dragAmount
 			}
-		}
-		lastTopRoute = topRoute
+		)
 	}
 
-	// 首帧触发一次刷新
+	// 首帧触发一次刷新：稍作延迟，让首屏完成布局绘制，避免包扫描/root dex 与首帧组合争抢 CPU
 	LaunchedEffect(Unit) {
+		delay(220)
 		mainViewModel.refresh(appsViewModel, updatesViewModel)
 	}
 	// 完成引导后静默检查一次应用自身更新；有新版本时弹出带更新日志的悬浮弹窗
 	LaunchedEffect(settings.onboardingCompleted) {
-		if (settings.onboardingCompleted) aboutViewModel.autoCheckSelfUpdate()
+		if (settings.onboardingCompleted) {
+			delay(900)
+			aboutViewModel.autoCheckSelfUpdate()
+		}
 	}
 
 	// 提示消息：两套前端各自一个宿主，按当前生效前端分流
@@ -288,6 +345,9 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 				Box(Modifier.fillMaxSize()) {
 			UiScaffold(
 				floatingBottomBar = floatingBottomBar,
+				// 只有底部玻璃安装横幅显示时才挂 Haze 采样源，空闲时不额外录制整页内容
+				glassBannerHazeEnabled = activeInstall != null &&
+					settings.installBannerPosition == InstallBannerPosition.BOTTOM,
 				snackbarHost = {
 					when (frontend) {
 						UiFrontend.MIUIX -> MiuixSnackbar(miuixSnackbarState)
@@ -313,9 +373,22 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 					)
 				}
 			) { padding ->
-				CompositionLocalProvider(LocalPageScrollStateReporter provides scrollStateReporter) {
-					NavHost(
-						navController = navController,
+				ProvideInstallAccessBadgeText(
+					enabled = settings.showInstallBadge,
+					installMode = settings.installMode,
+					useShizuku = settings.useShizuku
+				) {
+					CompositionLocalProvider(
+						LocalPageScrollStateReporter provides scrollStateReporter
+					) {
+						NavigationRouteEffects(
+							navController = navController,
+							navigationScrollState = navigationScrollState,
+							onLeaveApps = { appsSearchResetToken += 1 },
+							onLeaveUpdates = { updatesSearchResetToken += 1 }
+						)
+						NavHost(
+							navController = navController,
 						// consumeWindowInsets 是这里的关键：
 						// Miuix 的 Scaffold 在没有 topBar 时会把「状态栏内边距」加到 padding 上；
 						// 而顶栏 **无条件**再加一次顶部系统栏内边距，
@@ -325,7 +398,8 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 						modifier = Modifier
 							.padding(padding)
 							.consumeWindowInsets(padding)
-							.nestedScroll(navigationScrollState.nestedScrollConnection),
+							.nestedScroll(navigationScrollState.nestedScrollConnection)
+							.then(tabSwipeModifier),
 						mainViewModel = mainViewModel,
 						appsViewModel = appsViewModel,
 						updatesViewModel = updatesViewModel,
@@ -343,6 +417,7 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 							onboardingActive = true
 						}
 					)
+					}
 				}
 			}
 
@@ -490,25 +565,55 @@ fun BottomBar(
 	} else {
 		null
 	}
-	Column(
-		modifier = Modifier.fillMaxWidth(),
-		horizontalAlignment = Alignment.CenterHorizontally
-	) {
-		// 显示位置设为「底部」时，在底栏上方绘制全局进度条
-		if (showInstallBanner) {
-			InstallProgressBannerHost(
-				activeInstall = activeInstall,
-				slideFromBottom = true
+	val glassDock = LocalUiFrontend.current == UiFrontend.LIQUID_GLASS
+	if (glassDock) {
+		// Liquid Glass：通知栏与底栏共用同一个 Box 叠放——
+		// 展开态卡片浮在底栏正上方；折叠态迷你胶囊与底栏紧凑圆圈共用同一行位置（覆盖在底栏之上）。
+		Box(
+			modifier = Modifier.fillMaxWidth(),
+			contentAlignment = Alignment.BottomCenter
+		) {
+			UiBottomBar(
+				tabs = tabs,
+				selectedRoute = selectedRoute,
+				onSelect = { tab -> mainViewModel.navigateTo(navController, tab.route) },
+				searchButton = searchButton,
+				navigationScrollState = navigationScrollState,
+				floatingBottomBar = floatingBottomBar
+			)
+			if (showInstallBanner) {
+				InstallProgressBannerHost(
+					activeInstall = activeInstall,
+					slideFromBottom = true,
+					dockCompactProgress = navigationScrollState?.compactProgress,
+					dockSearchButton = searchButton != null,
+					modifier = Modifier
+						.fillMaxWidth()
+						.align(Alignment.BottomCenter)
+				)
+			}
+		}
+	} else {
+		Column(
+			modifier = Modifier.fillMaxWidth(),
+			horizontalAlignment = Alignment.CenterHorizontally
+		) {
+			// 显示位置设为「底部」时，在底栏上方绘制全局进度条。
+			if (showInstallBanner) {
+				InstallProgressBannerHost(
+					activeInstall = activeInstall,
+					slideFromBottom = true
+				)
+			}
+			UiBottomBar(
+				tabs = tabs,
+				selectedRoute = selectedRoute,
+				onSelect = { tab -> mainViewModel.navigateTo(navController, tab.route) },
+				searchButton = searchButton,
+				navigationScrollState = navigationScrollState,
+				floatingBottomBar = floatingBottomBar
 			)
 		}
-		UiBottomBar(
-			tabs = tabs,
-			selectedRoute = selectedRoute,
-			onSelect = { tab -> mainViewModel.navigateTo(navController, tab.route) },
-			searchButton = searchButton,
-			navigationScrollState = navigationScrollState,
-			floatingBottomBar = floatingBottomBar
-		)
 	}
 }
 
@@ -533,8 +638,8 @@ fun NavHost(
 	navController = navController,
 	startDestination = mainViewModel.getStartRoute(),
 	modifier = modifier,
-	enterTransition = { navEnterTransition() },
-	exitTransition = { navExitTransition() },
+	enterTransition = { navEnterTransition(settings) },
+	exitTransition = { navExitTransition(settings) },
 	popEnterTransition = { navPopEnterTransition(settings) },
 	popExitTransition = { navPopExitTransition(settings) },
 	predictivePopEnterTransition = { swipeEdge -> navPredictivePopEnterTransition(swipeEdge, settings) },
@@ -635,23 +740,94 @@ private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry
 	return from != to && isTopLevelNavRoute(from) && isTopLevelNavRoute(to)
 }
 
+private fun topLevelTabIndex(route: String?): Int = when (route) {
+	Screen.Apps.route -> 0
+	Screen.Updates.route -> 1
+	Screen.Settings.route -> 2
+	else -> -1
+}
+
+/** 目标页在底栏顺序里是否位于来源页右侧（用于决定滑动/层叠方向）。 */
+private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.tabForward(): Boolean =
+	topLevelTabIndex(targetState.destination.route) > topLevelTabIndex(initialState.destination.route)
+
+/**
+ * 主界面标签切换入场：按「外观 → 切换动画风格」选择，方向跟随底栏顺序或滑动手势方向。
+ *  - 滑动平移：整页沿手势方向平移 + 轻微淡化；
+ *  - 淡入缩放：无横向位移，轻量淡入 + 轻微放大；
+ *  - 层叠视差：新页从侧边滑入 62% 并轻微放大，旧页小幅退让。
+ */
+private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.tabEnterTransition(
+	settings: SettingsSnapshot,
+	forward: Boolean
+): EnterTransition {
+	val style = TabSwitchPolicy.resolve(settings.tabSwitchStyle, settings.uiFrontend)
+	val slideDirection = if (forward) {
+		AnimatedContentTransitionScope.SlideDirection.Start
+	} else {
+		AnimatedContentTransitionScope.SlideDirection.End
+	}
+	return when (style) {
+		TabSwitchStyle.FADE_SCALE ->
+			fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(260))
+		TabSwitchStyle.SLIDE ->
+			slideIntoContainer(slideDirection, NavPageSpring) { it } +
+				fadeIn(tween(160), initialAlpha = 0.92f)
+		TabSwitchStyle.STACK, TabSwitchStyle.FOLLOW_STYLE ->
+			slideIntoContainer(slideDirection, NavPageSpring) { (it * 0.62f).toInt() } +
+				scaleIn(
+					initialScale = 0.94f,
+					animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f)
+				) +
+				fadeIn(tween(180), initialAlpha = 0.78f)
+	}
+}
+
+/** 主界面标签切换退场，与 [tabEnterTransition] 配对。 */
+private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.tabExitTransition(
+	settings: SettingsSnapshot,
+	forward: Boolean
+): ExitTransition {
+	val style = TabSwitchPolicy.resolve(settings.tabSwitchStyle, settings.uiFrontend)
+	val slideDirection = if (forward) {
+		AnimatedContentTransitionScope.SlideDirection.Start
+	} else {
+		AnimatedContentTransitionScope.SlideDirection.End
+	}
+	return when (style) {
+		TabSwitchStyle.FADE_SCALE ->
+			fadeOut(tween(160)) + scaleOut(targetScale = 0.985f, animationSpec = tween(180))
+		TabSwitchStyle.SLIDE ->
+			slideOutOfContainer(slideDirection, NavPageSpring) { it } +
+				fadeOut(tween(160), targetAlpha = 0.92f)
+		TabSwitchStyle.STACK, TabSwitchStyle.FOLLOW_STYLE ->
+			slideOutOfContainer(slideDirection, NavPageSpring) { (it * 0.26f).toInt() } +
+				scaleOut(targetScale = 0.97f, animationSpec = tween(200)) +
+				fadeOut(tween(180), targetAlpha = 0.72f)
+	}
+}
+
 /**
  * 转场：
- *  - 顶部标签之间切换：轻量淡入 + 轻微放大（无横向位移，符合 iOS Tab 切换）；
+ *  - 顶部标签之间切换：按设置的主界面切换动画风格（默认跟随双前端风格）；
  *  - 进入设置二级页：新页面从右侧整页推入，旧页面向左退让 28% 并压暗；
  *  - 返回：反向播放，上一页从左侧 28% 滑回并恢复亮度，当前页向右退出。
  */
-private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.navEnterTransition(): EnterTransition =
+private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.navEnterTransition(
+	settings: SettingsSnapshot
+): EnterTransition =
 	if (isTabSwitch()) {
-		fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(260))
+		tabEnterTransition(settings, forward = tabForward())
 	} else {
 		slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, NavPageSpring) { it } +
 			fadeIn(tween(160, delayMillis = 40))
 	}
 
-private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.navExitTransition(): ExitTransition =
+private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.navExitTransition(
+	settings: SettingsSnapshot
+): ExitTransition =
 	if (isTabSwitch()) {
-		fadeOut(tween(160)) + scaleOut(targetScale = 0.985f, animationSpec = tween(180))
+		tabExitTransition(settings, forward = tabForward())
 	} else {
 		slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Start, NavPageSpring) {
 			-(it * 0.28f).toInt()
@@ -662,7 +838,7 @@ private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry
 	settings: SettingsSnapshot
 ): EnterTransition =
 	if (isTabSwitch()) {
-		fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(260))
+		tabEnterTransition(settings, forward = tabForward())
 	} else {
 		val direction = PredictiveBackPolicy.resolveExitDirection(
 			settings.predictiveBackDirection,
@@ -676,7 +852,7 @@ private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry
 	settings: SettingsSnapshot
 ): ExitTransition =
 	if (isTabSwitch()) {
-		fadeOut(tween(160)) + scaleOut(targetScale = 0.985f, animationSpec = tween(180))
+		tabExitTransition(settings, forward = tabForward())
 	} else {
 		val direction = PredictiveBackPolicy.resolveExitDirection(
 			settings.predictiveBackDirection,
@@ -691,7 +867,7 @@ private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry
 	settings: SettingsSnapshot
 ): EnterTransition =
 	if (isTabSwitch()) {
-		fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(260))
+		tabEnterTransition(settings, forward = tabForward())
 	} else {
 		val direction = PredictiveBackPolicy.resolveExitDirection(settings.predictiveBackDirection, swipeEdge)
 		val style = PredictiveBackPolicy.resolveStyle(settings.predictiveBackStyle, settings.uiFrontend)
@@ -703,7 +879,7 @@ private fun AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry
 	settings: SettingsSnapshot
 ): ExitTransition =
 	if (isTabSwitch()) {
-		fadeOut(tween(160)) + scaleOut(targetScale = 0.985f, animationSpec = tween(180))
+		tabExitTransition(settings, forward = tabForward())
 	} else {
 		val direction = PredictiveBackPolicy.resolveExitDirection(settings.predictiveBackDirection, swipeEdge)
 		val style = PredictiveBackPolicy.resolveStyle(settings.predictiveBackStyle, settings.uiFrontend)

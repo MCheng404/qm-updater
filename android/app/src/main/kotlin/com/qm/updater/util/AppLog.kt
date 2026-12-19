@@ -66,18 +66,35 @@ object AppLog {
 
     private fun stamp(): String = LocalDateTime.now().format(timeFormatter)
 
-    /** 在 Application.onCreate 中调用一次，开启持久化日志并载入上次会话的末尾日志。 */
+    /**
+     * 在 Application.onCreate 中调用一次，开启持久化日志。
+     *
+     * 上次会话的日志文件最大 1 MB，同步 `readLines()` 会拖慢冷启动首帧；
+     * 这里只同步设置文件路径，历史日志读取放到后台单线程执行器里。
+     * 读取任务先于任何 `log()` 的落盘任务提交，完成后再把启动期间新产生的日志接在历史之后。
+     */
     fun init(context: Context) {
-        synchronized(lock) {
-            val dir = File(context.filesDir, LOG_DIR_NAME)
-            logFile = File(dir, LOG_FILE_NAME)
-            oldLogFile = File(dir, OLD_LOG_FILE_NAME)
-            if (buffer.isEmpty()) {
-                val current = runCatching {
+        val dir = File(context.filesDir, LOG_DIR_NAME)
+        logFile = File(dir, LOG_FILE_NAME)
+        oldLogFile = File(dir, OLD_LOG_FILE_NAME)
+        val gen = generation.get()
+        runCatching {
+            ioExecutor.execute {
+                if (generation.get() != gen) return@execute
+                val loaded = runCatching {
                     val file = logFile
                     if (file?.exists() == true) file.readLines() else emptyList()
                 }.getOrDefault(emptyList())
-                current.takeLast(CAPACITY).forEach { buffer.addLast(it) }
+                if (loaded.isEmpty()) return@execute
+                synchronized(lock) {
+                    if (generation.get() != gen) return@synchronized
+                    val pending = buffer.toList()
+                    buffer.clear()
+                    val room = (CAPACITY - pending.size).coerceAtLeast(0)
+                    if (room > 0) loaded.takeLast(room).forEach { buffer.addLast(it) }
+                    pending.forEach { buffer.addLast(it) }
+                    while (buffer.size > CAPACITY) buffer.removeFirst()
+                }
             }
         }
     }

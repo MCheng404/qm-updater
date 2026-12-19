@@ -66,6 +66,7 @@ import com.qm.updater.R
 import com.qm.updater.data.ui.Screen
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
+import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
@@ -134,6 +135,14 @@ val GlassDockReservedHeight: Dp =
 val LocalBottomOverlayInset: ProvidableCompositionLocal<Dp> = compositionLocalOf { 0.dp }
 
 /**
+ * Liquid Glass 下安装在底栏位置的玻璃横幅/迷你胶囊使用的 Haze 采样源。
+ *
+ * 整页内容被录制为 Haze source；横幅与胶囊通过 hazeBlur 消费，实现真正的背景模糊
+ * （而非仅靠半透明渐变的伪毛玻璃）。顶栏位置或非玻璃前端为 null，回落到渐变材质。
+ */
+val LocalGlassBannerHaze: ProvidableCompositionLocal<HazeState?> = compositionLocalOf { null }
+
+/**
  * Liquid Glass 前端底栏使用的窗口级内容采样源：整页内容（壁纸 + 滚动列表）录制进同一个
  * Glasmio `LayerBackdrop`，底栏与独立搜索按钮再通过官方材质采样它做折射、模糊和接触融合。
  */
@@ -153,6 +162,11 @@ fun UiScaffold(
 	bottomBar: @Composable () -> Unit = {},
 	/** Miuix 前端是否使用官方悬浮胶囊底栏（Liquid Glass 忽略此参数，始终悬浮）。 */
 	floatingBottomBar: Boolean = false,
+	/**
+	 * Liquid Glass 底部安装横幅/迷你胶囊是否处于显示中。
+	 * 只有为 true 时才把整页挂为 Haze 采样源，避免空闲时白白多一份全屏 Layer 录制。
+	 */
+	glassBannerHazeEnabled: Boolean = false,
 	content: @Composable (PaddingValues) -> Unit
 ) {
 	when (LocalUiFrontend.current) {
@@ -273,6 +287,7 @@ fun UiScaffold(
 			// 避免控制自身被录进采样源造成递归采样。
 			val contentBackdrop = rememberLayerBackdrop()
 			val glassColors = LocalGlassColors.current
+			val bannerHazeState = rememberHazeState()
 			val density = LocalDensity.current
 			val navInset = with(density) {
 				androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(this).toDp()
@@ -280,7 +295,8 @@ fun UiScaffold(
 			val overlayInset = navInset + GlassDockReservedHeight + GlassDockContentClearance
 			CompositionLocalProvider(
 				LocalDockBackdrop provides contentBackdrop,
-				LocalBottomOverlayInset provides overlayInset
+				LocalBottomOverlayInset provides overlayInset,
+				LocalGlassBannerHaze provides bannerHazeState
 			) {
 				Box(Modifier.fillMaxSize()) {
 					Box(
@@ -288,8 +304,11 @@ fun UiScaffold(
 							.fillMaxSize()
 							.glassBackdropSource(contentBackdrop)
 							.trackBackdropPosition(contentBackdrop)
+							.then(if (glassBannerHazeEnabled) Modifier.hazeSource(bannerHazeState) else Modifier)
 					) {
-						AppBackdropLayer(
+						// 兜底静态背景：真正的动态壁纸由页面自己的 Glasmio 背景层绘制；
+						// 这里只铺同色系静态渐变，避免同一帧叠画多份动态壁纸（页面切换时也能采到不透明底色）。
+						AppBackdropFillLayer(
 							dark = glassColors.isDark,
 							modifier = Modifier.matchParentSize()
 						)

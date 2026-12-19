@@ -218,6 +218,17 @@ class Prefs(
 	 */
 	val updateSourcesAlwaysExpanded = boolean("updateSourcesAlwaysExpanded", defValue = false)
 
+	/**
+	 * 顶栏显示当前安装通道标识（Root / Shizuku / ADB，权限丢失时显示提醒）。默认开启，可在外观设置关闭。
+	 */
+	val showInstallBadge = boolean("showInstallBadge", defValue = true)
+
+	/** 主界面左右滑动切换界面（应用 / 更新 / 设置）手势。默认开启，可在外观设置关闭。 */
+	val tabSwipeEnabled = boolean("tabSwipeEnabled", defValue = true)
+
+	/** 主界面切换动画风格：0 = 跟随当前界面风格，1 = 滑动平移，2 = 淡入缩放，3 = 层叠视差。 */
+	val tabSwitchStyle = int("tabSwitchStyle", defValue = 0)
+
 	// ---------- 下载加速 ----------
 	//
 	// 后端下载引擎：自研 OkHttp + 协程实现（HTTP Range 多线程分段；服务器不支持时自动回退单流续传）。
@@ -259,6 +270,9 @@ class Prefs(
 
 	/** 卡片 / 设置面板不透明度（30..100，默认 100）。值越低背景越透出来。 */
 	val cardOpacity = int("cardOpacity", defValue = 100)
+
+	/** 内容卡片是否应用背景磨砂模糊（默认开启；需开启 GPU 加速且 Android 12+）。 */
+	val contentCardBlur = boolean("contentCardBlur", defValue = true)
 
 	// ---------- 外观细节（开放此前硬编码的前端参数） ----------
 
@@ -399,6 +413,12 @@ class Prefs(
 	val extensionDeviceInfo = boolean("extensionDeviceInfo", defValue = false)
 
 	// ---------- 国内网络优化 ----------
+
+	/**
+	 * 是否使用安全干净的 DNS：通过 DNS-over-HTTPS 加密解析域名，
+	 * 减少运营商劫持与 DNS 污染；解析失败时自动回退系统 DNS。
+	 */
+	val secureDnsEnabled = boolean("secureDnsEnabled", defValue = true)
 
 	/** 是否启用国内镜像/加速（关闭则全部直连）。 */
 	val useChinaMirror = boolean("useChinaMirror", defValue = true)

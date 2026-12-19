@@ -1,5 +1,6 @@
 package com.qm.updater.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
@@ -44,7 +45,8 @@ class SettingsViewModel(
 	private val prefs: Prefs,
 	private val clipboard: Clipboard,
 	private val appsRepository: AppsRepository,
-	private val workManager: WorkManager,
+	/** 仅用于按需初始化 WorkManager（定时检查更新），避免冷启动时在主线程初始化 WorkManager。 */
+	private val context: Context,
 	private val themer: Themer,
 	private val snackBar: SnackBar,
 	private val stringer: Stringer,
@@ -101,6 +103,9 @@ class SettingsViewModel(
 		data object Granted : RootState
 		data object Denied : RootState
 	}
+
+	/** WorkManager 延迟到真正开启/调整定时检查时才初始化。 */
+	private val workManager: WorkManager by lazy { WorkManager.getInstance(context.applicationContext) }
 
 	private val screenState = MutableStateFlow<SettingsUiState>(SettingsUiState.Settings)
 	private val snapshot = MutableStateFlow(readSnapshot())
@@ -443,6 +448,15 @@ class SettingsViewModel(
 	/** 更新卡片来源列表始终展开：即时生效并持久化，默认关闭。 */
 	fun setUpdateSourcesAlwaysExpanded(v: Boolean) = put { prefs.updateSourcesAlwaysExpanded.put(v) }
 
+	/** 顶栏显示安装通道标识（Root / Shizuku / ADB 或权限提醒）：默认开启。 */
+	fun setShowInstallBadge(v: Boolean) = put { prefs.showInstallBadge.put(v) }
+
+	/** 主界面左右滑动切换界面手势：默认开启。 */
+	fun setTabSwipeEnabled(v: Boolean) = put { prefs.tabSwipeEnabled.put(v) }
+
+	/** 主界面切换动画风格：0 跟随风格 / 1 滑动平移 / 2 淡入缩放 / 3 层叠视差。 */
+	fun setTabSwitchStyle(value: Int) = put { prefs.tabSwitchStyle.put(value.coerceIn(0, 3)) }
+
 	/** 界面背景样式：0 = 动态壁纸（默认），1 = 纯色，2 = 自定义图片。 */
 	fun setBackgroundStyle(value: Int) = put { prefs.backgroundStyle.put(value.coerceIn(0, 2)) }
 
@@ -462,6 +476,9 @@ class SettingsViewModel(
 
 	/** 卡片与面板不透明度（30..100）。 */
 	fun setCardOpacity(value: Int) = put { prefs.cardOpacity.put(value.coerceIn(30, 100)) }
+
+	/** 内容卡片背景磨砂模糊开关（默认开启）。 */
+	fun setContentCardBlur(enabled: Boolean) = put { prefs.contentCardBlur.put(enabled) }
 
 	/** 强调色来源：0 = 当前应用背景（默认），1 = 系统壁纸，2 = 自定义强调色。 */
 	fun setAccentSource(value: Int) = put {
@@ -635,6 +652,9 @@ class SettingsViewModel(
 	}
 
 	// ---------------- 国内网络 ----------------
+
+	/** 安全干净 DNS（DoH）开关，默认开启；无需重启，下一次域名解析即生效。 */
+	fun setSecureDnsEnabled(enabled: Boolean) = put { prefs.secureDnsEnabled.put(enabled) }
 
 	fun setUseChinaMirror(v: Boolean) = put { prefs.useChinaMirror.put(v) }
 	fun setFdroidMirrorId(v: Int) = put { prefs.fdroidMirrorId.put(v) }
@@ -994,6 +1014,9 @@ class SettingsViewModel(
 		dockSearchButton = prefs.dockSearchButton.get(),
 		installBannerPosition = prefs.installBannerPosition.get(),
 		updateSourcesAlwaysExpanded = prefs.updateSourcesAlwaysExpanded.get(),
+		showInstallBadge = prefs.showInstallBadge.get(),
+		tabSwipeEnabled = prefs.tabSwipeEnabled.get(),
+		tabSwitchStyle = prefs.tabSwitchStyle.get(),
 		onboardingCompleted = prefs.onboardingCompleted.get(),
 		backgroundStyle = prefs.backgroundStyle.get(),
 		backgroundDynamicStyle = prefs.backgroundDynamicStyle.get(),
@@ -1001,6 +1024,7 @@ class SettingsViewModel(
 		backgroundImageUri = prefs.backgroundImageUri.get(),
 		backgroundDim = prefs.backgroundDim.get(),
 		cardOpacity = prefs.cardOpacity.get(),
+		contentCardBlur = prefs.contentCardBlur.get(),
 		accentColor = prefs.accentColor.get(),
 		accentSource = prefs.accentSource.get(),
 		fontScale = prefs.fontScale.get(),
@@ -1029,6 +1053,7 @@ class SettingsViewModel(
 		enableAlarm = prefs.enableAlarm.get(),
 		alarmHour = prefs.alarmHour.get(),
 		alarmFrequency = prefs.alarmFrequency.get(),
+		secureDnsEnabled = prefs.secureDnsEnabled.get(),
 		useChinaMirror = prefs.useChinaMirror.get(),
 		fdroidMirrorId = prefs.fdroidMirrorId.get(),
 		fdroidCustomUrl = prefs.fdroidCustomUrl.get(),

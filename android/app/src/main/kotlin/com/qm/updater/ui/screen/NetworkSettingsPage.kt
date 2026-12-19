@@ -47,6 +47,7 @@ import com.qm.updater.ui.frontend.UiDialog
 import com.qm.updater.ui.frontend.UiDropdownRow
 import com.qm.updater.ui.frontend.UiGroup
 import com.qm.updater.ui.frontend.UiIcon
+import com.qm.updater.ui.frontend.UiNote
 import com.qm.updater.ui.frontend.UiSectionTitle
 import com.qm.updater.ui.frontend.UiSwitchRow
 import com.qm.updater.ui.frontend.UiTextField
@@ -79,6 +80,18 @@ fun NetworkSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 
 	SettingsSubPage(title = stringResource(R.string.settings_china_sources), onBack = onBack) { pad ->
 		LazyColumn(modifier = Modifier, state = LocalSettingsListState.current, contentPadding = pad) {
+			item {
+				UiSectionTitle(stringResource(R.string.settings_group_dns))
+				UiGroup {
+					UiSwitchRow(
+						title = stringResource(R.string.secure_dns_title),
+						summary = stringResource(R.string.secure_dns_summary),
+						checked = s.secureDnsEnabled,
+						onCheckedChange = vm::setSecureDnsEnabled
+					)
+				}
+				UiNote(stringResource(R.string.secure_dns_note))
+			}
 			item {
 				UiSectionTitle(stringResource(R.string.settings_group_line))
 				UiGroup {

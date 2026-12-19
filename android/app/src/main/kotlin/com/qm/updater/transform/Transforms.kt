@@ -12,15 +12,20 @@ import com.qm.updater.util.name
 
 
 @Suppress("DEPRECATION")
-fun PackageInfo.toAppInstalled(context: Context, ignored: List<String>) = AppInstalled(
+fun PackageInfo.toAppInstalled(
+	context: Context,
+	ignored: List<String>,
+	signatureSha1: String? = null,
+	signatureSha256: String? = null
+) = AppInstalled(
 	name(context),
 	packageName,
 	versionName.orEmpty(),
 	if (Build.VERSION.SDK_INT >= 28) longVersionCode else versionCode.toLong(),
 	iconUri(packageName, applicationInfo?.icon ?: 0),
 	ignored.contains(packageName),
-	getSignatureSha1(),
-	getSignatureSha256()
+	signatureSha1 ?: getSignatureSha1(),
+	signatureSha256 ?: getSignatureSha256()
 )
 
 fun iconUri(packageName: String, id: Int): Uri = "android.resource://$packageName/$id".toUri()

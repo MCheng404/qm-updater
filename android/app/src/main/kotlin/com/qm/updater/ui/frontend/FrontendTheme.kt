@@ -20,6 +20,7 @@ import com.qm.updater.ui.theme.LocalEffectiveAccentColor
 import com.qm.updater.ui.theme.ThemePref
 import com.qm.updater.ui.theme.isDarkTheme
 import com.qm.updater.ui.theme.systemKeyColorOrNull
+import dev.chrisbanes.haze.hazeSource
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.defaultGlassColors
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
@@ -97,14 +98,19 @@ private fun MiuixFrontendTheme(
 	content: @Composable () -> Unit
 ) {
 	val dark = isDarkTheme(theme)
+	val cardHazeState = rememberContentCardBlurSource()
 	AppTheme(theme, accentColor) {
 		// 两套前端都由统一背景层铺底；Miuix 的 Scaffold / 顶栏 / 底栏据此使用透明或半透明材质
 		Box(Modifier.fillMaxSize()) {
 			AppBackgroundLayer(
 				dark = dark,
-				modifier = Modifier.matchParentSize()
+				modifier = Modifier
+					.matchParentSize()
+					.then(if (cardHazeState != null) Modifier.hazeSource(cardHazeState) else Modifier)
 			)
-			Box(Modifier.fillMaxSize()) { content() }
+			CompositionLocalProvider(LocalContentCardHaze provides cardHazeState) {
+				Box(Modifier.fillMaxSize()) { content() }
+			}
 		}
 	}
 }
@@ -150,7 +156,8 @@ private fun LiquidGlassAppTheme(
 		GlasmioIconProvider(resolver = MaterialFallbackIconResolver) {
 			GlasmioBackdropHost(
 				modifier = Modifier.fillMaxSize(),
-				sampledContent = { AppBackdropLayer(dark = dark) },
+				// 兜底层：页面自身已绘动态壁纸，这里只铺轻量同色渐变，避免首帧叠画多份完整壁纸。
+				sampledContent = { AppBackdropFillLayer(dark = dark) },
 				overlayContent = {
 					Box(Modifier.fillMaxSize()) { content() }
 				}

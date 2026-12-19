@@ -10,6 +10,7 @@ import com.qm.updater.data.ui.removeId
 import com.qm.updater.data.ui.setInstallFlags
 import com.qm.updater.data.ui.setIsInstalling
 import com.qm.updater.data.ui.setProgress
+import com.qm.updater.prefs.IgnoredAppsStore
 import com.qm.updater.prefs.Prefs
 import com.qm.updater.repository.UpdatesRepository
 import com.qm.updater.util.ApkCache
@@ -22,9 +23,11 @@ import com.qm.updater.util.Stringer
 import com.qm.updater.util.UpdatesNotification
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -41,7 +44,8 @@ class UpdatesViewModel(
 	stringer: Stringer,
 	installLog: InstallLog,
 	notification: UpdatesNotification,
-	cache: ApkCache
+	cache: ApkCache,
+	private val ignoredStore: IgnoredAppsStore
 ) : InstallViewModel(downloader, installer, prefs, snackBar, stringer, installLog, notification, cache) {
 
 	private val mutex = Mutex()
@@ -69,10 +73,14 @@ class UpdatesViewModel(
 			try {
 				if (load) state.value = UpdatesUiState.Loading
 				badger.changeUpdatesBadge("")
-				updatesRepository.updates().collect { scan ->
+				// 渐进式扫描：多个源往往在很短时间内连续返回结果。合并/限频 UI 更新
+				// （约 9fps），避免冷启动时连续触发整页玻璃列表重组与布局造成掉帧；
+				// 每个源的新结果都会合并为最新一份，最终状态不会丢失。
+				updatesRepository.updates().conflate().collect { scan ->
 					setSuccess(scan)
 					// 渐进式扫描：第一批结果到手就可以收起刷新动画
 					refreshing.value = false
+					delay(110)
 				}
 			} finally {
 				refreshing.value = false
@@ -94,6 +102,7 @@ class UpdatesViewModel(
 		val targets = state.value.updates()
 			.toList()
 			.filter { it.source != ApkMirrorSource && !it.isInstalling }
+		if (targets.size > 1) installLog.beginBatch(targets.size)
 		for (update in targets) {
 			val id = update.id
 			if (!markInFlight(id)) continue
@@ -114,14 +123,19 @@ class UpdatesViewModel(
 		}
 	}
 
-	/** 忽略某个版本前是否需要二次确认（与应用页共用同一个设置项）。 */
+	/** 忽略某个应用前是否需要二次确认（与应用页共用同一个设置项）。 */
 	fun confirmIgnore(): Boolean = prefs.confirmIgnore.get()
 
-	fun ignoreVersion(id: Int) = viewModelScope.launch(Dispatchers.IO) {
-		val ignored = prefs.ignoredVersions.get().toMutableList()
-		if (ignored.contains(id)) ignored.remove(id) else ignored.add(id)
-		prefs.ignoredVersions.put(ignored)
-		setLocalUpdates(state.value.mutableUpdates())
+	/**
+	 * 忽略应用（包名级）。
+	 *
+	 * 写入共享的 [IgnoredAppsStore]，使「已忽略的应用」页面与设置摘要立即显示该应用；
+	 * 同时把当前列表里该包名下的全部更新条目移除并同步角标。
+	 */
+	fun ignoreApp(packageName: String) = viewModelScope.launch(Dispatchers.IO) {
+		ignoredStore.add(packageName)
+		val remaining = state.value.updates().filterNot { it.packageName == packageName }
+		setLocalUpdates(remaining)
 	}
 
 	override fun onInstallingChanged(id: Int, installing: Boolean) {
@@ -177,23 +191,32 @@ class UpdatesViewModel(
 	}
 
 	private fun setSuccess(scan: UpdateScan) {
-		val ignoredVersions = prefs.ignoredVersions.get()
-		val filtered = scan.updates.filter { !ignoredVersions.contains(it.id) }
+		val filtered = filterIgnored(scan.updates)
 		state.value = UpdatesUiState.Success(filtered, scan.scannedApps, scan.systemAppsIncluded)
 		// 角标必须是「归并后的应用数」——界面上一行是一个应用，
 		// 若按来源条目数计数，会出现角标 14 而列表只有 12 条的不一致（实测）。
 		badger.changeUpdatesBadge(filtered.map { it.packageName }.distinct().size.toString())
 	}
 
-	/** 本地增删（忽略某版本、安装成功移除）时保留本轮扫描到的应用数。 */
+	/** 本地增删（忽略应用、安装成功移除）时保留本轮扫描到的应用数。 */
 	private fun setLocalUpdates(updates: List<AppUpdate>) {
-		val ignoredVersions = prefs.ignoredVersions.get()
-		val filtered = updates.filter { !ignoredVersions.contains(it.id) }
+		val filtered = filterIgnored(updates)
 		state.value = UpdatesUiState.Success(
 			filtered,
 			state.value.scannedAppCount(),
 			state.value.systemAppsIncluded()
 		)
 		badger.changeUpdatesBadge(filtered.map { it.packageName }.distinct().size.toString())
+	}
+
+	/**
+	 * 过滤掉已忽略的内容：
+	 *  - 包名级忽略列表（[IgnoredAppsStore]）：忽略后即使本轮渐进扫描还在吐结果，也不会把该应用重新带回列表；
+	 *  - 旧版按更新 id 记录的忽略项（[Prefs.ignoredVersions]）：保留向后兼容，避免升级后旧忽略失效。
+	 */
+	private fun filterIgnored(updates: List<AppUpdate>): List<AppUpdate> {
+		val ignoredVersions = prefs.ignoredVersions.get()
+		val ignoredPackages = ignoredStore.snapshot().toSet()
+		return updates.filter { it.packageName !in ignoredPackages && !ignoredVersions.contains(it.id) }
 	}
 }

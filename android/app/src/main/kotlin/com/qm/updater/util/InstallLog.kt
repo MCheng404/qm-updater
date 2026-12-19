@@ -43,6 +43,12 @@ class InstallLog {
 
     private val activeInstall = MutableStateFlow<ActiveInstallState?>(null)
 
+    /** 会话计数（总应用数 / 已完成数）：所有读写都持有 [sessionLock]。 */
+    private val sessionLock = Any()
+    private val sessionActiveIds = LinkedHashSet<Int>()
+    private var sessionTotal = 0
+    private var sessionCompleted = 0
+
     /** 底栏上方全局进度条使用的当前安装状态；无安装时为 null。 */
     fun activeInstall() = activeInstall.asStateFlow()
 
@@ -56,6 +62,21 @@ class InstallLog {
         if (id != 0) emitStatus(AppInstallStatus(false, id, snack = false, message = App.instance.getString(R.string.install_error_cancelled)))
     }
 
+    /**
+     * 登记一次「全部安装」批量会话的总应用数。
+     *
+     * 顺序批量安装时任意时刻只有一个条目在跑，单看当前安装无法知道队列长度；
+     * 登记后迷你胶囊可显示 已完成/总数，直到最后一项收尾（或全部取消）后自动复位。
+     */
+    fun beginBatch(total: Int) {
+        if (total <= 1) return
+        synchronized(sessionLock) {
+            sessionActiveIds.clear()
+            sessionTotal = total
+            sessionCompleted = 0
+        }
+    }
+
     /** 开始一次安装（下载前调用），驱动全局下载通知栏出现。 */
     fun markStarted(
         id: Int,
@@ -64,17 +85,25 @@ class InstallLog {
         iconUri: android.net.Uri = android.net.Uri.EMPTY,
         version: String = ""
     ) {
-        currentInstallId = id
-        activeInstall.value = ActiveInstallState(
-            id = id,
-            appName = appName.ifBlank { App.instance.getString(R.string.install_banner_unknown_app) },
-            progress = 0L,
-            total = 0L,
-            packageName = packageName,
-            iconUri = iconUri,
-            version = version,
-            phase = com.qm.updater.data.ui.InstallBannerPhase.DOWNLOADING
-        )
+        synchronized(sessionLock) {
+            currentInstallId = id
+            sessionActiveIds.add(id)
+            // 没有显式批量登记时（用户手动连续点多个应用），按并发在跑的条目数累计总数
+            val expected = sessionCompleted + sessionActiveIds.size
+            if (sessionTotal < expected) sessionTotal = expected
+            activeInstall.value = ActiveInstallState(
+                id = id,
+                appName = appName.ifBlank { App.instance.getString(R.string.install_banner_unknown_app) },
+                progress = 0L,
+                total = 0L,
+                packageName = packageName,
+                iconUri = iconUri,
+                version = version,
+                phase = com.qm.updater.data.ui.InstallBannerPhase.DOWNLOADING,
+                totalApps = sessionTotal.coerceAtLeast(1),
+                completedApps = sessionCompleted
+            )
+        }
     }
 
     /** 下载完成进入安装阶段。 */
@@ -103,8 +132,22 @@ class InstallLog {
     }
 
     fun emitStatus(newStatus: AppInstallStatus) {
-        if (newStatus.id != 0) currentInstallId = newStatus.id
-        if (activeInstall.value?.id == newStatus.id) activeInstall.value = null
+        synchronized(sessionLock) {
+            if (newStatus.id != 0) currentInstallId = newStatus.id
+            if (sessionActiveIds.remove(newStatus.id)) sessionCompleted += 1
+            val current = activeInstall.value
+            activeInstall.value = when {
+                current == null -> null
+                current.id == newStatus.id -> null
+                // 其它并发任务仍在跑：同步已完成数，迷你胶囊计数即时刷新
+                else -> current.copy(completedApps = sessionCompleted)
+            }
+            // 会话内所有条目都已收尾（含失败/取消）→ 复位，下一次单应用安装恢复显示百分比
+            if (sessionActiveIds.isEmpty() && sessionCompleted >= sessionTotal) {
+                sessionTotal = 0
+                sessionCompleted = 0
+            }
+        }
         status.tryEmit(newStatus)
     }
 

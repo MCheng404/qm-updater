@@ -290,7 +290,7 @@ object XiaomiIdentity {
 			.entries.joinToString("&") { (k, v) -> k + "=" + java.net.URLEncoder.encode(v, "UTF-8") }
 		val url = XiaomiSigner.signedUrl("https://app.market.xiaomi.com/apm/expId?" + query)
 		return runCatching {
-			val client = okhttp3.OkHttpClient()
+			val client = okhttp3.OkHttpClient.Builder().dns(SecureDns(prefs)).build()
 			val request = okhttp3.Request.Builder().url(url)
 				.header("User-Agent", "Dalvik/2.1.0 (Linux; U; Android 17)")
 				.build()

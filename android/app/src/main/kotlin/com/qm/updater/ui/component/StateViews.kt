@@ -28,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,9 +43,7 @@ import com.qm.updater.ui.frontend.UiIcon
 import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextStyle
 import com.qm.updater.ui.frontend.frontendColors
-import com.valentinilk.shimmer.ShimmerBounds
-import com.valentinilk.shimmer.rememberShimmer
-import com.valentinilk.shimmer.shimmer
+import kotlin.math.cos
 
 /**
  * 统一的应用列表容器（两套前端共用；卡片本身由 [UiCard] 负责观感差异）。
@@ -70,12 +70,32 @@ fun AppList(
 	content = content
 )
 
-/** 骨架屏：用带流光动效的占位卡片占位，避免整屏白与静态卡片的「假死」感。 */
+/**
+ * 骨架屏：带缓慢呼吸的占位卡片，避免整屏白与静态卡片的「假死」感。
+ *
+ * 之前的 shimmer 流光由第三方库驱动，每帧都在整页上做渐变重绘；在 Liquid Glass 下
+ * 页面还挂在 Glasmio 内容采样层里，冷启动骨架屏阶段会因此每帧触发整页录制 + 顶栏模糊，
+ * 是启动卡顿的主要来源之一。这里改为约 10fps 的整体明暗呼吸，不额外增加整页重绘频率。
+ */
 @Composable
 fun LoadingList(modifier: Modifier = Modifier, contentPadding: PaddingValues? = null) {
-	// Shimmer（com.valentinilk/compose-shimmer）：所有骨架项共享同一动画时钟，流光整屏同步扫过
-	val shimmer = rememberShimmer(shimmerBounds = ShimmerBounds.Window)
 	val colors = frontendColors()
+	val pulse by produceState(initialValue = 1f) {
+		val start = withFrameNanos { it }
+		var last = start
+		while (true) {
+			withFrameNanos { now ->
+				if (now - last >= 120_000_000L) {
+					last = now
+					val phase = ((now - start) % 1_600_000_000L).toFloat() / 1_600_000_000f
+					value = 0.78f + 0.22f * (0.5f + 0.5f * cos(phase * 6.2831855f))
+				}
+			}
+		}
+	}
+	val cardColor = colors.cardContainer.copy(alpha = colors.cardContainer.alpha * pulse)
+	val dividerColor = colors.divider.copy(alpha = colors.divider.alpha * pulse)
+	val dividerSoft = dividerColor.copy(alpha = dividerColor.alpha * 0.62f)
 	val content: LazyListScope.() -> Unit = {
 		items(8, key = { "skeleton-$it" }, contentType = { "skeleton" }) {
 			val cardShape = RoundedCornerShape(22.dp)
@@ -84,8 +104,7 @@ fun LoadingList(modifier: Modifier = Modifier, contentPadding: PaddingValues? = 
 					.fillMaxWidth()
 					.height(76.dp)
 					.clip(cardShape)
-					.shimmer(shimmer)
-					.background(colors.cardContainer)
+					.background(cardColor)
 			) {
 				Row(
 					modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
@@ -95,7 +114,7 @@ fun LoadingList(modifier: Modifier = Modifier, contentPadding: PaddingValues? = 
 						Modifier
 							.size(46.dp)
 							.clip(RoundedCornerShape(14.dp))
-							.background(colors.divider)
+							.background(dividerColor)
 					)
 					Spacer(Modifier.width(14.dp))
 					Column(
@@ -107,14 +126,14 @@ fun LoadingList(modifier: Modifier = Modifier, contentPadding: PaddingValues? = 
 								.fillMaxWidth(0.56f)
 								.height(15.dp)
 								.clip(RoundedCornerShape(8.dp))
-								.background(colors.divider)
+								.background(dividerColor)
 						)
 						Box(
 							Modifier
 								.fillMaxWidth(0.82f)
 								.height(11.dp)
 								.clip(RoundedCornerShape(6.dp))
-								.background(colors.divider.copy(alpha = 0.62f))
+								.background(dividerSoft)
 						)
 					}
 				}

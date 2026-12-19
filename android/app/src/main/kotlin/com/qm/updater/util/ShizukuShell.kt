@@ -61,6 +61,19 @@ object ShizukuShell {
     fun version(): String = if (isRunning()) runCatching { Shizuku.getVersion().toString() }.getOrDefault("") else ""
 
     /**
+     * Shizuku 服务在运行且本应用已获得授权。
+     *
+     * [isRunning] 只检查 binder 存活，无法发现用户在 Shizuku 管理器里撤销授权：
+     * 此时 binder 仍然活着，但 [exec] 会因无权限抛异常。顶栏安装通道标识与安装预检用它区分
+     * 「正常可用」和「权限掉了」。
+     */
+    fun hasPermission(): Boolean = runCatching {
+        isRunning() && Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }.onFailure {
+        Log.w(TAG, "查询 Shizuku 授权状态失败。", it)
+    }.getOrDefault(false)
+
+    /**
      * 跳转到 Shizuku 管理器。
      * 未安装时返回 false，调用方据此提示用户自行安装。
      */

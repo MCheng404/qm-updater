@@ -104,7 +104,12 @@
     <string name="app_list_permission_title">只讀取到很少的應用程式</string>
     <string name="app_list_permission_summary">目前只讀到 %1$d 個應用程式。如果你的裝置上裝了更多應用程式，代表系統尚未放行「取得已安裝的應用程式資訊」權限。請在系統設定中允許後回到這裡下拉重新整理。</string>
     <string name="app_list_permission_action">開啟系統設定</string>
-    <string name="about_version">版本</string>
+    <string name="settings_china_sources">中國大陸網路</string>
+    <string name="settings_group_dns">安全 DNS</string>
+    <string name="secure_dns_title">使用安全乾淨的 DNS</string>
+    <string name="secure_dns_summary">透過 DNS-over-HTTPS 加密解析網域，降低劫持與污染風險</string>
+    <string name="secure_dns_note">優先經 Cloudflare 與 Google 加密 DNS 解析，失敗時自動回退系統 DNS；本機位址與 IP 直連不受影響。</string>
+    <string name="use_china_mirror">啟用鏡像線路</string>
     <string name="about_package">套件名稱</string>
     <string name="about_project">專案首頁</string>
     <string name="about_author_coolapk">作者酷安</string>
@@ -244,6 +249,8 @@
     <string name="appearance_icon_corner">應用程式圖示圓角</string>
     <string name="appearance_percent_value">%1$d%%</string>
     <string name="ui_group_blur">模糊與遮罩</string>
+    <string name="content_card_blur_title">內容卡片模糊</string>
+    <string name="content_card_blur_summary">為內容卡片啟用背景磨砂模糊（需開啟 GPU 加速與 Android 12 以上）</string>
     <string name="blur_top_bar_radius">頂欄模糊半徑</string>
     <string name="blur_dock_radius">底欄模糊半徑</string>
     <string name="blur_radius_value">%1$d dp</string>
@@ -288,6 +295,8 @@
     <string name="install_banner_position_top">頂部</string>
     <string name="install_banner_paused">已暫停 · %1$d%%</string>
     <string name="install_banner_paused_unknown">已暫停</string>
+    <string name="install_banner_expand">展開下載通知</string>
+    <string name="install_banner_batch_progress">%1$d/%2$d</string>
 <string name="ignored_apps_title">已忽略的應用</string>
     <string name="ignored_apps_entry_empty">暫無</string>
     <string name="ignored_apps_entry_count">已忽略 %1$d 個</string>
@@ -504,4 +513,28 @@
     <string name="refresh_done_subtitle">已取得最新內容</string>
     <string name="refresh_updates_subtitle">多來源平行掃描中</string>
     <string name="refresh_apps_subtitle">正在重新掃描已安裝應用</string>
+
+    <!-- 安裝通道標識 / 介面切換 / 迷你下載膠囊 -->
+    <string name="install_badge_root">Root</string>
+    <string name="install_badge_shizuku">Shizuku</string>
+    <string name="install_badge_adb">ADB</string>
+    <string name="install_badge_root_unavailable">Root 無法使用</string>
+    <string name="install_badge_shizuku_unauthorized">Shizuku 未授權</string>
+    <string name="install_badge_adb_offline">ADB 未連線</string>
+    <string name="install_badge_permission_missing">需要安裝權限</string>
+    <string name="appearance_install_badge">顯示安裝方式標識</string>
+    <string name="appearance_install_badge_summary">在頂欄左上角標題下方顯示目前安裝方式（Root / Shizuku / ADB），權限失效時給出提醒</string>
+    <string name="tab_switch_group">介面切換</string>
+    <string name="tab_swipe_enabled">左右滑動切換介面</string>
+    <string name="tab_swipe_enabled_summary">在應用、更新、設定主介面左右滑動即可切換</string>
+    <string name="tab_switch_style">切換動畫風格</string>
+    <string name="tab_switch_style_summary">切換應用 / 更新 / 設定主介面時的轉場動畫</string>
+    <string name="tab_switch_style_follow">跟隨目前介面風格</string>
+    <string name="tab_switch_style_slide">滑動平移</string>
+    <string name="tab_switch_style_fade_scale">淡入縮放</string>
+    <string name="tab_switch_style_stack">層疊視差</string>
+    <string name="tab_switch_note">「跟隨目前介面風格」在 Miuix 下使用淡入縮放、Liquid Glass 下使用橫向滑動；底欄點擊與左右滑動手勢共用同一套動畫。</string>
+    <string name="install_banner_compact_progress">%1$d%% · %2$s</string>
+    <string name="install_banner_compact_downloaded">已下載 %1$s</string>
+    <string name="install_banner_phase_preparing">準備中</string>
 </resources>

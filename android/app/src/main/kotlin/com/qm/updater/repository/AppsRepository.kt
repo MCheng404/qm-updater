@@ -87,6 +87,14 @@ class AppsRepository(
 	/** 安装来源记忆：`getInstallerPackageName` 每个应用一次 IPC，而它在一次扫描里会被问好几遍。 */
 	private val installerCache = ConcurrentHashMap<String, String>()
 
+	/** 包名 → (SHA-1, SHA-256)：冷启动时应用页与更新页各构建一次清单，签名哈希只算一次。 */
+	private val signatureCache = ConcurrentHashMap<String, Pair<String, String>>()
+
+	private fun signaturesOf(pi: PackageInfo): Pair<String, String> =
+		signatureCache.getOrPut(pi.packageName) {
+			pi.getSignatureSha1().orEmpty() to pi.getSignatureSha256().orEmpty()
+		}
+
 	/**
 	 * 取原始应用清单（带签名），带 TTL 缓存与单飞（并发调用只会真正扫一次）。
 	 *
@@ -127,7 +135,9 @@ class AppsRepository(
 		cachedPackagesAt = 0L
 		cachedVersions = null
 		installerCache.clear()
+		signatureCache.clear()
 		clearSystemAppCache()
+		RootAppList.invalidate()
 	}
 
 	/**
@@ -191,6 +201,7 @@ class AppsRepository(
 				}
 				.map { entry ->
 					val pi = piMap[entry.packageName]
+					val signatures = pi?.let { signaturesOf(it) }
 					AppInstalled(
 						name = entry.label.ifBlank { entry.packageName },
 						packageName = entry.packageName,
@@ -200,8 +211,8 @@ class AppsRepository(
 						else pi?.versionCode?.toLong() ?: 0L),
 						iconUri = iconUri(entry.packageName, pi?.applicationInfo?.icon ?: 0),
 						ignored = ignoredApps().contains(entry.packageName),
-						signature = pi?.getSignatureSha1().orEmpty(),
-						signatureSha256 = pi?.getSignatureSha256().orEmpty()
+						signature = signatures?.first.orEmpty(),
+						signatureSha256 = signatures?.second.orEmpty()
 					)
 				}
 				.sortedBy { it.name }
@@ -237,7 +248,10 @@ class AppsRepository(
 					!excludeStore() ||
 					!isAppStore(installerOf(it.packageName))
 			}
-			.map { it.toAppInstalled(context, ignoredApps()) }
+			.map { pi ->
+				val signatures = signaturesOf(pi)
+				pi.toAppInstalled(context, ignoredApps(), signatures.first, signatures.second)
+			}
 			.sortedBy { it.name }
 			.sortedBy { it.ignored }
 			.toList()

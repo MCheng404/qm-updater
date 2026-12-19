@@ -87,6 +87,12 @@ data class SettingsSnapshot(
 	val installBannerPosition: Int = 0,
 	/** 更新卡片中的来源列表是否始终展开（默认折叠为展开按钮）。 */
 	val updateSourcesAlwaysExpanded: Boolean = false,
+	/** 顶栏显示当前安装通道标识（Root / Shizuku / ADB，权限丢失时显示提醒）。 */
+	val showInstallBadge: Boolean = true,
+	/** 主界面左右滑动切换界面手势（默认开启）。 */
+	val tabSwipeEnabled: Boolean = true,
+	/** 主界面切换动画风格：0 跟随风格 / 1 滑动平移 / 2 淡入缩放 / 3 层叠视差。 */
+	val tabSwitchStyle: Int = 0,
 	/** 首次启动引导设置是否已完成（设置页可重新打开向导）。 */
 	val onboardingCompleted: Boolean = false,
 	/** 界面背景样式：0 = 动态壁纸（默认），1 = 纯色，2 = 自定义图片。 */
@@ -101,6 +107,8 @@ data class SettingsSnapshot(
 	val backgroundDim: Int = 30,
 	/** 卡片与面板不透明度（30..100）。 */
 	val cardOpacity: Int = 100,
+	/** 内容卡片是否应用背景磨砂模糊（默认开启）。 */
+	val contentCardBlur: Boolean = true,
 	/** 主题强调色 ARGB（默认 HyperOS 品牌蓝；强调色来源为自定义时生效）。 */
 	val accentColor: Int = 0xFF3482FF.toInt(),
 	/** 强调色来源：0 = 当前应用背景（默认），1 = 系统壁纸，2 = 自定义。 */
@@ -158,6 +166,8 @@ data class SettingsSnapshot(
 	val alarmFrequency: Int = 0,
 
 	// 国内网络
+	/** 安全干净 DNS：通过 DoH 加密解析域名，默认开启。 */
+	val secureDnsEnabled: Boolean = true,
 	val useChinaMirror: Boolean = true,
 	val fdroidMirrorId: Int = 0,
 	val fdroidCustomUrl: String = "",

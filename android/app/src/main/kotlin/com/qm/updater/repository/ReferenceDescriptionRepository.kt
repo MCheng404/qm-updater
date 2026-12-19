@@ -51,12 +51,15 @@ class ReferenceDescriptionRepository(
 		private const val HTML_TIMEOUT_SECONDS = 8L
 	}
 
-	private val htmlClient = client.newBuilder()
-		.callTimeout(HTML_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-		.build()
+	// 懒加载：引用描述只在「关于」页用到，冷启动创建 AboutViewModel 时无需解析 JSON / 创建新客户端
+	private val htmlClient by lazy {
+		client.newBuilder()
+			.callTimeout(HTML_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+			.build()
+	}
 
 	private val mutex = Mutex()
-	private val state = MutableStateFlow(mergeWithSnapshot(prefs.referenceDescriptions.get()))
+	private val state by lazy { MutableStateFlow(mergeWithSnapshot(prefs.referenceDescriptions.get())) }
 
 	fun descriptions(): StateFlow<Map<String, String>> = state.asStateFlow()
 

@@ -1,8 +1,11 @@
 package com.qm.updater.util
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -53,21 +56,48 @@ object RootAppList {
 
     /**
      * 拉取已安装应用清单（root + dex 路径）。
+     *
+     * 冷启动时「应用」页与「更新」页会同时发起扫描：没有缓存/单飞时两边会各跑一次
+     * `su cp` + `app_process` + JSON 解析（还各自读一遍 dex 资产），既拖慢启动又制造 GC/CPU 尖峰。
+     * 这里加 60 秒 TTL 缓存 + Mutex 单飞，并发调用只真正执行一次；装/卸/更新广播时由
+     * [AppsRepository.invalidate] 调用 [invalidate] 失效。
+     *
      * @return 解析成功的记录列表；任意失败返回 null。
      */
     suspend fun fetchApps(context: Context): List<Entry>? = withContext(Dispatchers.IO) {
+        cacheMutex.withLock {
+            val cachedEntries = cached
+            if (cachedEntries != null &&
+                SystemClock.elapsedRealtime() - cachedAt < CACHE_TTL_MS
+            ) {
+                return@withLock cachedEntries
+            }
+            fetchAppsLocked(context)?.also { entries ->
+                cached = entries
+                cachedAt = SystemClock.elapsedRealtime()
+            }
+        }
+    }
+
+    /** 丢弃缓存；应用安装/卸载/更新后调用。 */
+    fun invalidate() {
+        cached = null
+        cachedAt = 0L
+    }
+
+    private suspend fun fetchAppsLocked(context: Context): List<Entry>? {
         // 1) 没 root 直接放弃，回退 PM。避免无谓地弹授权框。
-        if (!RootShell.isAvailable()) return@withContext null
+        if (!RootShell.isAvailable()) return null
 
         // 2) 取内置 dex 字节（没打包此资源就回退）。
         val dexBytes = runCatching { context.assets.open(DEX_ASSET).use { it.readBytes() } }
             .getOrElse { e ->
                 Log.w(TAG, "assets 中未找到 $DEX_ASSET，回退 PackageManager。", e)
-                return@withContext null
+                return null
             }
 
         // 3) 把 dex 落到 root 可读的位置（app 进程先把字节写到自己的 cache，再 su -c cp 过去）。
-        if (!stageDex(context, dexBytes)) return@withContext null
+        if (!stageDex(context, dexBytes)) return null
 
         // 4) su -c 启动 app_process，输出 JSON（-t all 含系统/用户/停用；-f json 便于解析）。
         val cmd = "CLASSPATH=$DEX_DEST app_process /system/bin $ENTRY_CLASS -t all -f json"
@@ -78,15 +108,25 @@ object RootAppList {
                 "app_process 执行失败，回退 PackageManager。exit=${result.exitCode} " +
                     "err=${result.stderr.take(200)}"
             )
-            return@withContext null
+            return null
         }
 
         // 5) 解析 JSON（只取 apps 数组）。
-        runCatching { parseApps(result.stdout) }.getOrElse { e ->
+        return runCatching { parseApps(result.stdout) }.getOrElse { e ->
             Log.w(TAG, "applist JSON 解析失败，回退 PackageManager。", e)
             null
         }
     }
+
+    private val cacheMutex = Mutex()
+
+    @Volatile
+    private var cached: List<Entry>? = null
+
+    @Volatile
+    private var cachedAt = 0L
+
+    private const val CACHE_TTL_MS = 60_000L
 
     /**
      * 把 dex 字节落到 /data/local/tmp。

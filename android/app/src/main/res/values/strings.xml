@@ -115,6 +115,10 @@
     <string name="root_checking">Requesting root…</string>
     <string name="root_unknown">Not checked — tap to request</string>
     <string name="settings_china_sources">China network</string>
+    <string name="settings_group_dns">Secure DNS</string>
+    <string name="secure_dns_title">Use clean secure DNS</string>
+    <string name="secure_dns_summary">Resolve domains through DNS-over-HTTPS to reduce hijacking and poisoning</string>
+    <string name="secure_dns_note">Uses Cloudflare and Google encrypted DNS, with automatic fallback to the system resolver. Local and IP addresses are unaffected.</string>
     <string name="use_china_mirror">Use China mirrors</string>
     <string name="use_china_mirror_summary">Route official endpoints through mirrors reachable in mainland China</string>
     <string name="github_proxy">GitHub accelerator</string>
@@ -164,6 +168,8 @@
     <string name="install_banner_updating">Updating %1$s</string>
     <string name="install_banner_unknown_app">App</string>
     <string name="install_banner_percent">%1$d%%</string>
+    <string name="install_banner_batch_progress">%1$d/%2$d</string>
+    <string name="install_banner_expand">Expand download notification</string>
 
     <!-- Update scope + sectioned list -->
     <string name="settings_update_scope">Update scope</string>
@@ -481,6 +487,8 @@
     <string name="appearance_icon_corner">App icon corner radius</string>
     <string name="appearance_percent_value">%1$d%%</string>
     <string name="ui_group_blur">Background blur</string>
+    <string name="content_card_blur_title">Blur content cards</string>
+    <string name="content_card_blur_summary">Apply frosted backdrop blur to content cards (requires GPU acceleration and Android 12+)</string>
     <string name="blur_top_bar_radius">Top bar blur radius</string>
     <string name="blur_dock_radius">Bottom bar blur radius</string>
     <string name="blur_radius_value">%1$d dp</string>
@@ -1010,4 +1018,28 @@
     <string name="developer_display_refresh_rate">Display refresh rate</string>
     <string name="developer_cpu_topology">CPU topology &amp; scheduling</string>
     <string name="refresh_rate_summary_value">%1$s Hz now · %2$s Hz max · supported %3$s Hz</string>
+
+    <!-- Install channel badge / tab swipe & switch style / compact install capsule -->
+    <string name="install_badge_root">Root</string>
+    <string name="install_badge_shizuku">Shizuku</string>
+    <string name="install_badge_adb">ADB</string>
+    <string name="install_badge_root_unavailable">Root unavailable</string>
+    <string name="install_badge_shizuku_unauthorized">Shizuku unauthorized</string>
+    <string name="install_badge_adb_offline">ADB disconnected</string>
+    <string name="install_badge_permission_missing">Install permission needed</string>
+    <string name="appearance_install_badge">Show install mode badge</string>
+    <string name="appearance_install_badge_summary">Show the active install channel (Root / Shizuku / ADB) below the top bar title, and warn when it becomes unavailable</string>
+    <string name="tab_switch_group">Page switching</string>
+    <string name="tab_swipe_enabled">Swipe between pages</string>
+    <string name="tab_swipe_enabled_summary">Swipe left or right on the Apps, Updates and Settings pages to switch</string>
+    <string name="tab_switch_style">Switch animation</string>
+    <string name="tab_switch_style_summary">Transition used when switching between main pages</string>
+    <string name="tab_switch_style_follow">Follow UI style</string>
+    <string name="tab_switch_style_slide">Slide</string>
+    <string name="tab_switch_style_fade_scale">Fade &amp; scale</string>
+    <string name="tab_switch_style_stack">Stacked parallax</string>
+    <string name="tab_switch_note">Follow UI style uses fade &amp; scale in Miuix and slide in Liquid Glass. The bottom bar and swipe gestures share the same animation.</string>
+    <string name="install_banner_compact_progress">%1$d%% · %2$s</string>
+    <string name="install_banner_compact_downloaded">Downloaded %1$s</string>
+    <string name="install_banner_phase_preparing">Preparing</string>
 </resources>

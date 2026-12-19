@@ -319,6 +319,32 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 				UiNote(stringResource(R.string.scroll_style_note))
 			}
 
+			// 界面切换：主界面左右滑动切换手势 + 切换动画风格
+			item {
+				UiSectionTitle(stringResource(R.string.tab_switch_group))
+				UiGroup {
+					UiSwitchRow(
+						title = stringResource(R.string.tab_swipe_enabled),
+						summary = stringResource(R.string.tab_swipe_enabled_summary),
+						checked = s.tabSwipeEnabled,
+						onCheckedChange = vm::setTabSwipeEnabled
+					)
+					UiDropdownRow(
+						title = stringResource(R.string.tab_switch_style),
+						summary = stringResource(R.string.tab_switch_style_summary),
+						items = listOf(
+							stringResource(R.string.tab_switch_style_follow),
+							stringResource(R.string.tab_switch_style_slide),
+							stringResource(R.string.tab_switch_style_fade_scale),
+							stringResource(R.string.tab_switch_style_stack)
+						),
+						selectedIndex = s.tabSwitchStyle.coerceIn(0, 3),
+						onSelectedIndexChange = vm::setTabSwitchStyle
+					)
+				}
+				UiNote(stringResource(R.string.tab_switch_note))
+			}
+
 			// 显示与流畅度：最高刷新率显示模式
 			item {
 				UiSectionTitle(stringResource(R.string.display_group))
@@ -328,6 +354,12 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 						summary = stringResource(R.string.high_refresh_rate_summary),
 						checked = s.highRefreshRate,
 						onCheckedChange = vm::setHighRefreshRate
+					)
+					UiSwitchRow(
+						title = stringResource(R.string.appearance_install_badge),
+						summary = stringResource(R.string.appearance_install_badge_summary),
+						checked = s.showInstallBadge,
+						onCheckedChange = vm::setShowInstallBadge
 					)
 				}
 				UiNote(stringResource(R.string.high_refresh_rate_note))
@@ -378,6 +410,12 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 			item {
 				UiSectionTitle(stringResource(R.string.ui_group_blur))
 				UiGroup {
+					UiSwitchRow(
+						title = stringResource(R.string.content_card_blur_title),
+						summary = stringResource(R.string.content_card_blur_summary),
+						checked = s.contentCardBlur,
+						onCheckedChange = vm::setContentCardBlur
+					)
 					UiSliderRow(
 						title = stringResource(R.string.blur_top_bar_radius),
 						summary = stringResource(R.string.blur_radius_value, s.topBarBlurRadius),
