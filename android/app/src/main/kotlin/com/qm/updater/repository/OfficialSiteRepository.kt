@@ -32,8 +32,10 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.CacheControl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody
 import okio.Buffer
 import org.jsoup.Jsoup
@@ -61,8 +63,10 @@ data class OfficialDownload(
  *    latest 链接）、QQ（mobileConfig.json 配置，按 ABI 选 x64/x32）、网易云音乐（latest2 接口直链跳转）、
  *    QQ音乐（下载页 data-type=4 Android Phone 签名直链 + 版本文案）、腾讯视频（Wuji 下载配置接口）、
  *    爱奇艺（appstore 页面主客户端链接）、百度地图（官网客户端页 + 跳转路径版本）、斗鱼（客户端页主包）、
- *    WPS Office（官网页面脚本内的 moffice APK）、迅雷（手机官网 OfficialSite_MobileThunder1 直链）；
- *    支付宝等静态直链官网走通用解析（Jsoup + 正则扫描 `<a href>`、meta refresh、内联 script/JSON 中
+ *    WPS Office（官网页面脚本内的 moffice APK）、迅雷（手机官网 OfficialSite_MobileThunder1 直链）、
+ *    抖音（官网短链 302）、美团（group/64|32 入口）、高德地图（JSONP 正式版配置）、酷安（首页动态下载入口）、
+ *    通义（qrCodeConfig 接口）、腾讯元宝（官方 CDN 固定渠道）、TIM / DeepSeek / 淘宝（官方 CDN 直链）；
+ *    UC 浏览器 / 夸克 / 网易邮箱大师等静态直链官网走通用解析（Jsoup + 正则扫描 `<a href>`、meta refresh、内联 script/JSON 中
  *    JSON 转义的 `\/` 直链，必要时跟随同域「下载/安卓」子页面）。
  * 2. **下载前信息缺失适配**：下载前拿不到包名/版本/签名时，返回 [AppUpdate.metadataPending] = true 的条目，
  *    包名用 `official.<host>` 占位，版本留空由 UI 显示「待下载识别」；下载完成后由安装流程用
@@ -89,6 +93,19 @@ class OfficialSiteRepository(
 			"https://cache.wuji.qq.com/x/api/wuji_cache/object?appid=vqqcom&schemaid=downloadpage_config" +
 				"&schemakey=5dbbd3491a7342ad9bd2ed9bc098484a&filter=isShow%3Dtrue"
 		private const val NETEASE_MUSIC_API_URL = "https://music.163.com/api/android/download/latest2"
+		private const val DOUYIN_ARM64_URL = "https://ugapk.com/mGFG"
+		private const val DOUYIN_ARM32_URL = "https://s.toutiao.com/UsMYE/"
+		private const val MEITUAN_ENTRY_URL = "https://dd.meituan.com/appupdate/download/simple/group/"
+		private const val AMAP_RELEASE_URL =
+			"https://mapdownload.autonavi.com/apps/apps/amap-official/amap-official/mobile_and.json"
+		private const val COOLAPK_FALLBACK_URL =
+			"https://dl.coolapk.com/down?pn=com.coolapk.market&id=NDU5OQ&h=46bb9d98&from=from-web"
+		private const val TONGYI_CONFIG_URL = "https://api.tongyi.com/qianwen/qrCodeConfig"
+		private const val YUANBAO_APK_URL =
+			"https://cdn-hybrid-prod.hunyuan.tencent.com/Android/business/yuanbao-release-prod-signed-5040.apk"
+		private const val TIM_APK_URL = "https://sqdd.myapp.com/myapp/qqteam/tim/down/tim.apk"
+		private const val DEEPSEEK_APK_URL = "https://download.deepseek.com/apk/deepseek.apk"
+		private const val TAOBAO_APK_URL = "https://download.alicdn.com/wireless/taobao4android/latest/702757.apk"
 	}
 
 	private data class CacheEntry(val download: OfficialDownload, val at: Long)
@@ -355,6 +372,14 @@ class OfficialSiteRepository(
 			OfficialAdapters.QQ -> resolveQqCandidates(site)
 			OfficialAdapters.TENCENT_VIDEO -> resolveTencentVideoCandidates(site)
 			OfficialAdapters.NETEASE_MUSIC -> resolveNeteaseMusicCandidates(site)
+			OfficialAdapters.DOUYIN -> resolveDouyinCandidates(site)
+			OfficialAdapters.MEITUAN -> resolveMeituanCandidates(site)
+			OfficialAdapters.AMAP -> resolveAmapCandidates(site)
+			OfficialAdapters.TIM -> resolveTimCandidates(site)
+			OfficialAdapters.TONGYI -> resolveTongyiCandidates(site)
+			OfficialAdapters.YUANBAO -> resolveYuanbaoCandidates(site)
+			OfficialAdapters.DEEPSEEK -> resolveDeepSeekCandidates(site)
+			OfficialAdapters.TAOBAO -> resolveTaobaoCandidates(site)
 			else -> emptyList()
 		}
 		if (apiPool.isNotEmpty()) return materialize(site, apiPool)
@@ -378,6 +403,7 @@ class OfficialSiteRepository(
 			OfficialAdapters.DOUYU -> resolveDouyuCandidates(html, page.finalUrl)
 			OfficialAdapters.WPS -> resolveWpsCandidates(html, page.finalUrl)
 			OfficialAdapters.XUNLEI -> resolveXunleiCandidates(html, page.finalUrl)
+			OfficialAdapters.COOLAPK -> resolveCoolapkCandidates(html, page.finalUrl)
 			else -> extractGenericCandidates(html, page.finalUrl)
 		}
 		if (pool.isEmpty() && adapter != OfficialAdapters.GENERIC) {
@@ -618,6 +644,83 @@ class OfficialSiteRepository(
 			RawCandidate(url, pageUrl, fileName, "", 0L, score)
 		}.sortedByDescending { it.score }
 
+	/** 抖音官网：下载页脚本给出 arm64 / arm32 两条短链，短链会 302 到当前最新版本 APK。 */
+	private fun resolveDouyinCandidates(site: OfficialSite): List<RawCandidate> {
+		val link = if (arm64Device) DOUYIN_ARM64_URL else DOUYIN_ARM32_URL
+		return listOf(RawCandidate(link, site.url, "", "", 0L, 95))
+	}
+
+	/** 美团官网：下载入口按 ABI 走 group/64 或 group/32，最终 302 到 v.meituan.net 的当前版本包。 */
+	private fun resolveMeituanCandidates(site: OfficialSite): List<RawCandidate> {
+		val group = if (arm64Device) "64" else "32"
+		val link = "$MEITUAN_ENTRY_URL$group?channel=waputm_seoapp&subchannel="
+		return listOf(RawCandidate(link, site.url, "meituan.apk", "", 0L, 95))
+	}
+
+	/** 高德地图官网：JSONP 配置里的 release 字段（正式版，忽略 patch 尝鲜版），按 ABI 选 url / url32。 */
+	private fun resolveAmapCandidates(site: OfficialSite): List<RawCandidate> {
+		val body = fetchText(AMAP_RELEASE_URL, site.url) ?: return emptyList()
+		val json = body.trim()
+			.removePrefix("getData(")
+			.let { if (it.endsWith(")")) it.dropLast(1) else it }
+		val root = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull() ?: return emptyList()
+		val android = runCatching { root.getAsJsonObject("Android") }.getOrNull() ?: return emptyList()
+		val release = runCatching { android.getAsJsonObject("release") }.getOrNull() ?: return emptyList()
+		fun field(name: String): String =
+			release.get(name)?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+		val primary = field(if (arm64Device) "url" else "url32")
+		val fallback = field(if (arm64Device) "url32" else "url")
+		val link = upgradeToHttps(primary.ifBlank { fallback })
+		if (!link.startsWith("https://", true)) return emptyList()
+		val fileName = fileNameFromUrl(link)
+		val version = Regex("(?i)Amap_V(\\d+(?:\\.\\d+){2,3})_")
+			.find(fileName)?.groupValues?.get(1).orEmpty().ifBlank { field("version") }
+		return listOf(RawCandidate(link, site.url, fileName, version, 0L, 98))
+	}
+
+	/** 酷安官网：首页 a.web-download-android 指向动态下载入口，会 302 到带版本号和 versionCode 的 CDN 文件名。 */
+	private fun resolveCoolapkCandidates(html: String, pageUrl: String): List<RawCandidate> {
+		val doc = runCatching { Jsoup.parse(html, pageUrl) }.getOrNull()
+		val fromDom = doc?.selectFirst("a.web-download-android[href]")?.attr("href")?.trim().orEmpty()
+			.ifBlank { doc?.selectFirst("a[href*=dl.coolapk.com]")?.attr("href")?.trim().orEmpty() }
+		val fromRegex = Regex("https?://dl\\.coolapk\\.com/down\\?[^\"'\\s<>]+")
+			.find(html)?.value.orEmpty()
+		val href = fromDom.ifBlank { fromRegex }.ifBlank { COOLAPK_FALLBACK_URL }
+		val abs = resolveUrl(pageUrl, href) ?: return emptyList()
+		return listOf(RawCandidate(abs, pageUrl, "", "", 0L, 100))
+	}
+
+	/** 通义官网：POST qrCodeConfig 接口取 data.android.downloadUrl（阿里云 CDN 直链，升级为 https）。 */
+	private fun resolveTongyiCandidates(site: OfficialSite): List<RawCandidate> {
+		val body = fetchTextPost(TONGYI_CONFIG_URL, site.url) ?: return emptyList()
+		val root = runCatching { JsonParser.parseString(body).asJsonObject }.getOrNull() ?: return emptyList()
+		val data = runCatching { root.getAsJsonObject("data") }.getOrNull() ?: return emptyList()
+		val android = runCatching { data.getAsJsonObject("android") }.getOrNull() ?: return emptyList()
+		val link = upgradeToHttps(android.get("downloadUrl")?.takeIf { !it.isJsonNull }?.asString.orEmpty())
+		if (!link.startsWith("https://", true)) return emptyList()
+		val fileName = fileNameFromUrl(link)
+		return listOf(RawCandidate(link, site.url, fileName, "", 0L, 95))
+	}
+
+	/** 腾讯元宝：官网下载页默认 Android 渠道 5040，CDN 路径固定、内容随发布更新。 */
+	private fun resolveYuanbaoCandidates(site: OfficialSite): List<RawCandidate> =
+		listOf(RawCandidate(YUANBAO_APK_URL, site.url, "yuanbao.apk", "", 0L, 95))
+
+	/** TIM 官网：腾讯应用分发 CDN 上的官方直链（im.qq.com/tim 实际复用 QQ 页面，不能拿 QQ 配置代替）。 */
+	private fun resolveTimCandidates(site: OfficialSite): List<RawCandidate> =
+		listOf(RawCandidate(TIM_APK_URL, site.url, "tim.apk", "", 0L, 95))
+
+	/** DeepSeek 官网：download.deepseek.com/apk/deepseek.apk 为官方直链。 */
+	private fun resolveDeepSeekCandidates(site: OfficialSite): List<RawCandidate> =
+		listOf(RawCandidate(DEEPSEEK_APK_URL, site.url, "deepseek.apk", "", 0L, 95))
+
+	/** 淘宝官网：阿里 CDN 的 taobao4android/latest 稳定直链（文件名是渠道编号，版本由下载后 APK 元数据识别）。 */
+	private fun resolveTaobaoCandidates(site: OfficialSite): List<RawCandidate> =
+		listOf(RawCandidate(TAOBAO_APK_URL, site.url, "702757.apk", "", 0L, 95))
+
+	private fun upgradeToHttps(url: String): String =
+		if (url.startsWith("http://", ignoreCase = true)) "https://" + url.substring(7) else url
+
 	private fun extractGenericCandidates(html: String, pageUrl: String): List<RawCandidate> =
 		extractAllApkUrls(html, pageUrl).mapNotNull { url ->
 			val fileName = fileNameFromUrl(url)
@@ -781,6 +884,33 @@ class OfficialSiteRepository(
 		}
 	}
 
+	/** 以空 JSON 体发起 POST 请求并读取文本（通义下载配置接口等）。 */
+	private fun fetchTextPost(
+		url: String,
+		referer: String = "",
+		body: String = "{}",
+		maxBytes: Long = MAX_TEXT_BYTES
+	): String? {
+		val builder = Request.Builder()
+			.url(url)
+			.cacheControl(CacheControl.FORCE_NETWORK)
+			.post(body.toRequestBody("application/json".toMediaType()))
+			.header("Accept", "application/json,*/*;q=0.8")
+			.header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+		if (referer.isNotBlank()) builder.header("Referer", referer)
+		val call = client.newCall(builder.build())
+		call.timeout().timeout(12, TimeUnit.SECONDS)
+		call.execute().use { response ->
+			if (!response.isSuccessful) return null
+			val responseBody = response.body ?: return null
+			val length = responseBody.contentLength()
+			if (length > maxBytes) return null
+			val (text, oversize) = responseBody.readTextCapped(maxBytes)
+			if (oversize) return null
+			return text
+		}
+	}
+
 	/**
 	 * 最多读取 [maxBytes] 字节并按响应字符集解码，返回「文本（超长时截断到上限）」与「是否超出上限」。
 	 *
@@ -840,16 +970,43 @@ class OfficialSiteRepository(
 		for (raw in sorted.take(6)) {
 			val referer = raw.referer.ifBlank { site.url }
 			val probe = runCatching { probeApk(raw.url, referer) }.getOrNull() ?: continue
-			val fileName = raw.fileName.ifBlank { probe.fileName.ifBlank { fileNameFromUrl(probe.finalUrl) } }
+			var fileName = raw.fileName.ifBlank { probe.fileName.ifBlank { fileNameFromUrl(probe.finalUrl) } }
 			val adapter = adapterFor(site)
+			var versionCode = raw.versionCode
+			when (adapter) {
+				OfficialAdapters.MEITUAN -> {
+					val apkSegment = runCatching { URI(probe.finalUrl).path.orEmpty() }.getOrDefault("")
+						.split('/').firstOrNull { it.endsWith(".apk", ignoreCase = true) }
+					if (!apkSegment.isNullOrBlank()) fileName = apkSegment
+					val code = Regex("(?i)/group-(\\d+)__").find(probe.finalUrl)?.groupValues?.get(1)?.toLongOrNull()
+						?: Regex("(?i)^group-(\\d+)__").find(apkSegment.orEmpty())?.groupValues?.get(1)?.toLongOrNull()
+						?: 0L
+					if (code > 0L) versionCode = code
+				}
+				OfficialAdapters.DOUYIN -> {
+					if (versionCode <= 0L) {
+						versionCode = Regex("(?i)_v\\d+_(\\d+)_").find(fileName)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+					}
+				}
+				OfficialAdapters.COOLAPK -> {
+					val match = Regex("(?i)CoolApk-(\\d+(?:\\.\\d+)+)-(\\d+)-").find(fileName)
+					if (match != null) {
+						versionCode = match.groupValues[2].toLongOrNull() ?: versionCode
+					}
+				}
+			}
 			var version = raw.version.ifBlank { probe.version.ifBlank { extractVersionFromName(fileName) } }
+			if (version.isBlank() && adapter == OfficialAdapters.MEITUAN) {
+				version = formatMeituanVersion(versionCode)
+			}
 			if (version.isBlank() && adapter == OfficialAdapters.BAIDU_MAP) {
 				version = Regex("(?i)/AndroidPhone/([0-9.]+)/").find(probe.finalUrl)?.groupValues?.get(1).orEmpty()
 			}
-			// 签名跳转类链接（QQ 音乐 / 百度地图 / 爱奇艺）优先保留原始入口，下载时由 CDN 重新签发，
-			// 避免探测阶段拿到的带 auth_key/sign 参数的地址在稍后下载时过期。
+			// 签名跳转/短链类入口（QQ 音乐 / 百度地图 / 爱奇艺 / 抖音 / 美团 / 酷安）优先保留原始入口，
+			// 下载时由服务端重新签发或跳转到最新包，避免探测阶段拿到的带签名参数地址稍后过期。
 			val downloadUrl = when (adapter) {
-				OfficialAdapters.QQ_MUSIC, OfficialAdapters.BAIDU_MAP, OfficialAdapters.IQIYI -> raw.url
+				OfficialAdapters.QQ_MUSIC, OfficialAdapters.BAIDU_MAP, OfficialAdapters.IQIYI,
+				OfficialAdapters.DOUYIN, OfficialAdapters.MEITUAN, OfficialAdapters.COOLAPK -> raw.url
 				else -> probe.finalUrl
 			}
 			return OfficialDownload(
@@ -857,7 +1014,7 @@ class OfficialSiteRepository(
 				referer = referer,
 				fileName = fileName,
 				version = version,
-				versionCode = raw.versionCode,
+				versionCode = versionCode,
 				size = probe.size,
 				score = raw.score
 			)
@@ -945,10 +1102,20 @@ class OfficialSiteRepository(
 		return runCatching { URLDecoder.decode(path.replace("+", "%2B"), "UTF-8") }.getOrDefault(path)
 	}
 
-	private val versionInName = Regex("(?i)(?:^|[^a-z0-9])v?(\\d{1,2}\\.\\d{1,3}(?:\\.\\d{1,3}){0,2})(?:[^0-9]|$)")
+	private val versionInName = Regex("(?i)(?:^|[^a-z0-9])v?(\\d{1,2}(?:\\.\\d{1,4}){1,3})(?:[^0-9]|$)")
 
 	private fun extractVersionFromName(name: String): String {
 		val stem = name.replace(Regex("(?i)\\.(apk|xapk|apks)$"), "")
 		return versionInName.find(stem)?.groupValues?.get(1)?.trim('.') ?: ""
+	}
+
+	/** 美团 versionCode 为 10 位数字：12 0071 0402 -> 12.71.402。 */
+	private fun formatMeituanVersion(code: Long): String {
+		val digits = code.toString()
+		if (digits.length != 10) return ""
+		val major = digits.substring(0, 2)
+		val minor = digits.substring(2, 6).trimStart('0').ifEmpty { "0" }
+		val patch = digits.substring(6).trimStart('0').ifEmpty { "0" }
+		return "$major.$minor.$patch"
 	}
 }

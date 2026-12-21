@@ -191,9 +191,20 @@ private fun rememberBannerTexts(state: ActiveInstallState, animatedFraction: Flo
 	val phase = state.phase
 	val fraction = state.fraction
 	val percent = fraction?.let { (animatedFraction * 100f).roundToInt().coerceIn(0, 100) }
-	val appName = state.appName.ifBlank { stringResource(R.string.install_banner_unknown_app) }
-	val versionLine = state.version.takeIf { it.isNotBlank() }?.let {
-		stringResource(R.string.download_card_updating_version, it)
+	val multi = state.isMultiApp
+	val appName = if (multi) {
+		stringResource(R.string.install_banner_multi_title, state.totalApps)
+	} else {
+		state.appName.ifBlank { stringResource(R.string.install_banner_unknown_app) }
+	}
+	val versionLine = if (multi) {
+		state.appName.takeIf { it.isNotBlank() }?.let {
+			stringResource(R.string.install_banner_current_app, it)
+		}
+	} else {
+		state.version.takeIf { it.isNotBlank() }?.let {
+			stringResource(R.string.download_card_updating_version, it)
+		}
 	}
 	val status = when (phase) {
 		InstallBannerPhase.PAUSED -> if (percent != null) {
@@ -202,7 +213,11 @@ private fun rememberBannerTexts(state: ActiveInstallState, animatedFraction: Flo
 			stringResource(R.string.install_banner_paused_unknown)
 		}
 
-		InstallBannerPhase.INSTALLING -> stringResource(R.string.download_card_hint_installing)
+		InstallBannerPhase.INSTALLING -> if (multi) {
+			stringResource(R.string.install_banner_multi_installing, state.completedApps, state.totalApps)
+		} else {
+			stringResource(R.string.download_card_hint_installing)
+		}
 
 		InstallBannerPhase.DOWNLOADING -> when {
 			fraction != null && percent != null -> stringResource(
@@ -643,7 +658,7 @@ private fun GlassDockInstallBanner(
 			state.completedApps,
 			state.totalApps
 		)
-		compactSecondary = texts.appName
+		compactSecondary = state.appName.ifBlank { texts.appName }
 	} else {
 		compactPrimary = texts.appName
 		compactSecondary = when {

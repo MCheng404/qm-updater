@@ -106,33 +106,33 @@ fun UiPage(
 	header: (@Composable () -> Unit)? = null,
 	content: @Composable (PaddingValues) -> Unit
 ) {
-	// 顶栏标题下方展示当前安装通道（Root / Shizuku / ADB，或权限丢失提醒），只显示一个；
-	// 外观设置可关闭。双前端悬浮顶栏共用各自的 subtitle 槽位。
-	val installBadge = LocalInstallBadgeText.current
-	val effectiveSubtitle = when {
-		installBadge.isNullOrBlank() -> subtitle
-		subtitle.isNullOrBlank() -> installBadge
-		else -> "$subtitle · $installBadge"
+	// 顶栏下方统一展示安装通道状态胶囊（Root / Shizuku / ADB 或权限提醒），
+	// 双前端共用 header 顶部同一套布局；原 subtitle 已经可以显示页面自己的说明文字。
+	val combinedHeader: @Composable () -> Unit = {
+		Column(Modifier.fillMaxWidth()) {
+			InstallBadgeHeader()
+			header?.invoke()
+		}
 	}
 	when (LocalUiFrontend.current) {
 		UiFrontend.MIUIX -> MiuixUiPage(
 			title = title,
-			subtitle = effectiveSubtitle,
+			subtitle = subtitle,
 			onBack = onBack,
 			actions = actions,
 			modifier = modifier,
-			header = header,
+			header = combinedHeader,
 			content = content
 		)
 
 		UiFrontend.LIQUID_GLASS -> GlassUiPage(
 			title = title,
-			subtitle = effectiveSubtitle,
+			subtitle = subtitle,
 			onBack = onBack,
 			actions = actions,
 			modifier = modifier,
 			listState = listState,
-			header = header,
+			header = combinedHeader,
 			content = content
 		)
 	}

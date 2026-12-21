@@ -1,6 +1,7 @@
 package com.qm.updater.domain
 
 import com.qm.updater.data.ui.AppUpdate
+import com.qm.updater.data.ui.Link
 import com.qm.updater.util.filterVersionTag
 import io.github.g00fy2.versioncompare.Version
 
@@ -70,4 +71,19 @@ object AppGrouping {
                 group.first().name.ifEmpty { group.first().packageName }
             }
         )
+
+    /**
+     * 「一键更新全部应用」要处理的条目（每个应用最多一个）。
+     *
+     * - 同一应用的多个来源必须归并：之前直接按平铺列表全部安装，会在同一包名上
+     *   并行启动多个来源的安装任务，既重复计数又可能互相覆盖安装；
+     * - 正在安装/暂停的组直接跳过，避免与用户手动触发的任务抢同一个包；
+     * - 推荐来源链接为空时，顺延选择同组里下一个可直接下载的来源；
+     *   整组都没有可用链接时跳过（例如源解析失败）。
+     */
+    fun oneClickTargets(updates: List<AppUpdate>): List<AppUpdate> =
+        group(updates).mapNotNull { candidates ->
+            if (candidates.any { it.isInstalling }) return@mapNotNull null
+            candidates.firstOrNull { it.link !is Link.Empty }
+        }
 }

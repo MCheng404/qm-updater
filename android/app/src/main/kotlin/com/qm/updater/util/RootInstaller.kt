@@ -7,6 +7,8 @@ import com.qm.updater.application.App
 import com.qm.updater.util.RootShell.quote
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -28,6 +30,15 @@ object RootInstaller {
     private val SESSION_ID = Regex("""\[(\d+)\]""")
 
     private const val STAGING_DIR = "/data/local/tmp"
+
+    /**
+     * 全局串行化静默安装（Root / Shizuku / 自研 ADB 三条通道共用）。
+     *
+     * 多应用并行下载时，各应用下载完成后会同时进入安装阶段；如果两个 pm install
+     * 同时跑，会互相抢占 installd 会话与 /data/local/tmp 暂存槽位，表现为随机失败。
+     * 只锁安装阶段：下载、解包等耗时步骤仍在锁外并行执行。
+     */
+    private val installLock = Mutex()
 
     data class Result(val success: Boolean, val message: String = "")
 
@@ -144,7 +155,8 @@ object RootInstaller {
         if (invalid != null) return Result(false, App.instance.getString(R.string.install_error_apk_missing, invalid.name))
 
         val staged = apks.map { "$STAGING_DIR/qm-${randomUUID()}.apk" }
-        return try {
+        return installLock.withLock {
+        try {
             withContext(Dispatchers.IO) {
                 // 1) 暂存到 system_server 可读的公共目录：
                 //    root/Shizuku 用 cp，自研 ADB 用 sync 推送（stageFiles 非空时走后者）
@@ -217,6 +229,7 @@ object RootInstaller {
             // 所有调用方（InstallViewModel / McpBridgeImpl / SessionInstaller.installXapk）都自己在
             // finally 里清理；这里再删一次会把「命中缓存」路径下的缓存文件一起删掉，
             // 导致安装包缓存功能在静默安装通道下完全失效（装一次缓存就没了，失败还要重下）。
+        }
         }
     }
 

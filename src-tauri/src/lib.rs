@@ -57,7 +57,7 @@ async fn detect_env() -> Result<EnvStatus, String> {
             npm: util::cmd_exists("npm"),
             winget: util::cmd_exists("winget"),
             pip: util::cmd_exists("pip"),
-            openclaw: util::cmd_exists("openclaw"),
+            agents: sources::agent::detect_agents(),
             is_admin: util::is_admin(),
             node_version,
             node_ok,
@@ -90,6 +90,7 @@ async fn check_updates(app: AppHandle) -> Result<Vec<UpdateItem>, String> {
     let state = app.state::<RuntimeState>();
     state.inner().cancel.reset();
     let token = state.inner().cancel.clone();
+    sources::reset_check_cache();
     tauri::async_runtime::spawn_blocking(move || {
         // 各源并行探测：各自拉起独立子进程，串行会互相等待
         let handles: Vec<_> = all_sources()
@@ -143,11 +144,14 @@ fn check_one(
 
     let (tx, rx) = mpsc::channel::<Vec<UpdateItem>>();
     let label = source.source();
-    let tok = token.clone();
+    // 每个源使用独立子令牌：源级超时只终止自己，不会误伤并行中的其它源；
+    // 全局取消仍通过父令牌级联生效。
+    let tok = token.child();
+    let worker_tok = tok.clone();
     let app2 = app.clone();
     let inner = std::thread::spawn(move || {
         let logger = |level: &str, text: String| emit_log(&app2, level, text);
-        let items = source.check(&logger, &tok);
+        let items = source.check(&logger, &worker_tok);
         let _ = tx.send(items.clone());
         items
     });
@@ -157,12 +161,12 @@ fn check_one(
         match rx.recv_timeout(Duration::from_millis(250)) {
             Ok(items) => break items,
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                // 线程刚结束时继续排空通道；未结束且超过源级超时 → 取消并回收
+                // 线程刚结束时继续排空通道；未结束且超过源级超时 → 取消该源的子令牌并回收
                 if inner.is_finished() {
                     continue;
                 }
                 if Instant::now() > deadline {
-                    token.cancel();
+                    tok.cancel();
                     break reap_source(inner, &app);
                 }
             }
@@ -224,8 +228,13 @@ async fn start_update(app: AppHandle, items: Vec<UpdateItem>) -> Result<Vec<Item
 
         let total = items.len();
         let mut results: Vec<ItemResult> = Vec::new();
+        let mut cancelled = false;
 
         for (i, item) in items.iter().enumerate() {
+            if token.is_cancelled() {
+                cancelled = true;
+                break;
+            }
             let _ = handle.emit(
                 "update-progress",
                 Progress {
@@ -238,6 +247,18 @@ async fn start_update(app: AppHandle, items: Vec<UpdateItem>) -> Result<Vec<Item
             );
 
             let ok = source_for(item.source).update(item, log, &token);
+            if token.is_cancelled() {
+                // 用户取消：当前项若已成功仍记录成功；未完成的项保留在列表里，不标记为失败
+                if ok {
+                    results.push(ItemResult {
+                        id: item.id.clone(),
+                        name: item.name.clone(),
+                        ok: true,
+                    });
+                }
+                cancelled = true;
+                break;
+            }
 
             results.push(ItemResult {
                 id: item.id.clone(),
@@ -246,16 +267,29 @@ async fn start_update(app: AppHandle, items: Vec<UpdateItem>) -> Result<Vec<Item
             });
         }
 
-        let _ = handle.emit(
-            "update-progress",
-            Progress {
-                done: total,
-                total,
-                current_id: String::new(),
-                current_name: String::new(),
-                status: "done".to_string(),
-            },
-        );
+        if cancelled {
+            let _ = handle.emit(
+                "update-progress",
+                Progress {
+                    done: results.len(),
+                    total,
+                    current_id: String::new(),
+                    current_name: String::new(),
+                    status: "cancelled".to_string(),
+                },
+            );
+        } else {
+            let _ = handle.emit(
+                "update-progress",
+                Progress {
+                    done: total,
+                    total,
+                    current_id: String::new(),
+                    current_name: String::new(),
+                    status: "done".to_string(),
+                },
+            );
+        }
 
         results
     })

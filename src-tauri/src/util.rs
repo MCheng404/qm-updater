@@ -18,12 +18,24 @@ pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[derive(Clone, Default)]
 pub struct CancelToken {
     inner: Arc<AtomicBool>,
+    /// 父级令牌：取消父级（全局任务取消）会级联取消本令牌；
+    /// 取消本令牌不会影响父级或兄弟令牌（用于单个源超时隔离）。
+    parent: Option<Arc<AtomicBool>>,
 }
 
 impl CancelToken {
     pub fn new() -> Self {
         Self {
             inner: Arc::new(AtomicBool::new(false)),
+            parent: None,
+        }
+    }
+
+    /// 创建子令牌：继承父级取消状态，但自身取消不会波及父级。
+    pub fn child(&self) -> Self {
+        Self {
+            inner: Arc::new(AtomicBool::new(false)),
+            parent: Some(self.inner.clone()),
         }
     }
 
@@ -34,12 +46,19 @@ impl CancelToken {
 
     pub fn is_cancelled(&self) -> bool {
         self.inner.load(AtomicOrdering::SeqCst)
+            || self
+                .parent
+                .as_ref()
+                .is_some_and(|p| p.load(AtomicOrdering::SeqCst))
     }
 
     /// 复位取消：新一轮检查 / 更新开始前调用，避免上一次取消状态残留，
     /// 导致后续任务一启动就被判定为已取消。
     pub fn reset(&self) {
         self.inner.store(false, AtomicOrdering::SeqCst);
+        if let Some(parent) = &self.parent {
+            parent.store(false, AtomicOrdering::SeqCst);
+        }
     }
 }
 
@@ -871,6 +890,29 @@ mod tests {
         assert!(token.is_cancelled());
         token.reset();
         assert!(!token.is_cancelled(), "复位后不应再判定为已取消");
+    }
+
+    #[test]
+    fn cancel_token_child_inherits_parent_without_leaking_cancel() {
+        let parent = CancelToken::new();
+        let child_a = parent.child();
+        let child_b = parent.child();
+
+        // 单个源超时取消自己，不能把兄弟源或全局令牌一起取消
+        child_a.cancel();
+        assert!(child_a.is_cancelled());
+        assert!(!parent.is_cancelled());
+        assert!(!child_b.is_cancelled());
+
+        // 全局取消必须级联到所有子令牌
+        parent.cancel();
+        assert!(child_a.is_cancelled());
+        assert!(child_b.is_cancelled());
+        assert!(child_b.clone().is_cancelled());
+
+        parent.reset();
+        assert!(!parent.is_cancelled());
+        assert!(!child_b.is_cancelled(), "全局复位后子令牌应恢复可用");
     }
 
     #[test]

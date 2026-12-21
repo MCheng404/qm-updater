@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -73,6 +74,7 @@ fun WirelessAdbPage(vm: SettingsViewModel, onBack: () -> Unit) {
     @Suppress("UNUSED_VARIABLE")
     val unusedVm = vm
     val context = LocalContext.current
+    val resources = LocalResources.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val colors = frontendColors()
     val scope = rememberCoroutineScope()
@@ -313,11 +315,11 @@ fun WirelessAdbPage(vm: SettingsViewModel, onBack: () -> Unit) {
                                     val result = AdbManager.pair(context, pairHost, port, pairCode)
                                     busy = false
                                     if (result.success) {
-                                        status = context.getString(R.string.wireless_adb_pair_success)
+                                        status = resources.getString(R.string.wireless_adb_pair_success)
                                         // 配对完成后重新启动一次发现，尽快拿到连接端口
                                         discoverNonce++
                                     } else {
-                                        status = context.getString(R.string.wireless_adb_pair_fail, result.error)
+                                        status = resources.getString(R.string.wireless_adb_pair_fail, result.error)
                                     }
                                 }
                             }

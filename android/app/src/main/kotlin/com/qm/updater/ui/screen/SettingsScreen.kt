@@ -175,7 +175,21 @@ fun SettingsScreen(
 					UiArrowRow(
 						title = stringResource(R.string.settings_alarm),
 						summary = if (s.enableAlarm) {
-							stringResource(R.string.alarm_on_summary, s.alarmHour)
+							val frequency = stringResource(
+								when (s.alarmFrequency) {
+									0 -> R.string.settings_alarm_daily
+									1 -> R.string.settings_alarm_3day
+									else -> R.string.settings_alarm_weekly
+								}
+							)
+							val action = stringResource(
+								when (s.alarmAction) {
+									0 -> R.string.alarm_action_notify
+									1 -> R.string.alarm_action_download
+									else -> R.string.alarm_action_install
+								}
+							)
+							stringResource(R.string.alarm_on_summary_action, s.alarmHour, action, frequency)
 						} else {
 							stringResource(R.string.alarm_off_summary)
 						},

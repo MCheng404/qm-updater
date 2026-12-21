@@ -1,10 +1,12 @@
 package com.qm.updater.util
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Notification
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -63,21 +65,19 @@ class InstallForegroundService : Service() {
 		private const val NOTIF_ID = 2001
 	}
 
-	private val activeIds = Collections.synchronizedSet(LinkedHashSet<Int>())
+	private data class TaskState(
+		val name: String = "",
+		val written: Long = 0L,
+		val total: Long = -1L
+	)
+
+	/** 并行下载多应用时按 id 跟踪每个任务，汇总成一条聚合进度通知。 */
+	private val activeTasks = Collections.synchronizedMap(LinkedHashMap<Int, TaskState>())
 
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 	@Volatile
 	private var foregroundStarted: Boolean = false
-
-	@Volatile
-	private var lastName: String = ""
-
-	@Volatile
-	private var lastWritten: Long = 0L
-
-	@Volatile
-	private var lastTotal: Long = -1L
 
 	override fun onCreate() {
 		super.onCreate()
@@ -86,9 +86,11 @@ class InstallForegroundService : Service() {
 		scope.launch {
 			InstallProgressBus.flow().collectLatest { progress ->
 				if (progress == null) return@collectLatest
-				if (!activeIds.contains(progress.id)) return@collectLatest
-				lastWritten = progress.written
-				lastTotal = progress.total
+				val current = activeTasks[progress.id] ?: return@collectLatest
+				activeTasks[progress.id] = current.copy(
+					written = progress.written,
+					total = progress.total
+				)
 				notify(buildNotification())
 			}
 		}
@@ -101,25 +103,25 @@ class InstallForegroundService : Service() {
 		val id = intent?.getIntExtra(EXTRA_ID, 0) ?: 0
 		when (intent?.action) {
 			ACTION_START -> {
-				activeIds.add(id)
-				lastName = intent.getStringExtra(EXTRA_NAME).orEmpty()
-				lastWritten = 0L
-				lastTotal = -1L
+				val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
+				activeTasks[id] = TaskState(name = name)
 				if (entered) notify(buildNotification())
 			}
 
 			ACTION_PROGRESS -> {
 				// 兼容旧路径（进度现在走 InstallProgressBus），仍然保证前台身份不丢。
-				activeIds.add(id)
-				lastWritten = intent.getLongExtra(EXTRA_WRITTEN, 0L)
-				lastTotal = intent.getLongExtra(EXTRA_TOTAL, -1L)
+				val current = activeTasks[id] ?: TaskState()
+				activeTasks[id] = current.copy(
+					written = intent.getLongExtra(EXTRA_WRITTEN, 0L),
+					total = intent.getLongExtra(EXTRA_TOTAL, -1L)
+				)
 				if (entered) notify(buildNotification())
 			}
 
 			ACTION_STOP -> {
-				activeIds.remove(id)
+				activeTasks.remove(id)
 				InstallProgressBus.clear(id)
-				if (activeIds.isEmpty()) {
+				if (activeTasks.isEmpty()) {
 					stopSelfAndRemoveNotification()
 				} else if (entered) {
 					notify(buildNotification())
@@ -129,7 +131,7 @@ class InstallForegroundService : Service() {
 			else -> {
 				// null / 未知 action（系统重启服务等）：没有可跟踪的任务，直接收尾。
 				// 前台身份已经在上面拿过，不会再触发「未按时进入前台」崩溃。
-				if (activeIds.isEmpty()) stopSelfAndRemoveNotification()
+				if (activeTasks.isEmpty()) stopSelfAndRemoveNotification()
 			}
 		}
 		return START_NOT_STICKY
@@ -152,11 +154,16 @@ class InstallForegroundService : Service() {
 			return false
 		}
 		val ok = runCatching {
+			val foregroundType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+				ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+			} else {
+				0
+			}
 			ServiceCompat.startForeground(
 				this,
 				NOTIF_ID,
 				notification,
-				ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+				foregroundType
 			)
 		}.onFailure { Log.w(TAG, "startForeground 失败（后台启动被拒或 ROM 限制），本次不再保活", it) }
 			.isSuccess
@@ -185,15 +192,22 @@ class InstallForegroundService : Service() {
 
 	private fun buildNotification(): Notification {
 		val channelId = getString(R.string.notification_channel_id)
-		val pct = if (lastTotal > 0) {
-			((lastWritten * 100) / lastTotal).coerceIn(0L, 100L).toInt()
+		val tasks = synchronized(activeTasks) { activeTasks.map { it.key to it.value } }
+		val multi = tasks.size > 1
+		// 多应用时汇总所有已知总量任务的字节进度，完全未知时走不定进度条
+		val known = tasks.map { it.second }.filter { it.total > 0L }
+		val sumTotal = known.sumOf { it.total }
+		val sumWritten = known.sumOf { it.written.coerceIn(0L, it.total) }
+		val pct = if (sumTotal > 0L) {
+			((sumWritten * 100) / sumTotal).coerceIn(0L, 100L).toInt()
 		} else {
 			-1
 		}
-		val text = if (pct >= 0) {
-			getString(R.string.notification_progress_pct, lastName, pct)
-		} else {
-			getString(R.string.notification_progress_unknown, lastName)
+		val current = tasks.lastOrNull()?.second ?: TaskState()
+		val text = when {
+			multi -> getString(R.string.notification_multi_progress, tasks.size, current.name)
+			pct >= 0 -> getString(R.string.notification_progress_pct, current.name, pct)
+			else -> getString(R.string.notification_progress_unknown, current.name)
 		}
 		return NotificationCompat.Builder(this, channelId)
 			.setSmallIcon(R.drawable.ic_install)
@@ -203,12 +217,15 @@ class InstallForegroundService : Service() {
 			.setOnlyAlertOnce(true)
 			.setOngoing(true)
 			.apply {
-				if (lastTotal > 0) setProgress(100, pct, false) else setProgress(0, 0, true)
+				if (sumTotal > 0L) setProgress(100, pct, false) else setProgress(0, 0, true)
 			}
 			.build()
 	}
 
 	private fun notify(notification: Notification) {
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+			checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+		) return
 		runCatching { NotificationManagerCompat.from(this).notify(NOTIF_ID, notification) }
 			.onFailure { Log.w(TAG, "更新前台通知失败", it) }
 	}
@@ -228,7 +245,7 @@ class InstallForegroundService : Service() {
 
 	override fun onDestroy() {
 		scope.cancel()
-		activeIds.clear()
+		activeTasks.clear()
 		foregroundStarted = false
 		super.onDestroy()
 	}

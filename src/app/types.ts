@@ -1,6 +1,6 @@
 /** 前后端共享的接口定义（与 Rust 侧 serde 结构一一对应） */
 
-export type SourceKind = 'npm' | 'winget' | 'pip' | 'openclaw';
+export type SourceKind = 'agent' | 'npm' | 'winget' | 'pip';
 
 export interface UpdateItem {
   id: string;
@@ -18,7 +18,8 @@ export interface EnvStatus {
   npm: boolean;
   winget: boolean;
   pip: boolean;
-  openclaw: boolean;
+  /** 各 Agent 平台 CLI 是否在 PATH 上（openclaw / t3 / workbuddy / claude / ...） */
+  agents: Record<string, boolean>;
   isAdmin: boolean;
   /** 当前 PATH 上 node 的版本（形如 "26.4.0"），没装为 null */
   nodeVersion: string | null;

@@ -1,5 +1,5 @@
+pub mod agent;
 pub mod npm;
-pub mod openclaw;
 pub mod pip;
 pub mod winget;
 
@@ -25,11 +25,16 @@ pub trait UpdateSource {
 /// 全部已知更新源（检查时并行调度）
 pub fn all_sources() -> Vec<Box<dyn UpdateSource + Send>> {
     vec![
+        Box::new(agent::AgentSource),
         Box::new(winget::WingetSource),
         Box::new(npm::NpmSource),
         Box::new(pip::PipSource),
-        Box::new(openclaw::OpenclawSource),
     ]
+}
+
+/// 新一轮检查开始前清空跨源共享缓存（当前为 winget 升级列表）
+pub fn reset_check_cache() {
+    winget::reset_cache();
 }
 
 /// 按来源类型分发到唯一负责的源实现（更新时用）
@@ -38,7 +43,7 @@ pub fn source_for(source: Source) -> Box<dyn UpdateSource + Send> {
         Source::Winget => Box::new(winget::WingetSource),
         Source::Npm => Box::new(npm::NpmSource),
         Source::Pip => Box::new(pip::PipSource),
-        Source::Openclaw => Box::new(openclaw::OpenclawSource),
+        Source::Agent => Box::new(agent::AgentSource),
     }
 }
 

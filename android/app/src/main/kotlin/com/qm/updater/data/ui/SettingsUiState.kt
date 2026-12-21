@@ -87,6 +87,10 @@ data class SettingsSnapshot(
 	val installBannerPosition: Int = 0,
 	/** 更新卡片中的来源列表是否始终展开（默认折叠为展开按钮）。 */
 	val updateSourcesAlwaysExpanded: Boolean = false,
+	/** 更新页显示「一键更新全部应用」入口（默认开启）。 */
+	val updateAllButtonEnabled: Boolean = true,
+	/** 一键更新按钮位置：0 = 列表顶部（默认），1 = 右下角悬浮，2 = 顶栏右侧。 */
+	val updateAllButtonPosition: Int = 0,
 	/** 顶栏显示当前安装通道标识（Root / Shizuku / ADB，权限丢失时显示提醒）。 */
 	val showInstallBadge: Boolean = true,
 	/** 主界面左右滑动切换界面手势（默认开启）。 */
@@ -166,10 +170,19 @@ data class SettingsSnapshot(
 	/** 当前实际生效的保存位置（展示用）。 */
 	val apkCacheDirDisplay: String = "",
 
-	// 定时检查
+	// 定时检查 / 自动更新
 	val enableAlarm: Boolean = false,
 	val alarmHour: Int = 12,
 	val alarmFrequency: Int = 0,
+	val alarmAction: Int = 0,
+	val alarmWifiOnly: Boolean = true,
+	val alarmChargingOnly: Boolean = false,
+	val lastAlarmRunAt: Long = 0L,
+	val lastAlarmFound: Int = 0,
+	val lastAlarmDownloaded: Int = 0,
+	val lastAlarmInstalled: Int = 0,
+	val lastAlarmFailed: Int = 0,
+	val lastAlarmMessage: String = "",
 
 	// 国内网络
 	/** 安全干净 DNS：通过 DoH 加密解析域名，默认开启。 */

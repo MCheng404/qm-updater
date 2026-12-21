@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -111,6 +112,7 @@ import com.qm.updater.viewmodel.UpdatesViewModel
 import io.github.neoruaa.glasmio.scaffold.GlasmioNavigationScrollState
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioNavigationScrollState
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import top.yukonga.miuix.kmp.basic.SnackbarHostState as MiuixSnackbarHostState
@@ -225,25 +227,37 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 	val tabSwipeModifier = Modifier.pointerInput(settings.tabSwipeEnabled, onboardingActive, tabRoutes) {
 		if (!settings.tabSwipeEnabled || onboardingActive) return@pointerInput
 		val threshold = 64.dp.toPx()
+		// 快速轻扫时即使滑动距离不够，也按松手速度判定方向，手感更接近系统手势。
+		val flingVelocityThreshold = 420.dp.toPx()
+		val velocityTracker = VelocityTracker()
 		var dragTotal = 0f
 		detectHorizontalDragGestures(
-			onDragStart = { dragTotal = 0f },
-			onDragCancel = { dragTotal = 0f },
+			onDragStart = {
+				dragTotal = 0f
+				velocityTracker.resetTracking()
+			},
+			onDragCancel = {
+				dragTotal = 0f
+				velocityTracker.resetTracking()
+			},
 			onDragEnd = {
-				val currentRoute = navController.currentDestination?.route
-				val fromIndex = tabRoutes.indexOf(currentRoute)
+				val velocityX = velocityTracker.calculateVelocity().x
 				val step = when {
-					dragTotal <= -threshold -> 1
-					dragTotal >= threshold -> -1
+					abs(velocityX) >= flingVelocityThreshold -> if (velocityX < 0f) 1 else -1
+					abs(dragTotal) >= threshold -> if (dragTotal < 0f) 1 else -1
 					else -> 0
 				}
+				val currentRoute = navController.currentDestination?.route
+				val fromIndex = tabRoutes.indexOf(currentRoute)
 				val targetIndex = fromIndex + step
 				dragTotal = 0f
+				velocityTracker.resetTracking()
 				if (fromIndex >= 0 && targetIndex in tabRoutes.indices) {
 					mainViewModel.navigateTo(navController, tabRoutes[targetIndex])
 				}
 			},
 			onHorizontalDrag = { change, dragAmount ->
+				velocityTracker.addPosition(change.uptimeMillis, change.position)
 				change.consume()
 				dragTotal += dragAmount
 			}
@@ -376,7 +390,12 @@ fun MainScreen(mainViewModel: MainViewModel = koinViewModel()) {
 				ProvideInstallAccessBadgeText(
 					enabled = settings.showInstallBadge,
 					installMode = settings.installMode,
-					useShizuku = settings.useShizuku
+					useShizuku = settings.useShizuku,
+					onClick = {
+						if (navController.currentDestination?.route != SettingsRoute.INSTALL) {
+							navController.navigate(SettingsRoute.INSTALL)
+						}
+					}
 				) {
 					CompositionLocalProvider(
 						LocalPageScrollStateReporter provides scrollStateReporter
@@ -649,7 +668,14 @@ fun NavHost(
 		AppsScreen(appsViewModel, searchViewModel, appsSearchToken, appsSearchResetToken)
 	}
 	composable(Screen.Updates.route) {
-		UpdatesScreen(updatesViewModel, updatesSearchToken, sourcesAlwaysExpanded, updatesSearchResetToken)
+		UpdatesScreen(
+			viewModel = updatesViewModel,
+			searchToken = updatesSearchToken,
+			sourcesAlwaysExpanded = sourcesAlwaysExpanded,
+			resetToken = updatesSearchResetToken,
+			updateAllButtonEnabled = settings.updateAllButtonEnabled,
+			updateAllButtonPosition = settings.updateAllButtonPosition
+		)
 	}
 	composable(Screen.Settings.route) {
 		SettingsScreen(

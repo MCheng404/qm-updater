@@ -1,5 +1,6 @@
 package com.qm.updater.adb
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
@@ -98,7 +100,9 @@ class AdbPairingService : Service() {
                 setSound(null, null)
                 enableVibration(false)
                 setShowBadge(false)
-                setAllowBubbles(false)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    setAllowBubbles(false)
+                }
             }
             manager?.createNotificationChannel(channel)
         }
@@ -382,6 +386,9 @@ class AdbPairingService : Service() {
     }
 
     private fun notify(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
         runCatching { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification) }
             .onFailure { Log.w(TAG, "发送配对通知失败", it) }
     }

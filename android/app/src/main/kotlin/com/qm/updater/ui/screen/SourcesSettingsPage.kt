@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,7 +82,7 @@ import java.util.Locale
  * 更新来源。
  *
  * 开关按「国内 / 国外」分成两张卡，并单独提供「官网直链」管理区：
- * - 内置主动适配：微信、哔哩哔哩、QQ、QQ 音乐、网易云音乐、腾讯视频、爱奇艺、百度地图、支付宝、斗鱼、WPS、迅雷；
+ * - 内置主动适配：微信、哔哩哔哩、QQ、QQ 音乐、网易云音乐、腾讯视频、爱奇艺、百度地图、支付宝、斗鱼、WPS、迅雷、抖音、美团、高德、酷安、通义、元宝、TIM、DeepSeek、淘宝等；
  * - 自定义官网以独立卡片呈现（名称 / 官网地址 / 包名），删除走独立图标按钮避免误触；
  * - 添加表单使用独立卡片 + 主按钮 + 错误提示，通用解析器会自动查找页面中的 APK 直链，
  *   下载完成后再由安装流程回填真实的包名、版本与签名。
@@ -211,7 +212,7 @@ fun SourcesSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 			if (s.usePlay) {
 				item(key = "play-settings") {
 					val codes = PlayRegions.selectableCodes
-					val displayLocale = Locale.getDefault()
+					val displayLocale = LocalConfiguration.current.locales[0]
 					val autoLabel = stringResource(R.string.play_region_auto)
 					val labels = codes.map { code ->
 						if (code.isEmpty()) autoLabel else PlayRegions.countryName(code, displayLocale)

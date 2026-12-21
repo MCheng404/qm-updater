@@ -19,7 +19,7 @@
 
 </div>
 
-QM Updater 把软件更新集中到一个地方。**Windows 端**统一检查 npm、winget、pip 与 OpenClaw；**Android 端**聚合应用商店、官网直链与可扩展来源，提供现代化搜索、多线程下载与静默安装。双端版本号同源，一次 GitHub Release 同时发布。
+QM Updater 把软件更新集中到一个地方。**Windows 端**统一检查 Agent 平台、npm、winget 与 pip；**Android 端**聚合应用商店、官网直链与可扩展来源，提供现代化搜索、多线程下载与静默安装。双端版本号同源，一次 GitHub Release 同时发布。
 
 ## 界面展示
 
@@ -28,7 +28,7 @@ QM Updater 把软件更新集中到一个地方。**Windows 端**统一检查 np
 | 更新中心 | 关于与检查更新 |
 | :---: | :---: |
 | <img src="docs/assets/screenshots/desktop-updates.jpg" width="480" alt="桌面端更新列表" /> | <img src="docs/assets/screenshots/desktop-about.jpg" width="480" alt="桌面端关于窗口" /> |
-| 四源统一更新列表与实时运行日志 | 关于页、链接入口与内置更新检查 |
+| 多源统一更新列表与实时运行日志 | 关于页、链接入口与内置更新检查 |
 
 ### Android 端
 
@@ -47,7 +47,7 @@ QM Updater 把软件更新集中到一个地方。**Windows 端**统一检查 np
 | | |
 | --- | --- |
 | 🪟 **双端同源发布** | Windows 桌面端（Tauri 2 + Rust + Vue 3）与 Android 端（Kotlin + Jetpack Compose）共享版本号与 Release 页面。 |
-| 🔄 **丰富的更新来源** | 桌面端 4 大软件生态；Android 端 12 个内置更新来源，并支持声明式 JSON 扩展源。 |
+| 🔄 **丰富的更新来源** | 桌面端 Agent 平台 + 多源生态（Agent / npm / winget / pip）；Android 端 12 个内置更新来源，并支持声明式 JSON 扩展源。 |
 | 🎨 **Android 双前端** | 运行时切换 **Miuix**（HyperOS 风格）与 **Liquid Glass**（Glasmio + backdrop 液态玻璃）。 |
 | 🔐 **多种安装方式** | 系统安装器、Root、Shizuku 与自研 ADB / 无线调试配对，支持分卷安装。 |
 | ⚡ **高性能与原生体验** | GPU 模糊、预测性返回、iOS 风格滑动、多线程分段下载与按核心调度。 |
@@ -55,7 +55,7 @@ QM Updater 把软件更新集中到一个地方。**Windows 端**统一检查 np
 
 ## Windows 桌面端
 
-- **四源统一更新检查** — 集中检查 npm 全局包、winget 软件、pip Python 包与 OpenClaw。
+- **Agent 平台与多源统一更新检查** — 集中检查 Agent 平台（OpenClaw、T3 Code、WorkBuddy、Claude、Antigravity，以及 Claude Code、Codex CLI、Gemini CLI、OpenCode、Qwen Code、GitHub Copilot CLI 等）、npm 全局包、winget 软件与 pip 包；桌面版 Agent 复用 winget 升级，独立 CLI 走各自官方更新方式并校验版本。
 - **双模式通知** — 应用内亚克力通知与 Windows 系统通知，位置与时长可自定义。
 - **主题定制** — 浅色 / 深色 / 跟随系统，6 种配色预设，可自定义强调色、文字色、背景浓度与圆角。
 - **多语言** — 简体中文与 English，设置中一键切换。
@@ -72,7 +72,7 @@ QM Updater 把软件更新集中到一个地方。**Windows 端**统一检查 np
 - **12 个内置来源**
   - 国内：官网直链、应用宝、vivo 应用商店、小米应用商店。
   - 国外：GitHub、F-Droid、IzzyOnDroid、GitLab、Aptoide、APKPure、APKMirror、Google Play。
-- **官网直链源（默认开启）** — 内置 12 个常用应用主动适配（微信、哔哩哔哩、QQ、QQ 音乐、网易云音乐、腾讯视频、爱奇艺、百度地图、支付宝、斗鱼、WPS Office、迅雷），支持通用页面/脚本解析、自定义官网、按 ABI 选包；下载后解析 APK 真实元数据并校验包名。
+- **官网直链源（默认开启）** — 内置 24 个常用应用主动适配（微信、哔哩哔哩、QQ、QQ 音乐、网易云音乐、腾讯视频、爱奇艺、百度地图、支付宝、斗鱼、WPS Office、迅雷、抖音、美团、高德地图、UC 浏览器、夸克、网易邮箱大师、TIM、酷安、通义、腾讯元宝、DeepSeek、淘宝），支持通用页面/脚本解析、自定义官网、按 ABI 选包；下载后解析 APK 真实元数据并校验包名。
 - **GitHub 源** — 可分别开启 Releases 与 Actions 工作流产物渠道；匿名 API 触发限额时 Actions 产物自动回退到 nightly.link suite 地址。支持可选个人访问令牌（Token）：留空保持匿名逻辑，填写后提高 API 限额；令牌只会发送给 `api.github.com`，镜像地址会自动移除。
 - **APKMirror 源** — 优先解析直链下载；出现 Cloudflare Turnstile 时可在应用内 WebView 完成验证并复用 `cf_clearance`，也可回退到外部浏览器。默认模式与自定义模式均可配置。
 - **Play 源** — 支持地区选择、安全校验与元数据获取。
@@ -164,7 +164,7 @@ cd android
 │   ├── components/              # TitleBar / UpdateItem / ToastCard
 │   └── app/                     # i18n / 主题 / 字体 / 设置 / 状态 / 图标
 ├── src-tauri/                   # 桌面端后端（Rust + Tauri 2）
-│   └── src/sources/             # npm / winget / pip / openclaw
+│   └── src/sources/             # agent（Agent 平台）/ npm / winget / pip
 ├── android/                     # Android 端（Kotlin + Jetpack Compose）
 │   └── app/src/main/kotlin/com/qm/updater/
 │       ├── repository/          # 更新 / 搜索 / 各来源实现

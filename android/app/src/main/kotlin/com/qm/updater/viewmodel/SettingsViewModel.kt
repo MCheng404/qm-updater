@@ -453,6 +453,19 @@ class SettingsViewModel(
 	/** 更新卡片来源列表始终展开：即时生效并持久化，默认关闭。 */
 	fun setUpdateSourcesAlwaysExpanded(v: Boolean) = put { prefs.updateSourcesAlwaysExpanded.put(v) }
 
+	/** 更新页一键更新入口显示/隐藏：即时生效并持久化，默认开启。 */
+	fun setUpdateAllButtonEnabled(v: Boolean) = put { prefs.updateAllButtonEnabled.put(v) }
+
+	/** 一键更新按钮位置：0 = 列表顶部，1 = 右下悬浮，2 = 顶栏右侧。 */
+	fun setUpdateAllButtonPosition(value: Int) = put {
+		prefs.updateAllButtonPosition.put(
+			value.coerceIn(
+				com.qm.updater.data.ui.UpdateAllButtonPosition.MIN,
+				com.qm.updater.data.ui.UpdateAllButtonPosition.MAX
+			)
+		)
+	}
+
 	/** 顶栏显示安装通道标识（Root / Shizuku / ADB 或权限提醒）：默认开启。 */
 	fun setShowInstallBadge(v: Boolean) = put { prefs.showInstallBadge.put(v) }
 
@@ -708,6 +721,27 @@ class SettingsViewModel(
 		prefs.alarmFrequency.put(v)
 		if (prefs.enableAlarm.get()) UpdatesWorker.launch(workManager)
 	}
+
+	fun setAlarmAction(v: Int) = put { prefs.alarmAction.put(v.coerceIn(0, 2)) }
+
+	fun setAlarmWifiOnly(v: Boolean) = put {
+		prefs.alarmWifiOnly.put(v)
+		if (prefs.enableAlarm.get()) UpdatesWorker.launch(workManager)
+	}
+
+	fun setAlarmChargingOnly(v: Boolean) = put {
+		prefs.alarmChargingOnly.put(v)
+		if (prefs.enableAlarm.get()) UpdatesWorker.launch(workManager)
+	}
+
+	/** 立即在后台运行一次自动化流程（不受定时时刻与充电约束，仍遵守网络可用要求）。 */
+	fun runAlarmNow() {
+		UpdatesWorker.runNow(workManager)
+		snackBar.snackBar(viewModelScope, stringer.get(com.qm.updater.R.string.alarm_run_queued))
+	}
+
+	/** 重新读取最近一次自动化统计（从后台返回或手动运行后刷新界面）。 */
+	fun refreshAlarmStats() = put { }
 
 	// ---------------- 国内网络 ----------------
 
@@ -1072,6 +1106,8 @@ class SettingsViewModel(
 		dockSearchButton = prefs.dockSearchButton.get(),
 		installBannerPosition = prefs.installBannerPosition.get(),
 		updateSourcesAlwaysExpanded = prefs.updateSourcesAlwaysExpanded.get(),
+		updateAllButtonEnabled = prefs.updateAllButtonEnabled.get(),
+		updateAllButtonPosition = prefs.updateAllButtonPosition.get(),
 		showInstallBadge = prefs.showInstallBadge.get(),
 		tabSwipeEnabled = prefs.tabSwipeEnabled.get(),
 		tabSwitchStyle = prefs.tabSwitchStyle.get(),
@@ -1114,6 +1150,15 @@ class SettingsViewModel(
 		enableAlarm = prefs.enableAlarm.get(),
 		alarmHour = prefs.alarmHour.get(),
 		alarmFrequency = prefs.alarmFrequency.get(),
+		alarmAction = prefs.alarmAction.get(),
+		alarmWifiOnly = prefs.alarmWifiOnly.get(),
+		alarmChargingOnly = prefs.alarmChargingOnly.get(),
+		lastAlarmRunAt = prefs.lastAlarmRunAt.get(),
+		lastAlarmFound = prefs.lastAlarmFound.get(),
+		lastAlarmDownloaded = prefs.lastAlarmDownloaded.get(),
+		lastAlarmInstalled = prefs.lastAlarmInstalled.get(),
+		lastAlarmFailed = prefs.lastAlarmFailed.get(),
+		lastAlarmMessage = prefs.lastAlarmMessage.get(),
 		secureDnsEnabled = prefs.secureDnsEnabled.get(),
 		useChinaMirror = prefs.useChinaMirror.get(),
 		fdroidMirrorId = prefs.fdroidMirrorId.get(),

@@ -119,6 +119,8 @@ object OfficialSiteRecognizer {
 		val h = SearchText.normalize(host).removePrefix("www.")
 		fun isHost(domain: String): Boolean = h == domain || h.endsWith(".$domain")
 		return when {
+			isHost("yuanbao.tencent.com") -> OfficialAdapters.YUANBAO
+			isHost("tim.qq.com") || isHost("sqdd.myapp.com") -> OfficialAdapters.TIM
 			isHost("weixin.qq.com") || isHost("wechat.com") -> OfficialAdapters.WEIXIN
 			isHost("bilibili.com") || isHost("hdslb.com") -> OfficialAdapters.BILIBILI
 			isHost("y.qq.com") || isHost("qqmusic.com") -> OfficialAdapters.QQ_MUSIC
@@ -130,6 +132,13 @@ object OfficialSiteRecognizer {
 			isHost("douyu.com") -> OfficialAdapters.DOUYU
 			isHost("wps.cn") || isHost("wpscdn.cn") -> OfficialAdapters.WPS
 			isHost("xunlei.com") || isHost("sandai.net") -> OfficialAdapters.XUNLEI
+			isHost("douyin.com") || isHost("ugapk.com") || isHost("ugapk.cn") -> OfficialAdapters.DOUYIN
+			isHost("meituan.com") || isHost("meituan.net") -> OfficialAdapters.MEITUAN
+			isHost("amap.com") || isHost("autonavi.com") || isHost("amap-cdn.com") -> OfficialAdapters.AMAP
+			isHost("coolapk.com") || isHost("coolapkmarket.com") -> OfficialAdapters.COOLAPK
+			isHost("tongyi.com") || h == "tongyi.aliyun.com" -> OfficialAdapters.TONGYI
+			isHost("deepseek.com") -> OfficialAdapters.DEEPSEEK
+			isHost("taobao.com") || h == "download.alicdn.com" -> OfficialAdapters.TAOBAO
 			else -> OfficialAdapters.GENERIC
 		}
 	}

@@ -1,6 +1,8 @@
 package com.qm.updater
 
+import com.qm.updater.data.official.OfficialAdapters
 import com.qm.updater.data.official.OfficialSitePresets
+import com.qm.updater.data.official.OfficialSiteRecognizer
 import com.qm.updater.data.official.encodeOfficialCustomSite
 import com.qm.updater.data.official.hostOf
 import com.qm.updater.data.official.isSyntheticOfficialPackage
@@ -81,11 +83,25 @@ class OfficialSiteTest {
 	}
 
 	@Test
+	fun detectsNewOfficialAdapters() {
+		assertEquals(OfficialAdapters.TIM, OfficialSiteRecognizer.detectAdapter("tim.qq.com"))
+		assertEquals(OfficialAdapters.YUANBAO, OfficialSiteRecognizer.detectAdapter("yuanbao.tencent.com"))
+		assertEquals(OfficialAdapters.DOUYIN, OfficialSiteRecognizer.detectAdapter("www.douyin.com"))
+		assertEquals(OfficialAdapters.MEITUAN, OfficialSiteRecognizer.detectAdapter("dd.meituan.com"))
+		assertEquals(OfficialAdapters.AMAP, OfficialSiteRecognizer.detectAdapter("www.amap.com"))
+		assertEquals(OfficialAdapters.COOLAPK, OfficialSiteRecognizer.detectAdapter("www.coolapk.com"))
+		assertEquals(OfficialAdapters.TONGYI, OfficialSiteRecognizer.detectAdapter("tongyi.aliyun.com"))
+		assertEquals(OfficialAdapters.DEEPSEEK, OfficialSiteRecognizer.detectAdapter("www.deepseek.com"))
+		assertEquals(OfficialAdapters.TAOBAO, OfficialSiteRecognizer.detectAdapter("www.taobao.com"))
+	}
+
+	@Test
 	fun includesCommonAppPresets() {
 		val presets = OfficialSitePresets.all
-		assertEquals(12, presets.size)
+		assertEquals(24, presets.size)
 		assertEquals(presets.size, presets.map { it.id }.distinct().size)
 		assertTrue(presets.all { it.packageName.isNotBlank() && it.url.startsWith("https://") })
+		assertTrue(presets.map { it.packageName }.distinct().size == presets.size)
 		assertTrue(OfficialSitePresets.qq.matchesQuery("QQ"))
 		assertTrue(OfficialSitePresets.qq.matchesQuery("com.tencent.mobileqq"))
 		assertTrue(OfficialSitePresets.qqMusic.matchesQuery("qq音乐"))
@@ -97,6 +113,18 @@ class OfficialSiteTest {
 		assertTrue(OfficialSitePresets.douyu.matchesQuery("斗鱼"))
 		assertTrue(OfficialSitePresets.wps.matchesQuery("wps"))
 		assertTrue(OfficialSitePresets.xunlei.matchesQuery("迅雷"))
+		assertTrue(OfficialSitePresets.douyin.matchesQuery("抖音"))
+		assertTrue(OfficialSitePresets.meituan.matchesQuery("美团"))
+		assertTrue(OfficialSitePresets.amap.matchesQuery("高德"))
+		assertTrue(OfficialSitePresets.ucBrowser.matchesQuery("UC浏览器"))
+		assertTrue(OfficialSitePresets.quark.matchesQuery("夸克"))
+		assertTrue(OfficialSitePresets.neteaseMail.matchesQuery("网易邮箱大师"))
+		assertTrue(OfficialSitePresets.tim.matchesQuery("TIM"))
+		assertTrue(OfficialSitePresets.coolapk.matchesQuery("酷安"))
+		assertTrue(OfficialSitePresets.tongyi.matchesQuery("通义"))
+		assertTrue(OfficialSitePresets.yuanbao.matchesQuery("腾讯元宝"))
+		assertTrue(OfficialSitePresets.deepseek.matchesQuery("DeepSeek"))
+		assertTrue(OfficialSitePresets.taobao.matchesQuery("淘宝"))
 		assertFalse(OfficialSitePresets.qq.matchesQuery("微信"))
 	}
 }

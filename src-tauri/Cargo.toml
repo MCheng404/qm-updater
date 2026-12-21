@@ -1,7 +1,7 @@
 [package]
 name = "qm-updater"
-version = "2.5.15"
-description = "QM Updater：统一管理 npm / winget / pip / OpenClaw 软件更新"
+version = "2.6.0"
+description = "QM Updater：统一管理 Agent 平台 / npm / winget / pip 软件更新"
 authors = ["Cookies"]
 edition = "2021"
 rust-version = "1.77.2"

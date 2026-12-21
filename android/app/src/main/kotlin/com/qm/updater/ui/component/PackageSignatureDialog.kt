@@ -121,6 +121,7 @@ fun PackageSignatureDialog(
 	onDismiss: () -> Unit
 ) {
 	val context = LocalContext.current
+	val signaturePackageLabel = stringResource(R.string.signature_package)
 	val colors = frontendColors()
 	val synthetic = isSyntheticOfficialPackage(packageName)
 	val loadState by produceState<Pair<Boolean, InstalledSignatureInfo?>>(
@@ -182,7 +183,7 @@ fun PackageSignatureDialog(
 											.clickable {
 												copyPlainText(
 													context,
-													context.getString(R.string.signature_package),
+													signaturePackageLabel,
 													packageName
 												)
 											}

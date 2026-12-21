@@ -2,6 +2,7 @@ package com.qm.updater.ui.screen
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +66,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
 import com.qm.updater.ui.component.SettingsSubPage
@@ -79,6 +82,8 @@ import com.qm.updater.ui.frontend.UiFrontend
 import com.qm.updater.ui.frontend.UiGroup
 import com.qm.updater.ui.frontend.UiIcon
 import com.qm.updater.ui.frontend.UiNote
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import com.qm.updater.ui.frontend.UiSectionTitle
 import com.qm.updater.ui.frontend.UiSliderRow
 import com.qm.updater.ui.frontend.UiSwitchRow
@@ -563,7 +568,29 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 						checked = s.updateSourcesAlwaysExpanded,
 						onCheckedChange = vm::setUpdateSourcesAlwaysExpanded
 					)
+					UiSwitchRow(
+						title = stringResource(R.string.update_all_button_enabled),
+						summary = stringResource(R.string.update_all_button_enabled_summary),
+						checked = s.updateAllButtonEnabled,
+						onCheckedChange = vm::setUpdateAllButtonEnabled
+					)
+					UiDropdownRow(
+						title = stringResource(R.string.update_all_button_position),
+						summary = stringResource(R.string.update_all_button_position_summary),
+						items = listOf(
+							stringResource(R.string.update_all_position_list_top),
+							stringResource(R.string.update_all_position_floating),
+							stringResource(R.string.update_all_position_top_bar)
+						),
+						selectedIndex = s.updateAllButtonPosition.coerceIn(
+							com.qm.updater.data.ui.UpdateAllButtonPosition.MIN,
+							com.qm.updater.data.ui.UpdateAllButtonPosition.MAX
+						),
+						enabled = s.updateAllButtonEnabled,
+						onSelectedIndexChange = vm::setUpdateAllButtonPosition
+					)
 				}
+				UiNote(stringResource(R.string.update_all_button_note))
 			}
 
 			// 界面背景与透明度：两套前端通用（动态壁纸 / 纯色 / 图片 + 图片遮罩 + 卡片不透明度）
@@ -1425,9 +1452,39 @@ private fun DrawScope.drawGlassStylePreview(dark: Boolean, accent: Color) {
 @Composable
 fun AlarmSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 	val s = vm.state().collectAsStateWithLifecycle().value
+	val context = LocalContext.current
 	val notificationPermission = rememberLauncherForActivityResult(
 		ActivityResultContracts.RequestPermission()
 	) {}
+	// 后台任务完成时页面可能仍在前台：轮询刷新「上次运行」统计，让「立即运行」的结果自动出现。
+	LaunchedEffect(Unit) {
+		while (isActive) {
+			vm.refreshAlarmStats()
+			delay(2000)
+		}
+	}
+
+	val lastRunText = remember(s.lastAlarmRunAt, s.lastAlarmFound, s.lastAlarmDownloaded, s.lastAlarmInstalled, s.lastAlarmFailed, s.lastAlarmMessage) {
+		if (s.lastAlarmRunAt <= 0L) {
+			context.getString(R.string.alarm_never_run)
+		} else {
+			val time = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+				.format(java.util.Date(s.lastAlarmRunAt))
+			val base = context.getString(
+				R.string.alarm_last_run,
+				time,
+				s.lastAlarmFound,
+				s.lastAlarmDownloaded,
+				s.lastAlarmInstalled
+			)
+			val withFailed = if (s.lastAlarmFailed > 0) {
+				base + context.getString(R.string.alarm_last_run_failed_suffix, s.lastAlarmFailed)
+			} else {
+				base
+			}
+			withFailed + if (s.lastAlarmMessage.isNotBlank()) "\n" + s.lastAlarmMessage else ""
+		}
+	}
 
 	SettingsSubPage(title = stringResource(R.string.settings_alarm), onBack = onBack) { pad ->
 		LazyColumn(modifier = Modifier, state = LocalSettingsListState.current, contentPadding = pad) {
@@ -1435,9 +1492,16 @@ fun AlarmSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 				UiGroup {
 					UiSwitchRow(
 						title = stringResource(R.string.settings_alarm),
+						summary = stringResource(R.string.alarm_switch_summary),
 						checked = s.enableAlarm,
 						onCheckedChange = { enabled ->
-							if (enabled) {
+							if (enabled &&
+								Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+								ContextCompat.checkSelfPermission(
+									context,
+									Manifest.permission.POST_NOTIFICATIONS
+								) != PackageManager.PERMISSION_GRANTED
+							) {
 								notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
 							}
 							vm.setEnableAlarm(enabled)
@@ -1463,7 +1527,57 @@ fun AlarmSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 						steps = 22,
 						enabled = s.enableAlarm
 					)
+					UiDropdownRow(
+						title = stringResource(R.string.alarm_action),
+						summary = stringResource(R.string.alarm_action_summary),
+						items = listOf(
+							stringResource(R.string.alarm_action_notify),
+							stringResource(R.string.alarm_action_download),
+							stringResource(R.string.alarm_action_install)
+						),
+						selectedIndex = s.alarmAction.coerceIn(0, 2),
+						enabled = s.enableAlarm,
+						onSelectedIndexChange = { vm.setAlarmAction(it) }
+					)
 				}
+			}
+
+			item {
+				UiSectionTitle(stringResource(R.string.alarm_section_conditions))
+				UiGroup {
+					UiSwitchRow(
+						title = stringResource(R.string.alarm_wifi_only),
+						summary = stringResource(R.string.alarm_wifi_only_summary),
+						checked = s.alarmWifiOnly,
+						enabled = s.enableAlarm,
+						onCheckedChange = { vm.setAlarmWifiOnly(it) }
+					)
+					UiSwitchRow(
+						title = stringResource(R.string.alarm_charging_only),
+						summary = stringResource(R.string.alarm_charging_only_summary),
+						checked = s.alarmChargingOnly,
+						enabled = s.enableAlarm,
+						onCheckedChange = { vm.setAlarmChargingOnly(it) }
+					)
+				}
+			}
+
+			item {
+				UiSectionTitle(stringResource(R.string.alarm_section_run))
+				UiGroup {
+					UiArrowRow(
+						title = stringResource(R.string.alarm_run_now),
+						summary = stringResource(R.string.alarm_run_now_summary),
+						onClick = { vm.runAlarmNow() }
+					)
+				}
+			}
+
+			item {
+				UiNote(lastRunText)
+			}
+			item {
+				UiNote(stringResource(R.string.alarm_action_note))
 			}
 		}
 	}

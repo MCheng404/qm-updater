@@ -28,10 +28,10 @@
     <string name="play_text_animations">Text motion</string>
     <string name="settings_sources">Sources</string>
     <string name="settings_ui">Appearance</string>
-    <string name="settings_alarm">Alarm</string>
+    <string name="settings_alarm">Auto update</string>
     <string name="settings_options">Options</string>
     <string name="settings_utils">Utils</string>
-    <string name="settings_hour">Alarm Hour</string>
+    <string name="settings_hour">Run time</string>
     <string name="settings_alarm_daily">Daily</string>
     <string name="settings_alarm_3day">3-Day</string>
     <string name="settings_alarm_weekly">Weekly</string>
@@ -163,6 +163,28 @@
     <string name="update_list_group">Update list</string>
     <string name="update_sources_always_expanded">Always expand source list</string>
     <string name="update_sources_always_expanded_summary">Show all sources directly in each update card instead of collapsing them behind an expand button</string>
+    <string name="update_all_button_enabled">Show update-all button</string>
+    <string name="update_all_button_enabled_summary">Show a prominent entry to update everything on the Updates page; turn off to hide it completely and update apps individually</string>
+    <string name="update_all_button_position">Update-all button position</string>
+    <string name="update_all_button_position_summary">Choose where the button appears on the Updates page</string>
+    <string name="update_all_position_list_top">Top of update list</string>
+    <string name="update_all_position_floating">Bottom-right floating</string>
+    <string name="update_all_position_top_bar">Top bar actions</string>
+    <string name="update_all_button_note">Update all merges multiple sources per app, picks the recommended source, and skips manual-only APKMirror entries; the app is removed from the list after a successful install.</string>
+    <string name="update_all_card_title">Update all apps</string>
+    <string name="update_all_card_subtitle">%1$d apps can be updated</string>
+    <string name="update_all_card_action">Update all</string>
+    <string name="update_all_fab_label">Update all %1$d</string>
+    <string name="update_all_progress_title">Updating %1$d/%2$d</string>
+    <string name="update_all_fab_running">Updating %1$d/%2$d</string>
+    <string name="update_all_phase_updating">Downloading updates</string>
+    <string name="update_all_phase_installing">Installing</string>
+    <string name="update_all_percent">%1$d%% total</string>
+    <string name="update_all_percent_unknown">Preparing</string>
+    <string name="update_all_current_app">Current: %1$s</string>
+    <string name="update_all_cancel">Cancel all</string>
+    <string name="update_all_cancel_desc">Cancel update all</string>
+    <string name="update_all_badge_desc">Update all apps</string>
 
     <!-- Global install progress above the bottom bar -->
     <string name="install_banner_updating">Updating %1$s</string>
@@ -171,6 +193,9 @@
     <string name="install_banner_batch_progress">%1$d/%2$d</string>
     <string name="install_banner_expand">Expand download notification</string>
     <string name="install_banner_collapse">Collapse to mini capsule</string>
+    <string name="install_banner_multi_title">Updating %1$d apps</string>
+    <string name="install_banner_current_app">Current: %1$s</string>
+    <string name="install_banner_multi_installing">Installing %1$d/%2$d</string>
 
     <!-- Update scope + sectioned list -->
     <string name="settings_update_scope">Update scope</string>
@@ -350,7 +375,37 @@
     <string name="proxy_off_summary">Off</string>
     <string name="network_summary">GitHub via %1$s</string>
     <string name="alarm_on_summary">On · %1$02d:00</string>
+    <string name="alarm_on_summary_action">On · %3$s at %1$02d:00 · %2$s</string>
     <string name="alarm_off_summary">Off</string>
+    <string name="alarm_switch_summary">Check updates in the background on schedule; optionally download or silently install</string>
+    <string name="alarm_action">Action</string>
+    <string name="alarm_action_summary">What to do when updates are found</string>
+    <string name="alarm_action_notify">Notify only</string>
+    <string name="alarm_action_download">Download updates</string>
+    <string name="alarm_action_install">Download and install</string>
+    <string name="alarm_section_conditions">Conditions</string>
+    <string name="alarm_wifi_only">Wi-Fi only</string>
+    <string name="alarm_wifi_only_summary">When off, checks and downloads may also run on mobile data</string>
+    <string name="alarm_charging_only">Charging only</string>
+    <string name="alarm_charging_only_summary">Avoid consuming battery while downloading or installing</string>
+    <string name="alarm_section_run">Run status</string>
+    <string name="alarm_run_now">Run now</string>
+    <string name="alarm_run_now_summary">Run the automation once in the background (network required)</string>
+    <string name="alarm_run_queued">Queued for background run</string>
+    <string name="alarm_never_run">Automation has not run yet</string>
+    <string name="alarm_last_run">Last run: %1$s · %2$d updates · %3$d downloaded · %4$d installed</string>
+    <string name="alarm_last_run_failed_suffix"> · %1$d failed</string>
+    <string name="alarm_action_note">Automatic installation requires Root / Shizuku / Wireless ADB silent install; otherwise packages are downloaded and you will be notified. Battery optimization may delay runs; consider setting this app to unrestricted battery usage.</string>
+    <string name="notification_auto_progress_title">Auto update %1$d/%2$d</string>
+    <string name="notification_multi_progress">%1$d apps updating · current %2$s</string>
+    <string name="notification_auto_done_title">Auto update finished</string>
+    <string name="notification_auto_done_with_failure">Auto update finished with failures</string>
+    <string name="notification_auto_done_summary">%1$d updates found · %2$d downloaded · %3$d installed</string>
+    <string name="notification_auto_failed_suffix"> · %1$d failed</string>
+    <string name="notification_auto_manual_suffix"> · %1$d need manual action</string>
+    <string name="automation_msg_no_silent">No silent install channel detected; updates were downloaded, open the app to install them</string>
+    <string name="automation_msg_cache_disabled">APK cache is disabled; auto-downloaded packages cannot be kept, falling back to notifications</string>
+    <string name="automation_msg_all_manual">All available updates need manual handling (e.g. APKMirror or source has no download link)</string>
     <string name="mcp_running_summary">Running · %1$s:%2$d</string>
     <string name="mcp_starting_summary">Starting service on port %1$d…</string>
     <string name="mcp_stopped_summary">Turn on the service to listen on a local port; connect from your PC with ADB forwarding.</string>
@@ -605,6 +660,18 @@
     <string name="official_site_name_douyu">Douyu</string>
     <string name="official_site_name_wps">WPS Office</string>
     <string name="official_site_name_xunlei">Xunlei</string>
+    <string name="official_site_name_douyin">Douyin</string>
+    <string name="official_site_name_meituan">Meituan</string>
+    <string name="official_site_name_amap">Amap</string>
+    <string name="official_site_name_uc">UC Browser</string>
+    <string name="official_site_name_quark">Quark</string>
+    <string name="official_site_name_netease_mail">NetEase Mail Master</string>
+    <string name="official_site_name_tim">TIM</string>
+    <string name="official_site_name_coolapk">Coolapk</string>
+    <string name="official_site_name_tongyi">Tongyi</string>
+    <string name="official_site_name_yuanbao">Tencent Yuanbao</string>
+    <string name="official_site_name_deepseek">DeepSeek</string>
+    <string name="official_site_name_taobao">Taobao</string>
 
     <!-- About page: localized reference names (descriptions come verbatim from repository metadata) -->
     <string name="about_ref_android_pm_name">Android package manager</string>

@@ -71,7 +71,7 @@ static TABLE: &[(&str, &str, &str)] = &[
     ("group.npm", "npm 全局包", "npm Global Packages"),
     ("group.winget", "winget 软件", "winget Software"),
     ("group.pip", "pip 包", "pip Packages"),
-    ("group.openclaw", "OpenClaw", "OpenClaw"),
+    ("group.agent", "Agent 平台", "Agent Platforms"),
     // ---- 通用动作 ----
     (
         "update.starting",
@@ -192,6 +192,102 @@ static TABLE: &[(&str, &str, &str)] = &[
         "winget.badArgs",
         "winget 参数不被当前版本支持",
         "The installed winget version does not support these arguments",
+    ),
+    (
+        "winget.skipDelegated",
+        "跳过 {}（{}，由 Agent 平台源处理）",
+        "Skipping {} ({}, handled by the Agent Platforms source)",
+    ),
+    // ---- Agent 平台（通用 CLI / 桌面版）----
+    (
+        "agent.checking",
+        "正在检查 Agent 平台更新...",
+        "Checking Agent platforms for updates...",
+    ),
+    (
+        "agent.found",
+        "发现 {} 个 Agent 平台可更新",
+        "Found {} Agent platform update(s)",
+    ),
+    (
+        "agent.allLatest",
+        "Agent 平台全部是最新版本",
+        "All Agent platforms are up to date",
+    ),
+    (
+        "agent.wingetFailed",
+        "无法读取 winget 更新列表，桌面端 Agent 检查跳过：{}",
+        "Could not read winget upgrades; skipping desktop Agent checks: {}",
+    ),
+    (
+        "agent.desktopManagedSkip",
+        "{} 由桌面版托管，跳过独立 CLI 检查（桌面版更新时一并升级）",
+        "{} is managed by the desktop app; skipping standalone CLI check (updated with the desktop app)",
+    ),
+    (
+        "agent.checkFailed",
+        "{} 检查失败：{}",
+        "{} check failed: {}",
+    ),
+    (
+        "agent.noVersion",
+        "无法获取 {} 的版本信息",
+        "Could not read the version of {}",
+    ),
+    (
+        "agent.curlMissing",
+        "系统缺少 curl，无法查询最新版本",
+        "curl is not available, so the latest version could not be fetched",
+    ),
+    (
+        "agent.latestUnavailable",
+        "无法获取最新版本",
+        "Could not fetch the latest version",
+    ),
+    ("agent.current", "{} 当前版本：{}", "{} current version: {}"),
+    ("agent.latest", "{} 最新版本：{}", "{} latest version: {}"),
+    (
+        "agent.upToDate",
+        "{} 已是最新版本（{}）",
+        "{} is up to date ({})",
+    ),
+    (
+        "agent.available",
+        "{} 可更新：{} → {}",
+        "{} can be updated: {} → {}",
+    ),
+    (
+        "agent.updating",
+        "正在更新 {} 到 {}...",
+        "Updating {} to {}...",
+    ),
+    ("agent.t3Channel", "T3 更新通道：{}", "T3 update channel: {}"),
+    (
+        "agent.npmManaged",
+        "检测到 npm 全局安装，改用 npm 更新...",
+        "Detected a global npm install; updating with npm...",
+    ),
+    (
+        "agent.builtinUpdate",
+        "使用内置更新命令：{} {}",
+        "Using built-in updater: {} {}",
+    ),
+    (
+        "agent.builtinFailedFallback",
+        "{} 内置更新失败，尝试回退到 npm 全局更新...",
+        "{} built-in update failed; falling back to a global npm update...",
+    ),
+    (
+        "agent.verifyFailed",
+        "{} 更新命令已结束，但当前版本仍为 {}（目标 {}）。请检查是否存在多份安装，或 PATH 优先命中了旧版本。",
+        "{} update command finished, but the version is still {} (target {}). Check for duplicate installations or an older copy earlier in PATH.",
+    ),
+    ("agent.done", "{} 更新完成（{}）", "{} updated ({})"),
+    ("agent.failed", "{} 更新失败", "{} update failed"),
+    (
+        "agent.unknownKind",
+        "未知的 Agent 更新项：{}",
+        "Unknown Agent update item: {}",
     ),
     // ---- OpenClaw ----
     (

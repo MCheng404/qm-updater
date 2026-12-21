@@ -10,10 +10,13 @@ pub struct NpmSource;
 
 /// 由专用源负责更新的 npm 全局包。
 ///
-/// `openclaw` 有独立的 `OpenClawSource`（升级前后会正确地停止 / 重装 / 重启
-/// gateway），npm 源再列一次不仅重复，还会走错更新流程。这里跳过它们，
-/// 让唯一正确的源接管。
-const DELEGATED_PKGS: &[&str] = &["openclaw"];
+/// Agent 平台 CLI（OpenClaw / Claude Code / Codex / Gemini / OpenCode / Qwen 等）
+/// 有独立的 `AgentSource`（走各自官方更新方式，OpenClaw 还会正确地停止 / 重装 /
+/// 重启 gateway），npm 源再列一次不仅重复，还会走错更新流程。
+/// 具体跳过判定见 `agent::handles_npm_pkg`：对应 CLI 不在 PATH 上时仍由 npm 源兜底。
+fn delegated_to_agent(name: &str) -> bool {
+    crate::sources::agent::handles_npm_pkg(name)
+}
 
 impl UpdateSource for NpmSource {
     fn source(&self) -> Source {
@@ -134,8 +137,8 @@ impl UpdateSource for NpmSource {
 
         let mut items = Vec::new();
         for (name, current, tag, target) in resolved {
-            // 交给专用源（如 OpenClawSource）处理的包不在这里重复列出
-            if DELEGATED_PKGS.iter().any(|p| name.eq_ignore_ascii_case(p)) {
+            // 交给专用源（Agent 平台）处理的包不在这里重复列出
+            if delegated_to_agent(&name) {
                 log("cmd", tr!("npm.skipDelegated", name));
                 continue;
             }

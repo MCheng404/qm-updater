@@ -630,7 +630,6 @@ abstract class InstallViewModel(
         installJobs.values.forEach { it.cancel() }
         installJobs.clear()
         controls.clear()
-        super.onCleared()
     }
 
     private fun subscribeToInstallProgress(block: (AppInstallProgress) -> Unit) =

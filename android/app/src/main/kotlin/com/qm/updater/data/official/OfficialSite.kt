@@ -20,6 +20,15 @@ object OfficialAdapters {
 	const val DOUYU = "douyu"
 	const val WPS = "wps"
 	const val XUNLEI = "xunlei"
+	const val DOUYIN = "douyin"
+	const val MEITUAN = "meituan"
+	const val AMAP = "amap"
+	const val COOLAPK = "coolapk"
+	const val TONGYI = "tongyi"
+	const val YUANBAO = "yuanbao"
+	const val TIM = "tim"
+	const val DEEPSEEK = "deepseek"
+	const val TAOBAO = "taobao"
 }
 
 /**
@@ -169,9 +178,131 @@ object OfficialSitePresets {
 		displayNameRes = R.string.official_site_name_xunlei
 	)
 
+	val douyin = OfficialSite(
+		id = "douyin",
+		displayName = "抖音",
+		url = "https://www.douyin.com/downloadpage",
+		packageName = "com.ss.android.ugc.aweme",
+		aliases = listOf("抖音", "抖音短视频", "douyin", "douyin.com", "ugapk.com", "com.ss.android.ugc.aweme"),
+		adapter = OfficialAdapters.DOUYIN,
+		displayNameRes = R.string.official_site_name_douyin
+	)
+
+	val meituan = OfficialSite(
+		id = "meituan",
+		displayName = "美团",
+		url = "https://dd.meituan.com/mobile/download/v2/group/auto/waputm_seoapp",
+		packageName = "com.sankuai.meituan",
+		aliases = listOf("美团", "meituan", "meituan.com", "dd.meituan.com", "v.meituan.net", "com.sankuai.meituan"),
+		adapter = OfficialAdapters.MEITUAN,
+		displayNameRes = R.string.official_site_name_meituan
+	)
+
+	val amap = OfficialSite(
+		id = "amap",
+		displayName = "高德地图",
+		url = "https://www.amap.com/",
+		packageName = "com.autonavi.minimap",
+		aliases = listOf("高德地图", "高德", "amap", "autonavi", "amap.com", "autonavi.com", "com.autonavi.minimap"),
+		adapter = OfficialAdapters.AMAP,
+		displayNameRes = R.string.official_site_name_amap
+	)
+
+	val ucBrowser = OfficialSite(
+		id = "uc-browser",
+		displayName = "UC浏览器",
+		url = "https://download.uc.cn/download/ucbrowser?ch=uc@gw_dl",
+		packageName = "com.UCMobile",
+		aliases = listOf("UC浏览器", "UC", "UC Browser", "uc浏览器", "uc.cn", "download.uc.cn", "umcdn.uc.cn", "com.UCMobile"),
+		adapter = OfficialAdapters.GENERIC,
+		displayNameRes = R.string.official_site_name_uc
+	)
+
+	val quark = OfficialSite(
+		id = "quark",
+		displayName = "夸克",
+		url = "https://download.quark.cn/download/quark?ch=kk@store_guanwang",
+		packageName = "com.quark.browser",
+		aliases = listOf("夸克", "夸克浏览器", "quark", "quark.cn", "download.quark.cn", "umcdn.uc.cn", "com.quark.browser"),
+		adapter = OfficialAdapters.GENERIC,
+		displayNameRes = R.string.official_site_name_quark
+	)
+
+	val neteaseMail = OfficialSite(
+		id = "netease-mail",
+		displayName = "网易邮箱大师",
+		url = "https://u.163.com/androidds",
+		packageName = "com.netease.mobimail",
+		aliases = listOf("网易邮箱大师", "邮箱大师", "网易邮箱", "Mail Master", "mailmaster", "u.163.com", "res.126.net", "com.netease.mobimail"),
+		adapter = OfficialAdapters.GENERIC,
+		displayNameRes = R.string.official_site_name_netease_mail
+	)
+
+	val tim = OfficialSite(
+		id = "tim",
+		displayName = "TIM",
+		url = "https://tim.qq.com/",
+		packageName = "com.tencent.tim",
+		aliases = listOf("TIM", "tim", "腾讯TIM", "tim.qq.com", "sqdd.myapp.com", "com.tencent.tim"),
+		adapter = OfficialAdapters.TIM,
+		displayNameRes = R.string.official_site_name_tim
+	)
+
+	val coolapk = OfficialSite(
+		id = "coolapk",
+		displayName = "酷安",
+		url = "https://www.coolapk.com/",
+		packageName = "com.coolapk.market",
+		aliases = listOf("酷安", "酷安网", "coolapk", "coolapk.com", "dl.coolapk.com", "com.coolapk.market"),
+		adapter = OfficialAdapters.COOLAPK,
+		displayNameRes = R.string.official_site_name_coolapk
+	)
+
+	val tongyi = OfficialSite(
+		id = "tongyi",
+		displayName = "通义",
+		url = "https://tongyi.aliyun.com/",
+		packageName = "com.aliyun.tongyi",
+		aliases = listOf("通义", "通义千问", "千问", "tongyi", "qianwen", "tongyi.aliyun.com", "api.tongyi.com", "com.aliyun.tongyi"),
+		adapter = OfficialAdapters.TONGYI,
+		displayNameRes = R.string.official_site_name_tongyi
+	)
+
+	val yuanbao = OfficialSite(
+		id = "yuanbao",
+		displayName = "腾讯元宝",
+		url = "https://yuanbao.tencent.com/",
+		packageName = "com.tencent.hunyuan.app.chat",
+		aliases = listOf("腾讯元宝", "元宝", "yuanbao", "hunyuan", "yuanbao.tencent.com", "com.tencent.hunyuan.app.chat"),
+		adapter = OfficialAdapters.YUANBAO,
+		displayNameRes = R.string.official_site_name_yuanbao
+	)
+
+	val deepseek = OfficialSite(
+		id = "deepseek",
+		displayName = "DeepSeek",
+		url = "https://www.deepseek.com/",
+		packageName = "com.deepseek.chat",
+		aliases = listOf("DeepSeek", "deepseek", "深度求索", "deepseek.com", "download.deepseek.com", "com.deepseek.chat"),
+		adapter = OfficialAdapters.DEEPSEEK,
+		displayNameRes = R.string.official_site_name_deepseek
+	)
+
+	val taobao = OfficialSite(
+		id = "taobao",
+		displayName = "淘宝",
+		url = "https://www.taobao.com/",
+		packageName = "com.taobao.taobao",
+		aliases = listOf("淘宝", "手机淘宝", "淘宝网", "taobao", "taobao.com", "download.alicdn.com", "com.taobao.taobao"),
+		adapter = OfficialAdapters.TAOBAO,
+		displayNameRes = R.string.official_site_name_taobao
+	)
+
 	val all: List<OfficialSite> = listOf(
 		weixin, bilibili, qq, qqMusic, neteaseMusic, tencentVideo,
-		iqiyi, baiduMap, alipay, douyu, wps, xunlei
+		iqiyi, baiduMap, alipay, douyu, wps, xunlei,
+		douyin, meituan, amap, ucBrowser, quark, neteaseMail, tim,
+		coolapk, tongyi, yuanbao, deepseek, taobao
 	)
 }
 

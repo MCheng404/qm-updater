@@ -3,6 +3,7 @@ package com.qm.updater.ui.screen
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -255,6 +257,7 @@ private fun ApkStorageDialog(
 	onDismiss: () -> Unit
 ) {
 	val context = LocalContext.current
+	val resources = LocalResources.current
 	val colors = frontendColors()
 	var selectedMode by remember(currentMode, currentCustomPath) {
 		mutableIntStateOf(ApkStorageLocation.Mode.fromId(currentMode).id)
@@ -279,7 +282,7 @@ private fun ApkStorageDialog(
 			if (dir != null && vm.apkStoragePermissionGranted(dir)) {
 				finishApply(modeId, path)
 			} else {
-				error = context.getString(R.string.apk_storage_permission_denied)
+				error = resources.getString(R.string.apk_storage_permission_denied)
 			}
 		}
 	}
@@ -289,14 +292,14 @@ private fun ApkStorageDialog(
 			val (modeId, path) = pending
 			pendingApply = null
 			if (granted) finishApply(modeId, path)
-			else error = context.getString(R.string.apk_storage_permission_denied)
+			else error = resources.getString(R.string.apk_storage_permission_denied)
 		}
 	}
 	val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
 		if (uri != null) {
 			val dir = vm.resolveApkStorageTree(uri)
 			if (dir == null) {
-				error = context.getString(R.string.apk_storage_custom_not_local)
+				error = resources.getString(R.string.apk_storage_custom_not_local)
 			} else {
 				customPath = dir.absolutePath
 				selectedMode = ApkStorageLocation.Mode.CUSTOM.id
@@ -310,7 +313,7 @@ private fun ApkStorageDialog(
 		val mode = ApkStorageLocation.Mode.fromId(modeId)
 		val dir = vm.apkStorageTargetDir(modeId, path)
 		if (dir == null) {
-			error = context.getString(
+			error = resources.getString(
 				if (mode == ApkStorageLocation.Mode.CUSTOM) R.string.apk_storage_custom_not_chosen
 				else R.string.apk_storage_invalid
 			)
@@ -323,18 +326,22 @@ private fun ApkStorageDialog(
 					finishApply(modeId, path)
 				} else {
 					pendingApply = modeId to path
-					error = context.getString(R.string.apk_storage_permission_request)
+					error = resources.getString(R.string.apk_storage_permission_request)
 					val packageUri = Uri.parse("package:${context.packageName}")
-					val launched = runCatching {
-						allFilesLauncher.launch(
-							Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, packageUri)
-						)
-					}.isSuccess || runCatching {
-						allFilesLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-					}.isSuccess
+					val launched = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+						runCatching {
+							allFilesLauncher.launch(
+								Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, packageUri)
+							)
+						}.isSuccess || runCatching {
+							allFilesLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+						}.isSuccess
+					} else {
+						false
+					}
 					if (!launched) {
 						pendingApply = null
-						error = context.getString(R.string.apk_storage_permission_launcher_failed)
+						error = resources.getString(R.string.apk_storage_permission_launcher_failed)
 					}
 				}
 			}
@@ -343,7 +350,7 @@ private fun ApkStorageDialog(
 					finishApply(modeId, path)
 				} else {
 					pendingApply = modeId to path
-					error = context.getString(R.string.apk_storage_permission_request)
+					error = resources.getString(R.string.apk_storage_permission_request)
 					writePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
 				}
 			}

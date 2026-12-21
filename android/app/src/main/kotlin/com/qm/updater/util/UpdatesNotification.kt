@@ -22,6 +22,9 @@ class UpdatesNotification(private val context: Context) {
         /** 更新发现通知的固定 id。 */
         private const val UPDATE_ID = 42
 
+        /** 定时自动更新进度通知的固定 id。 */
+        private const val AUTO_PROGRESS_ID = 43
+
         /** 进度通知 id 基数：每项安装用 `PROGRESS_BASE + update.id` 区分，避免并发互相覆盖。 */
         private const val PROGRESS_BASE = 1000
     }
@@ -40,25 +43,79 @@ class UpdatesNotification(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun showUpdateNotification(num: Int) {
+    fun showUpdateNotification(num: Int, entries: List<String> = emptyList()) {
         // Intent for the notification click
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
             action = UpdateAction
         }
-
+        val content = context.resources.getQuantityString(R.plurals.notification_update_description, num, num)
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_install)
             .setContentTitle(updateTitle)
-            .setContentText(context.resources.getQuantityString(R.plurals.notification_update_description, num, num))
+            .setContentText(content)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT + PendingIntent.FLAG_IMMUTABLE))
             .setAutoCancel(true)
+        if (entries.isNotEmpty()) {
+            // 展开后列出具体应用，用户不打开应用也能知道哪些更新可用
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(entries.joinToString("\n")))
+        }
 
         createNotificationChannel()
         if (areNotificationsEnabled()) {
             runCatching { NotificationManagerCompat.from(context).notify(UPDATE_ID, builder.build()) }
         }
+    }
+
+    /** 移除过期的「发现更新」/自动更新结果通知（例如检查后已无可用更新）。 */
+    fun cancelUpdateNotification() {
+        runCatching { NotificationManagerCompat.from(context).cancel(UPDATE_ID) }
+        runCatching { NotificationManagerCompat.from(context).cancel(AUTO_PROGRESS_ID) }
+    }
+
+    /** 定时自动更新进行中的单条汇总进度通知。 */
+    @SuppressLint("MissingPermission")
+    fun showAutomationProgress(done: Int, total: Int, appName: String, written: Long, totalBytes: Long) {
+        if (!areNotificationsEnabled()) return
+        createNotificationChannel()
+        val pct = if (totalBytes > 0L) ((written * 100) / totalBytes).coerceIn(0L, 100L).toInt() else -1
+        val label = appName.ifBlank { context.getString(R.string.install_banner_unknown_app) }
+        val text = if (pct >= 0) {
+            context.getString(R.string.notification_progress_pct, label, pct)
+        } else {
+            context.getString(R.string.notification_progress_unknown, label)
+        }
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_install)
+            .setContentTitle(context.getString(R.string.notification_auto_progress_title, done.coerceAtLeast(1), total.coerceAtLeast(1)))
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+        if (totalBytes > 0L) builder.setProgress(100, pct, false) else builder.setProgress(0, 0, true)
+        runCatching { NotificationManagerCompat.from(context).notify(AUTO_PROGRESS_ID, builder.build()) }
+    }
+
+    /** 结束自动更新进度通知，并展示最终结果摘要（点击可打开应用查看更新列表）。 */
+    @SuppressLint("MissingPermission")
+    fun finishAutomation(title: String, text: String) {
+        runCatching { NotificationManagerCompat.from(context).cancel(AUTO_PROGRESS_ID) }
+        if (!areNotificationsEnabled()) return
+        createNotificationChannel()
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            action = UpdateAction
+        }
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_install)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT + PendingIntent.FLAG_IMMUTABLE))
+            .setAutoCancel(true)
+        runCatching { NotificationManagerCompat.from(context).notify(UPDATE_ID, builder.build()) }
     }
 
     /**
@@ -102,7 +159,9 @@ class UpdatesNotification(private val context: Context) {
     fun finishProgress(id: Int, success: Boolean, message: String?) {
         val notificationId = PROGRESS_BASE + id
         if (!areNotificationsEnabled()) return
-        if (success) {
+        // 成功或用户取消（message == null）都直接移除进度通知；
+        // 只有带失败原因的失败才改写为失败通知，避免点「取消」后还弹一条「安装失败 · 未知原因」。
+        if (success || message == null) {
             runCatching { NotificationManagerCompat.from(context).cancel(notificationId) }
             return
         }

@@ -10,6 +10,7 @@ import com.qm.updater.data.ui.removeId
 import com.qm.updater.data.ui.setInstallFlags
 import com.qm.updater.data.ui.setIsInstalling
 import com.qm.updater.data.ui.setProgress
+import com.qm.updater.domain.AppGrouping
 import com.qm.updater.prefs.IgnoredAppsStore
 import com.qm.updater.prefs.Prefs
 import com.qm.updater.repository.UpdatesRepository
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -51,6 +53,9 @@ class UpdatesViewModel(
 	private val mutex = Mutex()
 	private val state = MutableStateFlow<UpdatesUiState>(UpdatesUiState.Loading)
 	private val refreshing = MutableStateFlow(false)
+	private val batchRunning = MutableStateFlow(false)
+	private val batchTotal = MutableStateFlow(0)
+	private var batchJob: kotlinx.coroutines.Job? = null
 
 	/**
 	 * 进度回调节流，避免每个 8 KB 数据块都重组整个列表。
@@ -66,6 +71,12 @@ class UpdatesViewModel(
 
 	/** 下拉刷新动画的状态；首个结果到达即结束，不必等所有源跑完。 */
 	fun refreshing(): StateFlow<Boolean> = refreshing.asStateFlow()
+
+	/** 一键更新批量会话是否正在进行（用于按钮切换进度/取消态与显隐动画）。 */
+	fun batchRunning(): StateFlow<Boolean> = batchRunning.asStateFlow()
+
+	/** 当前一键更新会话的目标应用数（进入批量会话瞬间即可展示 0/N，不等首个任务开始）。 */
+	fun batchTotal(): StateFlow<Int> = batchTotal.asStateFlow()
 
 	fun refresh(load: Boolean = true) = viewModelScope.launch(Dispatchers.IO) {
 		mutex.withLock {
@@ -89,38 +100,70 @@ class UpdatesViewModel(
 	}
 
 	/**
-	 * 全部安装。
+	 * 全部安装（并行下载 + 串行安装管线）。
 	 *
-	 * 按顺序逐个安装：SessionInstaller 内部串行，且未 Root 时每个包都要等用户确认，
-	 * 并行触发会造成多个安装会话互相干扰。
+	 * 之前是一个接一个 `performInstall` 串行执行：前一个应用还在下载/等系统确认时，
+	 * 后面的应用连下载都不会开始，多应用更新总耗时等于逐个耗时相加。
 	 *
-	 * 每个条目都注册自己的 [InstallViewModel] 任务句柄并加入去重集合，
-	 * 这样安装过程中用户仍可单独「取消」当前条目 —— 原实现直接在一个大协程里循环，
-	 * 导致取消按钮找不到对应 Job，点了没反应。
+	 * 现在所有条目同时启动：
+	 *  - 下载阶段受 [Downloader] 内部并发门限制（同时最多两个文件，各自多线程分段），
+	 *    前一个下完进入安装阶段后释放下载槽位，后面的立即开始下载；
+	 *  - 安装阶段由 SessionInstaller 的会话锁与 RootInstaller 的全局安装锁串行化，
+	 *    不会出现多个安装确认框/多个 pm install 相互抢会话；
+	 *  - 每个条目仍各自登记协程句柄与去重集合，暂停/继续/取消互不影响；
+	 *  - 全局进度条由 InstallLog 汇总多任务进度与「已完成/总数」。
 	 */
-	fun installAll() = viewModelScope.launch(Dispatchers.IO) {
-		val targets = state.value.updates()
-			.toList()
-			.filter { it.source != ApkMirrorSource && !it.isInstalling }
-		if (targets.size > 1) installLog.beginBatch(targets.size)
-		for (update in targets) {
-			val id = update.id
-			if (!markInFlight(id)) continue
-			pausedIds.remove(id)
-			// beginInstall 会同步驱动列表状态与前台服务，按约定回到主线程执行
-			withContext(Dispatchers.Main.immediate) { beginInstall(update) }
-			val itemJob = launch(start = CoroutineStart.LAZY) {
-				try {
-					performInstall(update)
-				} finally {
-					clearInFlight(id)
-					installJobs.remove(id)
+	fun installAll() {
+		// compareAndSet 同步占位：即使快速双击/两个入口同时触发，也只会启动一轮批量更新
+		if (!batchRunning.compareAndSet(expect = false, update = true)) return
+		batchJob = viewModelScope.launch(Dispatchers.IO) {
+			try {
+				// 按应用归并后每个包最多选一个推荐来源；正在安装/暂停的组不参与本次批量。
+				val targets = AppGrouping.oneClickTargets(state.value.updates())
+				if (targets.isEmpty()) return@launch
+				// 先把候选 id 全部登记去重，再按真正拿到的任务数登记批量会话：
+				// 若先按候选数 beginBatch，碰到已被其他入口占用的 id 时总数会偏大，
+				// 会话永远凑不满「已完成 >= 总数」，迷你胶囊的计数会残留到下一次安装。
+				val claimed = targets.filter { markInFlight(it.id) }
+				if (claimed.isEmpty()) return@launch
+				batchTotal.value = claimed.size
+				if (claimed.size > 1) installLog.beginBatch(claimed.size)
+				val jobs = ArrayList<kotlinx.coroutines.Job>(claimed.size)
+				for (update in claimed) {
+					val id = update.id
+					pausedIds.remove(id)
+					// beginInstall 会同步驱动列表状态与前台服务，按约定回到主线程执行
+					withContext(Dispatchers.Main.immediate) { beginInstall(update) }
+					val itemJob = launch(start = CoroutineStart.LAZY) {
+						try {
+							performInstall(update)
+						} finally {
+							clearInFlight(id)
+							installJobs.remove(id)
+						}
+					}
+					installJobs[id] = itemJob
+					itemJob.start()
+					jobs += itemJob
 				}
+				jobs.joinAll()
+			} finally {
+				batchJob = null
+				batchRunning.value = false
+				batchTotal.value = 0
 			}
-			installJobs[id] = itemJob
-			itemJob.start()
-			itemJob.join()
 		}
+	}
+
+	/**
+	 * 取消当前一键更新会话中的全部任务（含已暂停、正在等待安装确认的应用）。
+	 * 与单个取消一样：清理半成品并让卡片恢复可更新状态。
+	 */
+	fun cancelBatch() = viewModelScope.launch {
+		// 取消批量父协程会级联取消仍在下载/安装的子任务（各自 catch CancellationException 复位状态）
+		batchJob?.cancel()
+		// 已暂停的任务协程早已自然结束，不在父协程子任务里，需要逐个走取消复位
+		pausedIds.toList().forEach { cancelInstall(it) }
 	}
 
 	/** 忽略某个应用前是否需要二次确认（与应用页共用同一个设置项）。 */
@@ -181,7 +224,13 @@ class UpdatesViewModel(
 	override fun onInstalled(id: Int) {
 		lastProgressAt.remove(id)
 		lastProgressValue.remove(id)
-		setLocalUpdates(state.value.mutableUpdates().removeId(id))
+		// 一个应用可能同时有多个来源候选；安装成功后必须把同包名的全部候选一并移除，
+		// 否则「一键更新」合并安装后，其它来源还会把同一个应用留在更新列表里。
+		val installed = state.value.updates().firstOrNull { it.id == id }
+		val remaining = state.value.mutableUpdates().filterNot { item ->
+			item.id == id || (installed != null && item.packageName == installed.packageName)
+		}
+		setLocalUpdates(remaining)
 	}
 
 	override fun onInstallFailed(id: Int) {

@@ -19,7 +19,7 @@
 
 </div>
 
-QM Updater はソフトウェアの更新を 1 か所にまとめます。**Windows** では npm、winget、pip、OpenClaw の更新確認を統合し、**Android** ではアプリストア、公式サイト、拡張可能なソースを集約して、モダンな検索、マルチスレッドダウンロード、サイレントインストールを提供します。両プラットフォームは同じバージョン番号を共有し、1 つの GitHub Release で同時に配信されます。
+QM Updater はソフトウェアの更新を 1 か所にまとめます。**Windows** では Agent プラットフォーム、npm、winget、pip の更新確認を統合し、**Android** ではアプリストア、公式サイト、拡張可能なソースを集約して、モダンな検索、マルチスレッドダウンロード、サイレントインストールを提供します。両プラットフォームは同じバージョン番号を共有し、1 つの GitHub Release で同時に配信されます。
 
 ## スクリーンショット
 
@@ -47,7 +47,7 @@ QM Updater はソフトウェアの更新を 1 か所にまとめます。**Wind
 | | |
 | --- | --- |
 | 🪟 **2 プラットフォームを 1 リリースで** | Windows デスクトップ（Tauri 2 + Rust + Vue 3）と Android（Kotlin + Jetpack Compose）が同じバージョンとリリースページを共有します。 |
-| 🔄 **豊富な更新ソース** | デスクトップは 4 つのパッケージエコシステム、Android は 12 の内蔵更新ソースと宣言型 JSON 拡張ソースに対応。 |
+| 🔄 **豊富な更新ソース** | デスクトップは Agent プラットフォーム + npm / winget / pip、Android は 12 の内蔵更新ソースと宣言型 JSON 拡張ソースに対応。 |
 | 🎨 **Android の 2 つの UI フロントエンド** | **Miuix**（HyperOS スタイル）と **Liquid Glass**（Glasmio + backdrop）を実行時に切り替え可能。 |
 | 🔐 **多彩なインストール方式** | システムインストーラー、Root、Shizuku、独自 ADB / ワイヤレスデバッグペアリングに対応。 |
 | ⚡ **高速でネイティブな操作感** | GPU ブラー、予測型戻る、iOS 風スクロール、マルチスレッド分割ダウンロード、CPU コア割り当て。 |
@@ -55,7 +55,7 @@ QM Updater はソフトウェアの更新を 1 か所にまとめます。**Wind
 
 ## Windows デスクトップ
 
-- **4 ソース統合アップデート確認** — npm グローバルパッケージ、winget、pip、OpenClaw を 1 つの一覧で確認。
+- **Agent プラットフォームと統合アップデート確認** — Agent プラットフォーム（OpenClaw、T3 Code、WorkBuddy、Claude、Antigravity、さらに Claude Code、Codex CLI、Gemini CLI、OpenCode、Qwen Code、GitHub Copilot CLI など）、npm グローバルパッケージ、winget、pip を 1 つの一覧で確認。デスクトップ版 Agent は winget 経由で更新し、独立した CLI は各公式の更新方法を使ったうえでバージョンを検証します。
 - **2 種類の通知** — アプリ内アクリル通知と Windows システム通知。位置と表示時間を設定可能。
 - **テーマ** — ライト / ダーク / システム追従、6 種のカラープリセット、アクセントカラー・文字色・背景の不透明度・角丸をカスタマイズ可能。
 - **多言語** — 簡体字中国語と英語を設定画面で切り替え。
@@ -72,7 +72,7 @@ QM Updater はソフトウェアの更新を 1 か所にまとめます。**Wind
 - **12 の内蔵ソース**
   - 中国国内：公式サイト、Tencent MyApp（応用宝）、vivo アプリストア、Xiaomi ストア。
   - 海外：GitHub、F-Droid、IzzyOnDroid、GitLab、Aptoide、APKPure、APKMirror、Google Play。
-- **公式サイトソース（既定で有効）** — 12 の人気アプリ向けに調整済み（WeChat、Bilibili、QQ、QQ Music、NetEase Cloud Music、Tencent Video、iQIYI、Baidu Maps、Alipay、Douyu、WPS Office、Xunlei）。汎用ページ/スクリプト解析、カスタムサイト追加、ABI に応じたパッケージ選択、ダウンロード後の APK メタデータ検査とパッケージ名検証に対応。
+- **公式サイトソース（既定で有効）** — 24 の人気アプリ向けに調整済み（WeChat、Bilibili、QQ、QQ Music、NetEase Cloud Music、Tencent Video、iQIYI、Baidu Maps、Alipay、Douyu、WPS Office、Xunlei、Douyin、Meituan、Amap、UC Browser、Quark、NetEase Mail Master、TIM、Coolapk、Tongyi、Tencent Yuanbao、DeepSeek、Taobao）。汎用ページ/スクリプト解析、カスタムサイト追加、ABI に応じたパッケージ選択、ダウンロード後の APK メタデータ検査とパッケージ名検証に対応。
 - **GitHub ソース** — Releases と Actions ワークフロー成果物のチャネルを個別に選択可能。匿名 API の制限時は Actions 成果物を nightly.link の suite URL にフォールバック。任意の Personal Access Token に対応し、空欄なら従来どおり匿名アクセス。トークンは `api.github.com` にのみ送信され、ミラー URL では自動的に削除されます。
 - **APKMirror ソース** — まず直接ダウンロードリンクを解決。Cloudflare Turnstile が表示された場合はアプリ内 WebView で認証し、取得した `cf_clearance` を再利用できます。外部ブラウザへのフォールバックも可能で、既定モードとカスタムモードを設定できます。
 - **Play ソース** — 地域選択、安全性チェック、メタデータ取得に対応。
@@ -164,7 +164,7 @@ cd android
 │   ├── components/              # TitleBar / UpdateItem / ToastCard
 │   └── app/                     # i18n / テーマ / フォント / 設定 / ストア / アイコン
 ├── src-tauri/                   # デスクトップバックエンド（Rust + Tauri 2）
-│   └── src/sources/             # npm / winget / pip / openclaw
+│   └── src/sources/             # agent（Agent プラットフォーム）/ npm / winget / pip
 ├── android/                     # Android アプリ（Kotlin + Jetpack Compose）
 │   └── app/src/main/kotlin/com/qm/updater/
 │       ├── repository/          # 更新 / 検索 / 各ソース実装

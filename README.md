@@ -19,7 +19,7 @@ One repository · one version · two platforms.
 
 </div>
 
-QM Updater keeps software up to date in one place. On **Windows** it unifies npm, winget, pip and OpenClaw update checks; on **Android** it aggregates app stores, official websites and extendable sources with modern search, multi-threaded downloads and silent installation. Both platforms share the same version number and ship together in a single GitHub Release.
+QM Updater keeps software up to date in one place. On **Windows** it unifies update checks for Agent platforms, npm, winget and pip; on **Android** it aggregates app stores, official websites and extendable sources with modern search, multi-threaded downloads and silent installation. Both platforms share the same version number and ship together in a single GitHub Release.
 
 ## Screenshots
 
@@ -47,7 +47,7 @@ QM Updater keeps software up to date in one place. On **Windows** it unifies npm
 | | |
 | --- | --- |
 | 🪟 **Two platforms, one release** | Windows desktop (Tauri 2 + Rust + Vue 3) and Android (Kotlin + Jetpack Compose) share one version and one release page. |
-| 🔄 **Rich update sources** | 4 desktop package ecosystems; 12 built-in Android update sources plus declarative JSON extension sources. |
+| 🔄 **Rich update sources** | Agent platforms plus npm / winget / pip on desktop; 12 built-in Android update sources plus declarative JSON extension sources. |
 | 🎨 **Two Android UI frontends** | Switch at runtime between **Miuix** (HyperOS style) and **Liquid Glass** (Glasmio + backdrop). |
 | 🔐 **Flexible install modes** | System installer, Root, Shizuku and built-in ADB / wireless debugging pairing, with split-package support. |
 | ⚡ **Fast and native** | GPU blur, predictive back, iOS-style scrolling, multi-threaded segmented downloads and CPU core-affinity scheduling. |
@@ -55,7 +55,7 @@ QM Updater keeps software up to date in one place. On **Windows** it unifies npm
 
 ## Windows Desktop
 
-- **Unified update checks** — npm global packages, winget packages, pip packages and OpenClaw in one list.
+- **Agent platforms & unified update checks** — check Agent platforms (OpenClaw, T3 Code, WorkBuddy, Claude, Antigravity, plus Claude Code, Codex CLI, Gemini CLI, OpenCode, Qwen Code, GitHub Copilot CLI and more), npm global packages, winget packages and pip packages in one list. Desktop Agent apps upgrade through winget; standalone CLIs use their own official updaters and verify the installed version afterwards.
 - **Dual notifications** — in-app acrylic notifications and Windows system notifications, with configurable position and duration.
 - **Themes** — Light / Dark / Follow system, six color presets, and custom accent color, text color, background opacity and corner radius.
 - **Internationalization** — Simplified Chinese and English, switchable in settings.
@@ -72,7 +72,7 @@ QM Updater keeps software up to date in one place. On **Windows** it unifies npm
 - **12 built-in sources**
   - Domestic: Official Site, Tencent MyApp, vivo App Store, Xiaomi Store.
   - Global: GitHub, F-Droid, IzzyOnDroid, GitLab, Aptoide, APKPure, APKMirror, Google Play.
-- **Official Site source (enabled by default)** — hand-tuned adapters for 12 popular apps (WeChat, Bilibili, QQ, QQ Music, NetEase Cloud Music, Tencent Video, iQIYI, Baidu Maps, Alipay, Douyu, WPS Office, Xunlei), a generic page/script parser, custom sites, ABI-aware package selection, and post-download APK metadata inspection with package-name validation.
+- **Official Site source (enabled by default)** — hand-tuned adapters for 24 popular apps (WeChat, Bilibili, QQ, QQ Music, NetEase Cloud Music, Tencent Video, iQIYI, Baidu Maps, Alipay, Douyu, WPS Office, Xunlei, Douyin, Meituan, Amap, UC Browser, Quark, NetEase Mail Master, TIM, Coolapk, Tongyi, Tencent Yuanbao, DeepSeek, Taobao), a generic page/script parser, custom sites, ABI-aware package selection, and post-download APK metadata inspection with package-name validation.
 - **GitHub source** — choose Releases and/or Actions workflow artifact channels; Actions artifacts fall back to nightly.link suite URLs when anonymous API limits are hit. An optional Personal Access Token raises API limits; when empty, access stays anonymous, and the token is only sent to `api.github.com` (mirror URLs strip it).
 - **APKMirror source** — resolve direct download links first; if Cloudflare Turnstile appears, complete verification in an in-app WebView and reuse the cached `cf_clearance`, or open the web page as fallback. The default mode and custom modes are configurable.
 - **Play source** — region selection, safety checks and metadata support following Google Play conventions.
@@ -164,7 +164,7 @@ cd android
 │   ├── components/              # TitleBar / UpdateItem / ToastCard
 │   └── app/                     # i18n / theme / font / settings / stores / icons
 ├── src-tauri/                   # Desktop backend (Rust + Tauri 2)
-│   └── src/sources/             # npm / winget / pip / openclaw
+│   └── src/sources/             # agent (Agent platforms) / npm / winget / pip
 ├── android/                     # Android app (Kotlin + Jetpack Compose)
 │   └── app/src/main/kotlin/com/qm/updater/
 │       ├── repository/          # Update / search / source implementations

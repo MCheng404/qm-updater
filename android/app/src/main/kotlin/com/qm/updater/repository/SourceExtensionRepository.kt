@@ -293,7 +293,7 @@ class SourceExtensionRepository(
         values: Map<String, String>
     ): List<ExtensionItem> {
         val values = resolveRequestValues(values)
-		val requestUrl = expandTemplate(endpoint.url, values, encodeForUrl = true)
+        val requestUrl = expandTemplate(endpoint.url, values, encodeForUrl = true)
 		val headers = LinkedHashMap<String, String>()
 		extension.manifest.headers.forEach { (name, value) ->
 			headers[name] = expandHeaderTemplate(value, values)

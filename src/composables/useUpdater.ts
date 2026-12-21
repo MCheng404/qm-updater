@@ -2,7 +2,7 @@
  * 主视图的更新检查 / 更新执行状态机。
  *
  * 负责：
- * - 四源检查（check_updates）与逐源结果合并（check-source-result）
+ * - 多源检查（check_updates）与逐源结果合并（check-source-result）
  * - 勾选、忽略、分组、空状态、状态栏文案
  * - 执行更新（start_update）与进度事件（update-progress）
  * - 启动时的自动检查 / 开机自启动静默检查
@@ -12,7 +12,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { getCurrentWindow, ProgressBarStatus } from '@tauri-apps/api/window';
 import { ipc } from '../app/api';
 import { isItemIgnored } from '../app/app-settings';
 import { matchBuiltinIcon } from '../app/builtin-icons';
@@ -20,9 +20,10 @@ import { ICON, SOURCE_ICON } from '../app/icons';
 import { errorMessage, shortError } from '../app/errors';
 import { pulse, popCheckbox } from '../app/dom';
 import { useAppSettingsStore } from '../app/stores';
+import { runtimeState } from '../app/runtime-state';
 import type { Progress, SourceKind, UpdateItem } from '../app/types';
 
-export const SOURCE_ORDER: SourceKind[] = ['npm', 'winget', 'pip', 'openclaw'];
+export const SOURCE_ORDER: SourceKind[] = ['agent', 'npm', 'winget', 'pip'];
 export const STAGGER_STEP_MS = 30;
 export const STAGGER_CAP = 20;
 
@@ -62,8 +63,17 @@ export function useUpdater() {
   const scanned = ref(false);
   const failedIds = ref(new Set<string>());
   const lastCheckError = ref<string | null>(null);
+  const lastCheckCancelled = ref(false);
+  /** 当前正在执行的任务类型，供取消按钮与命令面板判断 */
+  const activeTask = ref<'check' | 'update' | null>(null);
+  const cancelling = ref(false);
+  /** 正在等待中的取消请求是否来自用户主动点击（区分任务正常结束） */
+  let cancelRequested = false;
   /** 仅"新一次扫描完成"为 true：播放入场动画；其余渲染一律 false */
   const animateItems = ref(false);
+  /** 列表筛选：来源 + 关键词 */
+  const filterSource = ref<SourceKind | 'all'>('all');
+  const filterQuery = ref('');
   const isAutostart = ref(false);
   /** 组件是否仍挂载：卸载后不再回写状态、不再响应事件 */
   const alive = ref(true);
@@ -114,7 +124,7 @@ export function useUpdater() {
     const out: ItemGroup[] = [];
     let startIndex = 0;
     for (const source of SOURCE_ORDER) {
-      const groupItems = visibleItems.value.filter((i) => i.source === source);
+      const groupItems = filteredItems.value.filter((i) => i.source === source);
       if (groupItems.length === 0) continue;
       const sel = groupItems.filter((i) => checked.value.has(i.id)).length;
       out.push({
@@ -128,6 +138,48 @@ export function useUpdater() {
     }
     return out;
   });
+
+  /** 各来源数量（用于筛选胶囊） */
+  const sourceCounts = computed<Record<SourceKind, number>>(() => {
+    const counts: Record<SourceKind, number> = { agent: 0, npm: 0, winget: 0, pip: 0 };
+    for (const item of visibleItems.value) counts[item.source] += 1;
+    return counts;
+  });
+
+  /** 经过来源与关键词筛选后的项（只用于展示，选中集合仍基于完整可见列表） */
+  const filteredItems = computed<UpdateItem[]>(() => {
+    const query = filterQuery.value.trim().toLowerCase();
+    return visibleItems.value.filter((item) => {
+      if (filterSource.value !== 'all' && item.source !== filterSource.value) return false;
+      if (!query) return true;
+      return [item.name, item.pkgId ?? '', item.current, item.latest, item.source].some((field) =>
+        field.toLowerCase().includes(query),
+      );
+    });
+  });
+
+  const hasActiveFilter = computed(
+    () => filterSource.value !== 'all' || filterQuery.value.trim().length > 0,
+  );
+
+  const selectedFilteredCount = computed(
+    () => filteredItems.value.filter((i) => checked.value.has(i.id)).length,
+  );
+  const allFilteredSelected = computed(
+    () => filteredItems.value.length > 0 && selectedFilteredCount.value === filteredItems.value.length,
+  );
+  const someFilteredSelected = computed(
+    () => selectedFilteredCount.value > 0 && selectedFilteredCount.value < filteredItems.value.length,
+  );
+
+  /** 有可更新项但全部被筛选条件过滤掉了 */
+  const noMatch = computed(
+    () =>
+      scanned.value &&
+      !lastCheckError.value &&
+      visibleItems.value.length > 0 &&
+      filteredItems.value.length === 0,
+  );
 
   /** 列表空状态：传 i18n key 而非成品文本，语言切换自动重建 */
   const emptyState = computed<EmptyState | null>((): EmptyState | null => {
@@ -143,7 +195,10 @@ export function useUpdater() {
       };
     }
     if (visibleItems.value.length === 0) {
-      if (items.value.length === 0) return { key: 'empty.allLatest', icon: ICON.checkCircle };
+      if (items.value.length === 0) {
+        if (lastCheckCancelled.value) return { key: 'empty.checkCancelled', icon: ICON.search };
+        return { key: 'empty.allLatest', icon: ICON.checkCircle };
+      }
       return { key: 'empty.allIgnored', icon: ICON.eyeOffBig, vars: { count: items.value.length } };
     }
     return null;
@@ -156,13 +211,32 @@ export function useUpdater() {
     else checked.value.delete(id);
   }
 
-  function onGroupCheck(source: SourceKind, e: Event): void {
+  function setFilterSource(source: SourceKind | 'all'): void {
+    filterSource.value = source;
+  }
+
+  function setFilterQuery(query: string): void {
+    filterQuery.value = query;
+  }
+
+  function clearFilters(): void {
+    filterSource.value = 'all';
+    filterQuery.value = '';
+  }
+
+  function onSelectFiltered(on: boolean): void {
+    for (const item of filteredItems.value) {
+      if (on) checked.value.add(item.id);
+      else checked.value.delete(item.id);
+    }
+  }
+
+  function onGroupCheck(items: UpdateItem[], e: Event): void {
     const input = e.target as HTMLInputElement;
-    // 只作用于可见项，不能把被忽略的项塞进 checked
-    const group = visibleItems.value.filter((i) => i.source === source);
-    for (const i of group) {
-      if (input.checked) checked.value.add(i.id);
-      else checked.value.delete(i.id);
+    // 只作用于传入的可见（且经过筛选的）项，不能把被忽略的项塞进 checked
+    for (const item of items) {
+      if (input.checked) checked.value.add(item.id);
+      else checked.value.delete(item.id);
     }
     popCheckbox(input);
   }
@@ -188,6 +262,17 @@ export function useUpdater() {
   /** 选中数变化时弹一下，给"选中了几个"一个即时反馈 */
   watch(selectedCount, () => pulse(btnSel.value, 'pulse-pop'));
 
+  watch(
+    [busy, activeTask, visibleItems, selectedCount],
+    () => {
+      runtimeState.busy = busy.value;
+      runtimeState.activeTask = activeTask.value;
+      runtimeState.visibleCount = visibleItems.value.length;
+      runtimeState.selectedCount = selectedCount.value;
+    },
+    { immediate: true },
+  );
+
   /** 更新结束：隐藏进度条 */
   watch(busy, (v) => {
     if (!v) progress.value = { ...progress.value, visible: false };
@@ -203,31 +288,78 @@ export function useUpdater() {
     statusRight.value = { key, vars };
   }
 
+  /* ============ Windows 任务栏进度 ============ */
+
+function setTaskbar(status: ProgressBarStatus, progress?: number): void {
+    const win = getWindow();
+    if (!win) return;
+    const payload =
+      status === ProgressBarStatus.Normal && progress !== undefined
+        ? { status, progress: Math.max(0, Math.min(1, progress)) }
+        : { status };
+    void win.setProgressBar(payload).catch(() => undefined);
+  }
+
   /* ============ 进度 ============ */
 
   function onProgress(p: Progress): void {
     if (p.status === 'done') {
       progress.value = { visible: true, pct: 100, text: `${p.total} / ${p.total}`, done: true };
+      setTaskbar(ProgressBarStatus.None);
       // key 变化 → 元素重建 → done 收尾动画重新播放
       progressFillKey.value++;
       return;
     }
+    if (p.status === 'cancelled') {
+      const pct = p.total > 0 ? Math.round((p.done / p.total) * 100) : 0;
+      progress.value = {
+        visible: true,
+        pct,
+        text: `${p.done} / ${p.total}`,
+        done: false,
+      };
+      return;
+    }
     const pct = p.total > 0 ? Math.round((p.done / p.total) * 100) : 0;
+    setTaskbar(ProgressBarStatus.Normal, p.total > 0 ? p.done / p.total : 0);
     progress.value = {
       visible: true,
       pct,
-      text: `${p.done} / ${p.total} · ${p.currentName}`,
+      text: p.currentName ? `${p.done} / ${p.total} · ${p.currentName}` : `${p.done} / ${p.total}`,
       done: false,
     };
+  }
+
+  /** 合并多批结果（按 id 去重，后到的覆盖先到的同 id 项） */
+  function mergeById(base: UpdateItem[], incoming: UpdateItem[]): UpdateItem[] {
+    const map = new Map<string, UpdateItem>();
+    for (const item of base) map.set(item.id, item);
+    for (const item of incoming) map.set(item.id, item);
+    return Array.from(map.values());
+  }
+
+  /** 用户取消当前检查 / 更新任务 */
+  async function doCancel(): Promise<void> {
+    if (!busy.value || cancelling.value) return;
+    cancelling.value = true;
+    cancelRequested = true;
+    setStatusLeft('status.cancelling');
+    try {
+      await ipc.cancelPendingTasks();
+    } catch (e) {
+      cancelRequested = false;
+      cancelling.value = false;
+      if (alive.value) setStatusLeft('status.cancelFailed', { error: shortError(e, 60) });
+    }
   }
 
   /* ============ 主流程 ============ */
 
   async function fetchIconsFor(list: UpdateItem[]): Promise<void> {
-    // 已命中内置图标的项无需被动获取，只把其余项交给后端
-    // （首次会触发 PowerShell 扫描注册表，5~10s）
+    // 已有图标的项（如 Agent 平台品牌图标）无需被动获取，
+    // 其余项交给后端（首次会触发 PowerShell 扫描注册表，5~10s）
     try {
-      const needIcons = list.filter((i) => !matchBuiltinIcon(i));
+      const needIcons = list.filter((i) => !i.icon && !matchBuiltinIcon(i));
       const icons = await ipc.fetchIcons(needIcons);
       if (!alive.value) return;
       if (icons && Object.keys(icons).length > 0) {
@@ -244,6 +376,10 @@ export function useUpdater() {
   async function doCheck(): Promise<void> {
     if (busy.value) return;
     busy.value = true;
+    activeTask.value = 'check';
+    cancelling.value = false;
+    cancelRequested = false;
+    setTaskbar(ProgressBarStatus.Indeterminate);
     setStatusLeft('status.checking');
     setStatusRight(null);
 
@@ -251,50 +387,87 @@ export function useUpdater() {
     checked.value = new Set();
     failedIds.value = new Set();
     lastCheckError.value = null;
+    lastCheckCancelled.value = false;
     scanned.value = false; // 进入"扫描中"空状态
     animateItems.value = false;
 
     try {
       const found = await ipc.checkUpdates();
       if (!alive.value) return;
-      items.value = found;
+      const wasCancelled = cancelRequested;
+      // 取消时逐源推送过的结果可能比收尾返回值更全，合并保留已发现的项
+      items.value = wasCancelled ? mergeById(items.value, found) : found;
       // 只默认勾选「未被忽略」的项
       checked.value = new Set(
-        found
+        items.value
           .filter((i) => !isItemIgnored(i.id, i.latest, appSettings.value))
           .map((i) => i.id),
       );
       scanned.value = true;
       animateItems.value = true; // 新一次扫描完成 —— 播放入场动画
+      if (wasCancelled) {
+        lastCheckCancelled.value = visibleItems.value.length === 0;
+        if (visibleItems.value.length > 0) {
+          setStatusLeft('status.checkCancelledPartial', { count: visibleItems.value.length });
+        } else {
+          setStatusLeft('status.checkCancelled');
+        }
+        setStatusRight(
+          ignoredCount.value > 0 ? 'status.ignoredCount' : null,
+          ignoredCount.value > 0 ? { count: ignoredCount.value } : undefined,
+        );
+        setTaskbar(ProgressBarStatus.None);
+        return;
+      }
       setStatusLeft('status.checkDone', { count: items.value.length });
       setStatusRight(
         ignoredCount.value > 0 ? 'status.ignoredCount' : null,
         ignoredCount.value > 0 ? { count: ignoredCount.value } : undefined,
       );
+      setTaskbar(ProgressBarStatus.None);
 
-      await fetchIconsFor(found);
+      // 图标走后台补全，不阻塞检查完成后的按钮解锁
+      void fetchIconsFor(found);
     } catch (e) {
       if (!alive.value) return;
       // 检查失败时给明确的错误态，而不是让空列表谎报"全部最新"
       scanned.value = true;
-      items.value = [];
-      checked.value = new Set();
-      lastCheckError.value = errorMessage(e);
-      setStatusLeft('status.checkFailed');
+      if (cancelRequested) {
+        lastCheckError.value = null;
+        lastCheckCancelled.value = true;
+        setStatusLeft('status.checkCancelled');
+      } else {
+        items.value = [];
+        checked.value = new Set();
+        lastCheckError.value = errorMessage(e);
+        lastCheckCancelled.value = false;
+        setStatusLeft('status.checkFailed');
+      }
     } finally {
-      if (alive.value) busy.value = false;
+      if (alive.value) {
+        busy.value = false;
+        activeTask.value = null;
+        cancelling.value = false;
+        cancelRequested = false;
+        setTaskbar(ProgressBarStatus.None);
+      }
     }
   }
 
   async function doUpdate(target: UpdateItem[]): Promise<void> {
     if (busy.value || target.length === 0) return;
     busy.value = true;
+    activeTask.value = 'update';
+    cancelling.value = false;
+    cancelRequested = false;
+    setTaskbar(ProgressBarStatus.Indeterminate);
     setStatusLeft('status.updatingCount', { count: target.length });
     setStatusRight(null);
 
     try {
       const results = await ipc.startUpdate(target);
       if (!alive.value) return;
+      const wasCancelled = cancelRequested;
       const ok = results.filter((r) => r.ok).length;
       const bad = results.length - ok;
 
@@ -308,8 +481,16 @@ export function useUpdater() {
         doneIds.forEach((id) => checked.value.delete(id));
       }
 
+      if (wasCancelled) {
+        setStatusLeft('status.updateCancelled');
+        setStatusRight('status.updateCancelledResult', { ok });
+        setTaskbar(ProgressBarStatus.None);
+        return;
+      }
+
       setStatusLeft('status.updateDone');
       setStatusRight('status.updateResult', { ok, failed: bad });
+      setTaskbar(ProgressBarStatus.None);
       pulse(statusRightEl.value, 'pulse-pop'); // 结果数字弹一下
 
       const level = bad === 0 ? 'ok' : ok === 0 ? 'err' : 'warn';
@@ -319,12 +500,22 @@ export function useUpdater() {
     } catch (e) {
       if (!alive.value) return;
       const detail = errorMessage(e);
-      setStatusLeft('status.updateFailed', { error: detail });
-      void ipc
-        .sendNotification(t('notify.updateFailed'), detail.slice(0, 80), 'err')
-        .catch(() => undefined);
+      setStatusLeft(cancelRequested ? 'status.updateCancelled' : 'status.updateFailed', {
+        error: detail,
+      });
+      if (!cancelRequested) {
+        void ipc
+          .sendNotification(t('notify.updateFailed'), detail.slice(0, 80), 'err')
+          .catch(() => undefined);
+      }
     } finally {
-      if (alive.value) busy.value = false;
+      if (alive.value) {
+        busy.value = false;
+        activeTask.value = null;
+        cancelling.value = false;
+        cancelRequested = false;
+        setTaskbar(ProgressBarStatus.None);
+      }
     }
   }
 
@@ -408,7 +599,17 @@ export function useUpdater() {
   let checkTimer = 0;
   let exitTimer = 0;
 
+  /** 命令面板 / 全局快捷键通过自定义事件触发更新操作 */
+  function onAppCommand(e: Event): void {
+    const command = (e as CustomEvent<string>).detail;
+    if (command === 'check') void doCheck();
+    else if (command === 'update-selected') doUpdateSelected();
+    else if (command === 'update-all') doUpdateAll();
+    else if (command === 'cancel') void doCancel();
+  }
+
   onMounted(async () => {
+    window.addEventListener('qm:command', onAppCommand);
     listenSafe<Progress>('update-progress', onProgress);
 
     // 逐源结果：检查过程中哪个源先完成就先显示，不必等最慢的（通常是 winget）
@@ -447,8 +648,14 @@ export function useUpdater() {
 
   onUnmounted(() => {
     alive.value = false;
+    runtimeState.busy = false;
+    runtimeState.activeTask = null;
+    runtimeState.visibleCount = 0;
+    runtimeState.selectedCount = 0;
+    window.removeEventListener('qm:command', onAppCommand);
     window.clearTimeout(checkTimer);
     window.clearTimeout(exitTimer);
+    setTaskbar(ProgressBarStatus.None);
     for (const fn of unlisteners) {
       fn();
     }
@@ -459,6 +666,8 @@ export function useUpdater() {
     items,
     checked,
     busy,
+    activeTask,
+    cancelling,
     scanned,
     failedIds,
     animateItems,
@@ -469,8 +678,17 @@ export function useUpdater() {
     setBtnSelEl,
     setStatusRightEl,
     visibleItems,
+    filteredItems,
     ignoredCount,
     selectedCount,
+    selectedFilteredCount,
+    allFilteredSelected,
+    someFilteredSelected,
+    filterSource,
+    filterQuery,
+    hasActiveFilter,
+    noMatch,
+    sourceCounts,
     headTitle,
     groups,
     emptyState,
@@ -480,7 +698,12 @@ export function useUpdater() {
     onGroupCheck,
     onIgnoreVersion,
     onIgnoreForever,
+    setFilterSource,
+    setFilterQuery,
+    clearFilters,
+    onSelectFiltered,
     doCheck,
+    doCancel,
     doUpdateSelected,
     doUpdateAll,
   };

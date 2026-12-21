@@ -30,9 +30,14 @@ export const ICON = {
   ),
   /** 代码块：pip */
   code: wrap('<path d="M16 18l6-6-6-6"/><path d="M8 6l-6 6 6 6"/>'),
-  /** 终端：OpenClaw */
+  /** 终端：通用 CLI */
   terminal: wrap(
     '<path d="M4 17l6-6-6-6"/><path d="M12 19h8"/>'
+  ),
+  /** 机器人：Agent 平台 */
+  bot: wrap(
+    '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4"/>' +
+      '<circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/><path d="M2 14h2"/><path d="M20 14h2"/>'
   ),
   /** 对勾：成功 */
   check: wrap('<path d="M20 6L9 17l-5-5"/>'),
@@ -87,6 +92,15 @@ export const ICON = {
   arrowDown: wrap('<path d="M12 5v14"/><path d="M5 12l7 7 7-7"/>'),
   arrowLeft: wrap('<path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>'),
   arrowRight: wrap('<path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>'),
+  /** 复制 */
+  copy: wrap(
+    '<rect x="9" y="9" width="13" height="13" rx="2"/>' +
+      '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'
+  ),
+  /** 小号搜索（命令面板入口） */
+  searchSmall: wrap('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', 13),
+  /** 播放/箭头：命令面板执行 */
+  cornerDownLeft: wrap('<path d="M9 10l-5 5 5 5"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/>'),
 } as const;
 
 /** 来源对应的图标键 */
@@ -94,5 +108,5 @@ export const SOURCE_ICON: Record<string, string> = {
   npm: ICON.package,
   winget: ICON.window,
   pip: ICON.code,
-  openclaw: ICON.terminal,
+  agent: ICON.bot,
 };

@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::util::now_time;
@@ -9,7 +11,8 @@ pub enum Source {
     Npm,
     Winget,
     Pip,
-    Openclaw,
+    /// AI Agent 平台（OpenClaw / T3 Code / WorkBuddy / Claude / Antigravity 等）
+    Agent,
 }
 
 impl Source {
@@ -20,7 +23,7 @@ impl Source {
             Source::Npm => "group.npm",
             Source::Winget => "group.winget",
             Source::Pip => "group.pip",
-            Source::Openclaw => "group.openclaw",
+            Source::Agent => "group.agent",
         };
         crate::i18n::tr(key, &[])
     }
@@ -110,7 +113,8 @@ pub struct EnvStatus {
     pub npm: bool,
     pub winget: bool,
     pub pip: bool,
-    pub openclaw: bool,
+    /// 各 Agent 平台 CLI 是否在 PATH 上（key: openclaw / t3 / workbuddy / claude / ...）
+    pub agents: HashMap<String, bool>,
     pub is_admin: bool,
     /// 当前 PATH 上 `node -v` 的版本（形如 "26.4.0"）；没装则为 None
     pub node_version: Option<String>,

@@ -162,6 +162,26 @@ class Prefs(
 	val enableAlarm = boolean("enableAlarm", defValue = false)
 	val alarmHour = int("alarmHour", defValue = 12)
 	val alarmFrequency = int("alarmFrequency", defValue = 0)
+
+	/**
+	 * 定时任务执行动作：0 = 仅检查并通知（默认）；1 = 自动下载更新包到缓存；
+	 * 2 = 自动下载并安装（有静默安装通道时静默安装，否则自动降级为下载并通知）。
+	 */
+	val alarmAction = int("alarmAction", defValue = 0)
+
+	/** 定时任务是否仅在非计费网络（Wi‑Fi）下执行（默认开启，避免自动下载消耗移动流量）。 */
+	val alarmWifiOnly = boolean("alarmWifiOnly", defValue = true)
+
+	/** 定时任务是否仅在充电时执行（默认关闭）。 */
+	val alarmChargingOnly = boolean("alarmChargingOnly", defValue = false)
+
+	// 最近一次定时/手动运行的结果统计（由 AutomationRunner 写入，设置页展示）
+	val lastAlarmRunAt = long("lastAlarmRunAt", defValue = 0L)
+	val lastAlarmFound = int("lastAlarmFound", defValue = 0)
+	val lastAlarmDownloaded = int("lastAlarmDownloaded", defValue = 0)
+	val lastAlarmInstalled = int("lastAlarmInstalled", defValue = 0)
+	val lastAlarmFailed = int("lastAlarmFailed", defValue = 0)
+	val lastAlarmMessage = string("lastAlarmMessage", defValue = "")
 	val androidTvUi = boolean("androidTvUi", defValue = true)
 
 	/** 安装方式：见 [com.qm.updater.util.InstallMode]。 */
@@ -217,6 +237,17 @@ class Prefs(
 	 * 开启后所有多来源更新卡片的来源列表直接展开。
 	 */
 	val updateSourcesAlwaysExpanded = boolean("updateSourcesAlwaysExpanded", defValue = false)
+
+	/**
+	 * 更新页是否显示「一键更新全部应用」入口。默认开启；关闭后列表顶部 / 悬浮 / 顶栏三个位置都不再显示。
+	 */
+	val updateAllButtonEnabled = boolean("updateAllButtonEnabled", defValue = true)
+
+	/**
+	 * 「一键更新全部应用」按钮位置：0 = 更新列表顶部（默认），1 = 右下角悬浮，2 = 顶栏右侧。
+	 * 见 [com.qm.updater.data.ui.UpdateAllButtonPosition]。
+	 */
+	val updateAllButtonPosition = int("updateAllButtonPosition", defValue = 0)
 
 	/**
 	 * 顶栏显示当前安装通道标识（Root / Shizuku / ADB，权限丢失时显示提醒）。默认开启，可在外观设置关闭。

@@ -6,7 +6,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,19 +48,26 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qm.updater.R
 import com.qm.updater.data.ui.AppUpdate
+import com.qm.updater.data.ui.InstallBannerPhase
+import com.qm.updater.data.ui.UpdateAllButtonPosition
 import com.qm.updater.data.ui.UpdatesUiState
+import com.qm.updater.domain.AppGrouping
 import com.qm.updater.prefs.Prefs
 import com.qm.updater.repository.LocalSearch
 import com.qm.updater.ui.component.AppList
 import com.qm.updater.ui.component.EmptyState
 import com.qm.updater.ui.component.ErrorState
+import com.qm.updater.ui.component.FloatingUpdateAllButton
 import com.qm.updater.ui.component.IgnoreConfirmDialog
 import com.qm.updater.ui.component.LoadingList
+import com.qm.updater.ui.component.OneClickUpdateCard
 import com.qm.updater.ui.component.PackageSignatureDialog
+import com.qm.updater.ui.component.TopBarUpdateAllAction
 import com.qm.updater.ui.component.UiSearchBar
 import com.qm.updater.ui.component.UpdateGroupCard
 import com.qm.updater.ui.component.QmPullRefreshBox
 import com.qm.updater.ui.component.groupByPackage
+import com.qm.updater.util.InstallLog
 import com.qm.updater.ui.frontend.ReportPageListState
 import com.qm.updater.ui.frontend.UiIcon
 import com.qm.updater.ui.frontend.UiIconButton
@@ -102,10 +113,16 @@ fun UpdatesScreen(
 	viewModel: UpdatesViewModel,
 	searchToken: Long = 0L,
 	sourcesAlwaysExpanded: Boolean = false,
-	resetToken: Long = 0L
+	resetToken: Long = 0L,
+	updateAllButtonEnabled: Boolean = true,
+	updateAllButtonPosition: Int = UpdateAllButtonPosition.DEFAULT
 ) {
 	val state = viewModel.state().collectAsStateWithLifecycle().value
 	val refreshing = viewModel.refreshing().collectAsStateWithLifecycle().value
+	val batchRunning = viewModel.batchRunning().collectAsStateWithLifecycle().value
+	val batchTotal = viewModel.batchTotal().collectAsStateWithLifecycle().value
+	val installLog: InstallLog = koinInject()
+	val activeInstall = installLog.activeInstall().collectAsStateWithLifecycle().value
 	val handler = LocalUriHandler.current
 	val focusManager = LocalFocusManager.current
 	val prefs: Prefs = koinInject()
@@ -140,6 +157,21 @@ fun UpdatesScreen(
 
 	val trimmed = query.trim()
 	val searching = trimmed.isNotEmpty()
+	// 一键更新只统计「按应用归并后真正可自动处理」的目标数，与 ViewModel 的启动逻辑保持一致
+	val availableUpdateCount = remember(state) {
+		if (state is UpdatesUiState.Success) AppGrouping.oneClickTargets(state.updates).size else 0
+	}
+	val showUpdateAllIdle = updateAllButtonEnabled &&
+		state is UpdatesUiState.Success &&
+		availableUpdateCount > 0 &&
+		!batchRunning &&
+		!searching
+	val showUpdateAll = updateAllButtonEnabled && (batchRunning || showUpdateAllIdle)
+	val updateAllTotal = (activeInstall?.totalApps?.takeIf { it > 0 } ?: batchTotal).coerceAtLeast(1)
+	val updateAllCompleted = activeInstall?.completedApps ?: 0
+	val updateAllFraction = activeInstall?.fraction
+	val updateAllPhase = activeInstall?.phase ?: InstallBannerPhase.DOWNLOADING
+	val updateAllCurrentApp = activeInstall?.appName
 	val closeSearch = {
 		searchActive = false
 		query = ""
@@ -168,13 +200,20 @@ fun UpdatesScreen(
 					)
 				}
 			}
-			UiIconButton(onClick = { viewModel.installAll() }) {
-				UiIcon(
-					imageVector = Icons.Rounded.Download,
-					contentDescription = stringResource(R.string.install_all),
-					tint = colors.primary,
-					size = 22.dp
-				)
+			if (updateAllButtonPosition == UpdateAllButtonPosition.TOP_BAR) {
+				AnimatedVisibility(
+					visible = showUpdateAll,
+					enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.82f, animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f)),
+					exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.86f)
+				) {
+					TopBarUpdateAllAction(
+						count = availableUpdateCount,
+						running = batchRunning,
+						fraction = updateAllFraction,
+						onStart = { if (!refreshing) viewModel.installAll() },
+						onCancel = viewModel::cancelBatch
+					)
+				}
 			}
 			UiIconButton(onClick = { viewModel.refresh(load = false) }) {
 				UiIcon(
@@ -209,8 +248,9 @@ fun UpdatesScreen(
 			top = pad.calculateTopPadding() + 8.dp,
 			bottom = pad.calculateBottomPadding() + 8.dp
 		)
-		QmPullRefreshBox(
-			modifier = Modifier.fillMaxSize(),
+		Box(Modifier.fillMaxSize()) {
+			QmPullRefreshBox(
+				modifier = Modifier.fillMaxSize(),
 			indicatorTopPadding = pad.calculateTopPadding(),
 			isRefreshing = refreshing,
 			pullText = stringResource(R.string.refresh_pull),
@@ -287,6 +327,39 @@ fun UpdatesScreen(
 							// 「系统应用段的第一张卡片被撑到 1900px 高、内容错位，滚动后才恢复」。
 							// 声明后，卡片只会与卡片复用，结构不同的项各自独立。
 							AppList(state = listState, contentPadding = listPadding) {
+								if (updateAllButtonEnabled && updateAllButtonPosition == UpdateAllButtonPosition.LIST_TOP) {
+									item(key = "one-click-update", contentType = TYPE_ONE_CLICK) {
+										AnimatedVisibility(
+											visible = showUpdateAll,
+											enter = fadeIn(tween(200)) +
+												expandVertically(
+													animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+													expandFrom = Alignment.Top
+												) +
+												slideInVertically(tween(240)) { -it / 3 },
+											exit = fadeOut(tween(140)) +
+												shrinkVertically(
+													animationSpec = tween(200),
+													shrinkTowards = Alignment.Top
+												) +
+												slideOutVertically(tween(200)) { -it / 3 }
+										) {
+											OneClickUpdateCard(
+												count = availableUpdateCount,
+												running = batchRunning,
+												completed = updateAllCompleted,
+												total = updateAllTotal,
+												fraction = updateAllFraction,
+												phase = updateAllPhase,
+												currentApp = updateAllCurrentApp,
+												enabled = !refreshing,
+												onStart = viewModel::installAll,
+												onCancel = viewModel::cancelBatch,
+												modifier = Modifier.padding(bottom = 10.dp)
+											)
+										}
+									}
+								}
 								if (userGroups.isNotEmpty()) {
 									item(key = "header-user", contentType = TYPE_HEADER) {
 										SectionHeader(
@@ -388,6 +461,41 @@ fun UpdatesScreen(
 			}
 		}
 
+		// 右下角悬浮的一键更新按钮：空闲时显示可更新数量，更新中切换成进度环 + 取消。
+		if (updateAllButtonEnabled && updateAllButtonPosition == UpdateAllButtonPosition.FLOATING) {
+			AnimatedVisibility(
+				visible = showUpdateAll,
+				modifier = Modifier
+					.align(Alignment.BottomEnd)
+					.padding(
+						end = 18.dp,
+						// 全局安装横幅位于底部时与胶囊同区域，额外抬高到展开卡片上方避免遮挡
+						bottom = pad.calculateBottomPadding() + if (activeInstall != null) 112.dp else 14.dp
+					),
+				enter = fadeIn(tween(180)) +
+					scaleIn(
+						initialScale = 0.82f,
+						animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f)
+					) +
+					slideInVertically(tween(220)) { it / 3 },
+				exit = fadeOut(tween(130)) +
+					scaleOut(targetScale = 0.86f) +
+					slideOutVertically(tween(180)) { it / 3 }
+			) {
+				FloatingUpdateAllButton(
+					count = availableUpdateCount,
+					running = batchRunning,
+					completed = updateAllCompleted,
+					total = updateAllTotal,
+					fraction = updateAllFraction,
+					enabled = !refreshing,
+					onStart = viewModel::installAll,
+					onCancel = viewModel::cancelBatch
+				)
+			}
+		}
+	}
+
 		// 从最新 state 解析弹窗目标：弹窗打开期间新来源到达时，签名/来源信息随列表即时更新，
 		// 而不是停留在点击瞬间的旧 AppUpdate 快照。
 		val liveUpdates = (state as? UpdatesUiState.Success)?.updates
@@ -427,6 +535,7 @@ private const val TYPE_HEADER = "sectionHeader"
 private const val TYPE_SEPARATOR = "separator"
 private const val TYPE_NOTE = "sectionNote"
 private const val TYPE_CARD = "updateCard"
+private const val TYPE_ONE_CLICK = "oneClickUpdate"
 
 /** 分段标题，例如「用户应用 · 3」。 */
 @Composable
