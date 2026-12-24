@@ -84,6 +84,8 @@ object ReferenceCatalog {
 	private val COROUTINES = RepositoryCoordinate(RepositoryHost.GITHUB, "Kotlin", "kotlinx.coroutines")
 	private val APKUPDATER = RepositoryCoordinate(RepositoryHost.GITHUB, "rumboalla", "apkupdater")
 	private val APPMARKET = RepositoryCoordinate(RepositoryHost.GITHUB, "HSSkyBoy", "AppMarket")
+	private val PEACEGM_APPMARKET = RepositoryCoordinate(RepositoryHost.GITHUB, "peacegm365", "AppMarket")
+	private val HYPERNOTIFICATION = RepositoryCoordinate(RepositoryHost.GITHUB, "xzakota", "HyperNotification")
 	private val FDROID = RepositoryCoordinate(RepositoryHost.GITLAB, "fdroid", "fdroidclient")
 	private val IZZY = RepositoryCoordinate(RepositoryHost.GITLAB, "IzzyOnDroid", "repo")
 	private val MIHON = RepositoryCoordinate(RepositoryHost.GITHUB, "mihonapp", "mihon")
@@ -320,6 +322,20 @@ object ReferenceCatalog {
 			repository = APPMARKET
 		),
 		ProjectReference(
+			id = "peacegm-appmarket",
+			name = "peacegm365/AppMarket",
+			url = PEACEGM_APPMARKET.webUrl,
+			group = ReferenceGroup.REFERENCES,
+			repository = PEACEGM_APPMARKET
+		),
+		ProjectReference(
+			id = "hypernotification",
+			name = "HyperNotification",
+			url = HYPERNOTIFICATION.webUrl,
+			group = ReferenceGroup.REFERENCES,
+			repository = HYPERNOTIFICATION
+		),
+		ProjectReference(
 			id = "fdroid",
 			name = "F-Droid",
 			url = FDROID.webUrl,
@@ -390,6 +406,8 @@ val BUNDLED_REPOSITORY_DESCRIPTIONS: Map<String, String> = mapOf(
 	"github:kotlin/kotlinx.coroutines" to "Library support for Kotlin coroutines",
 	"github:rumboalla/apkupdater" to "APKUpdater is an open source tool that simplifies the process of finding updates for your installed apps.",
 	"github:hsskyboy/appmarket" to "开源多源的应用商店",
+	"github:peacegm365/appmarket" to "基于 Kotlin Multiplatform 的跨平台应用商店，聚合多家主流应用源（酷安 / 应用汇 / 7723 等协议实现来源）。",
+	"github:xzakota/hypernotification" to "封装小米澎湃 OS 焦点通知 (V2) 与超级岛 (V3) 的 Kotlin 类型安全构建库",
 	"gitlab:fdroid/fdroidclient" to "Android client application",
 	"gitlab:izzyondroid/repo" to "The F-Droid compatible repo at https://apt.izzysoft.de/fdroid/",
 	"github:mihonapp/mihon" to "Free and open source manga reader for Android",

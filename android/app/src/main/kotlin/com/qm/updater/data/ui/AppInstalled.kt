@@ -15,7 +15,9 @@ data class AppInstalled(
 	val iconUri: Uri = Uri.EMPTY,
 	val ignored: Boolean = false,
 	val signature: String = "",
-	val signatureSha256: String = ""
+	val signatureSha256: String = "",
+	/** 是否为系统应用（含预装后被更新覆盖的应用），仅用于让按包名查询的来源优先覆盖用户应用。 */
+	val isSystem: Boolean = false
 )
 
 fun List<AppInstalled>.getApp(packageName: String) = find { packageName == it.packageName }

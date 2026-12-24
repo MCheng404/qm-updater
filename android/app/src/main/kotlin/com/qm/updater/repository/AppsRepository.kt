@@ -212,7 +212,8 @@ class AppsRepository(
 						iconUri = iconUri(entry.packageName, pi?.applicationInfo?.icon ?: 0),
 						ignored = ignoredApps().contains(entry.packageName),
 						signature = signatures?.first.orEmpty(),
-						signatureSha256 = signatures?.second.orEmpty()
+						signatureSha256 = signatures?.second.orEmpty(),
+						isSystem = entry.system
 					)
 				}
 				.sortedBy { it.name }

@@ -3,6 +3,7 @@
     <string name="app_name">QM Updater</string>
     <string name="tab_apps">Apps</string>
     <string name="tab_search">Search</string>
+    <string name="top_bar_more">More options</string>
     <string name="tab_updates">Updates</string>
     <string name="tab_settings">Settings</string>
     <string name="something_went_wrong">Something went wrong.</string>
@@ -163,6 +164,8 @@
     <string name="update_list_group">Update list</string>
     <string name="update_sources_always_expanded">Always expand source list</string>
     <string name="update_sources_always_expanded_summary">Show all sources directly in each update card instead of collapsing them behind an expand button</string>
+    <string name="hide_old_update_sources">Show only latest version sources</string>
+    <string name="hide_old_update_sources_summary">Hide older-version sources of the same app in update cards (on by default)</string>
     <string name="update_all_button_enabled">Show update-all button</string>
     <string name="update_all_button_enabled_summary">Show a prominent entry to update everything on the Updates page; turn off to hide it completely and update apps individually</string>
     <string name="update_all_button_position">Update-all button position</string>
@@ -1137,4 +1140,12 @@
     <string name="install_banner_compact_progress">%1$d%% · %2$s</string>
     <string name="install_banner_compact_downloaded">Downloaded %1$s</string>
     <string name="install_banner_phase_preparing">Preparing</string>
+    <string name="source_coolapk">Coolapk</string>
+    <string name="source_coolapk_summary">Search, batch update checks and direct APK links</string>
+    <string name="source_appchina">Appchina</string>
+    <string name="source_appchina_summary">Per-package lookup; slower when many apps are installed</string>
+    <string name="source_7723">7723 Game</string>
+    <string name="source_7723_summary">Per-package lookup; mainly for games</string>
+    <string name="source_lsposed">LSPosed Modules</string>
+    <string name="source_lsposed_summary">Checks the LSPosed module repository for newer release tags</string>
 </resources>

@@ -23,6 +23,12 @@ val TencentSource = Source("Tencent MyApp", R.drawable.ic_tencent)
 val XiaomiSource = Source("Xiaomi Store", R.drawable.ic_xiaomi)
 val VivoSource = Source("vivo App Store", R.drawable.ic_vivo)
 
+// 以下来源同步自 peacegm365/AppMarket（保留其原始协议实现，仅适配到 QM 的搜索/更新模型）。
+val CoolapkSource = Source("Coolapk", R.drawable.ic_coolapk)
+val AppchinaSource = Source("Appchina", R.drawable.ic_appchina)
+val Box7723Source = Source("7723 Game", R.drawable.ic_7723)
+val LsposedSource = Source("LSPosed Module Repo", R.drawable.ic_lsposed)
+
 /** 官网官方源：直接从软件官方网站解析最新 APK 直链（如 weixin.qq.com / app.bilibili.com）。 */
 val OfficialSource = Source("Official Site", R.drawable.ic_official)
 

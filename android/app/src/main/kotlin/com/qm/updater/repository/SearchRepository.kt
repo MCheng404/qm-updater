@@ -45,6 +45,10 @@ class SearchRepository(
 	private val tencentRepository: TencentRepository,
 	private val vivoRepository: VivoRepository,
 	private val xiaomiRepository: XiaomiRepository,
+	private val coolapkRepository: CoolapkRepository,
+	private val appchinaRepository: AppchinaRepository,
+	private val box7723Repository: Box7723Repository,
+	private val lsposedRepository: LsposedRepository,
 	private val officialSiteRepository: OfficialSiteRepository,
 	private val prefs: Prefs,
 	private val extensionRepository: SourceExtensionRepository,
@@ -104,6 +108,10 @@ class SearchRepository(
 				if (prefs.searchUseTencent.get()) add(SourceTask("Tencent", tencentRepository.search(query.raw)))
 				if (prefs.searchUseVivo.get()) add(SourceTask("Vivo", vivoRepository.search(query.raw)))
 				if (prefs.searchUseXiaomi.get()) add(SourceTask("Xiaomi", xiaomiRepository.search(query.raw)))
+				if (prefs.searchUseCoolapk.get()) add(SourceTask("Coolapk", coolapkRepository.search(query.raw)))
+				if (prefs.searchUseAppchina.get()) add(SourceTask("Appchina", appchinaRepository.search(query.raw)))
+				if (prefs.searchUseBox7723.get()) add(SourceTask("7723", box7723Repository.search(query.raw)))
+				if (prefs.searchUseLsposed.get()) add(SourceTask("LSPosed", lsposedRepository.search(query.raw)))
 				if (prefs.searchUseOfficial.get()) add(SourceTask("Official", officialSiteRepository.search(query.raw)))
 			}
 			// 扩展源结果同样并行参与搜索；任务名带 updatedAt，刷新扩展后自动错开缓存。
@@ -303,6 +311,10 @@ internal object SearchSourcePriority {
 		"tencent" to 25,
 		"xiaomi" to 24,
 		"vivo" to 23,
+		"coolapk" to 22,
+		"appchina" to 21,
+		"7723" to 18,
+		"lsposed" to 35,
 		"apkmirror" to 20
 	)
 

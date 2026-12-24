@@ -28,6 +28,10 @@ data class SettingsSnapshot(
 	val useTencent: Boolean = false,
 	val useXiaomi: Boolean = false,
 	val useVivo: Boolean = false,
+	val useCoolapk: Boolean = false,
+	val useAppchina: Boolean = false,
+	val useBox7723: Boolean = false,
+	val useLsposed: Boolean = false,
 	val usePlay: Boolean = false,
 	/** 官网官方源（直接从软件官网解析最新 APK，下载后自动识别包名/版本/签名）。 */
 	val useOfficial: Boolean = true,
@@ -46,6 +50,10 @@ data class SettingsSnapshot(
 	val searchUseTencent: Boolean = false,
 	val searchUseVivo: Boolean = false,
 	val searchUseXiaomi: Boolean = false,
+	val searchUseCoolapk: Boolean = false,
+	val searchUseAppchina: Boolean = false,
+	val searchUseBox7723: Boolean = false,
+	val searchUseLsposed: Boolean = false,
 	val searchFilterAds: Boolean = true,
 	val searchFilterQuickGames: Boolean = true,
 	val searchFilterReservation: Boolean = true,
@@ -87,6 +95,8 @@ data class SettingsSnapshot(
 	val installBannerPosition: Int = 0,
 	/** 更新卡片中的来源列表是否始终展开（默认折叠为展开按钮）。 */
 	val updateSourcesAlwaysExpanded: Boolean = false,
+	/** 更新卡片只显示最新版本的来源（隐藏旧版本来源，默认开启）。 */
+	val hideOldUpdateSources: Boolean = true,
 	/** 更新页显示「一键更新全部应用」入口（默认开启）。 */
 	val updateAllButtonEnabled: Boolean = true,
 	/** 一键更新按钮位置：0 = 列表顶部（默认），1 = 右下角悬浮，2 = 顶栏右侧。 */

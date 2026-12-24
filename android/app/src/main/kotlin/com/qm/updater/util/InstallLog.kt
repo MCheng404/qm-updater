@@ -76,6 +76,11 @@ class InstallLog {
 
     private val tasks = LinkedHashMap<Int, Task>()
 
+    /** 安装 id → 包名，emitStatus 移除 tasks 后仍可供各页面按包名清理同源候选。 */
+    private val packages = java.util.concurrent.ConcurrentHashMap<Int, String>()
+
+    fun packageFor(id: Int): String? = packages[id]?.takeIf { it.isNotBlank() }
+
     /** 底栏上方全局进度条使用的当前安装状态；无安装时为 null。 */
     fun activeInstall() = activeInstall.asStateFlow()
 
@@ -114,6 +119,7 @@ class InstallLog {
         iconUri: Uri = Uri.EMPTY,
         version: String = ""
     ) {
+        if (packageName.isNotBlank()) packages[id] = packageName
         synchronized(sessionLock) {
             currentInstallId = id
             sessionActiveIds.add(id)

@@ -147,6 +147,14 @@ class UpdatesNotification(private val context: Context) {
         } else {
             builder.setProgress(0, 0, true)
         }
+        HyperNotificationHelper.attachProgress(
+            context = context,
+            builder = builder,
+            title = updateTitle,
+            content = text,
+            appName = appName,
+            percent = if (total > 0) pct else null
+        )
         // 通知栏更新发生在 viewModelScope 的收集器里，任何异常都会冒泡成应用崩溃，全部兜底。
         runCatching { NotificationManagerCompat.from(context).notify(PROGRESS_BASE + id, builder.build()) }
     }

@@ -47,7 +47,7 @@ QM Updater はソフトウェアの更新を 1 か所にまとめます。**Wind
 | | |
 | --- | --- |
 | 🪟 **2 プラットフォームを 1 リリースで** | Windows デスクトップ（Tauri 2 + Rust + Vue 3）と Android（Kotlin + Jetpack Compose）が同じバージョンとリリースページを共有します。 |
-| 🔄 **豊富な更新ソース** | デスクトップは Agent プラットフォーム + npm / winget / pip、Android は 12 の内蔵更新ソースと宣言型 JSON 拡張ソースに対応。 |
+| 🔄 **豊富な更新ソース** | デスクトップは Agent プラットフォーム + npm / winget / pip、Android は 16 の内蔵更新ソースと宣言型 JSON 拡張ソースに対応。 |
 | 🎨 **Android の 2 つの UI フロントエンド** | **Miuix**（HyperOS スタイル）と **Liquid Glass**（Glasmio + backdrop）を実行時に切り替え可能。 |
 | 🔐 **多彩なインストール方式** | システムインストーラー、Root、Shizuku、独自 ADB / ワイヤレスデバッグペアリングに対応。 |
 | ⚡ **高速でネイティブな操作感** | GPU ブラー、予測型戻る、iOS 風スクロール、マルチスレッド分割ダウンロード、CPU コア割り当て。 |
@@ -69,9 +69,9 @@ QM Updater はソフトウェアの更新を 1 か所にまとめます。**Wind
 
 ### 更新ソース
 
-- **12 の内蔵ソース**
-  - 中国国内：公式サイト、Tencent MyApp（応用宝）、vivo アプリストア、Xiaomi ストア。
-  - 海外：GitHub、F-Droid、IzzyOnDroid、GitLab、Aptoide、APKPure、APKMirror、Google Play。
+- **16 の内蔵ソース**
+  - 中国国内：公式サイト、Tencent MyApp（応用宝）、vivo アプリストア、Xiaomi ストア、Coolapk、Appchina、7723 Game。
+  - 海外：LSPosed Module Repo、GitHub、F-Droid、IzzyOnDroid、GitLab、Aptoide、APKPure、APKMirror、Google Play。
 - **公式サイトソース（既定で有効）** — 24 の人気アプリ向けに調整済み（WeChat、Bilibili、QQ、QQ Music、NetEase Cloud Music、Tencent Video、iQIYI、Baidu Maps、Alipay、Douyu、WPS Office、Xunlei、Douyin、Meituan、Amap、UC Browser、Quark、NetEase Mail Master、TIM、Coolapk、Tongyi、Tencent Yuanbao、DeepSeek、Taobao）。汎用ページ/スクリプト解析、カスタムサイト追加、ABI に応じたパッケージ選択、ダウンロード後の APK メタデータ検査とパッケージ名検証に対応。
 - **GitHub ソース** — Releases と Actions ワークフロー成果物のチャネルを個別に選択可能。匿名 API の制限時は Actions 成果物を nightly.link の suite URL にフォールバック。任意の Personal Access Token に対応し、空欄なら従来どおり匿名アクセス。トークンは `api.github.com` にのみ送信され、ミラー URL では自動的に削除されます。
 - **APKMirror ソース** — まず直接ダウンロードリンクを解決。Cloudflare Turnstile が表示された場合はアプリ内 WebView で認証し、取得した `cf_clearance` を再利用できます。外部ブラウザへのフォールバックも可能で、既定モードとカスタムモードを設定できます。
@@ -83,7 +83,7 @@ QM Updater はソフトウェアの更新を 1 か所にまとめます。**Wind
 
 - **モダンなマルチソース検索** — ソースごとに独立したコルーチンとタイムアウトで並列検索し、届いた順に表示。クエリ正規化（NFKC、トークン分割、パッケージ名）、関連度順、LRU キャッシュに対応。
 - **中国語に強いマッチング** — pinyin4j によるピンイン全文・頭文字検索（多音字を含む）と、Jaro-Winkler による入力ミス許容。
-- **AppMarket 準拠の検索ソース** — Tencent MyApp、vivo アプリストア、Xiaomi ストアの検索を追加し、APKMirror、F-Droid、IzzyOnDroid、GitHub、GitLab、APKPure、Aptoide、Google Play、公式サイト検索も利用可能。
+- **AppMarket 準拠の検索ソース** — Coolapk、Appchina、7723 Game、LSPosed Module Repo の検索・更新確認を追加し、各ソースに公式公開アイコンを適用。Tencent MyApp、vivo アプリストア、Xiaomi ストア、APKMirror、F-Droid、IzzyOnDroid、GitHub、GitLab、APKPure、Aptoide、Google Play、公式サイト検索も利用可能。
 - **検索ソース設定** — 専用ページでオンライン検索のマスタースイッチ、更新ソースとは独立したソース別スイッチ、広告結果・軽量/クラウドゲーム・事前登録アプリのフィルターを設定できます。
 - **インストール済みバージョン連携** — オンライン結果をパッケージ名で端末内のアプリと照合し、可能な限り実際のローカルバージョンを表示します。
 
@@ -198,8 +198,8 @@ cd android
 
 QM Updater は数多くのオープンソースプロジェクトに支えられています。アプリ内の **情報 → オープンソース参照** ページに完全な一覧と元リポジトリの説明を掲載しています。主な参照元は次のとおりです。
 
-- **AppMarket** — Tencent MyApp、vivo、Xiaomi ストア検索の実装と解析ルール
-- **Miuix**、**Glasmio**、**Haze**、**AndroidLiquidGlass / backdrop**、**androidx graphics-shapes** — Android UI と GPU エフェクト
+- **AppMarket** — Coolapk、Appchina、7723 Game、LSPosed Module Repo、Tencent MyApp、vivo、Xiaomi ストア検索の実装と解析ルール
+- **Miuix**、**Glasmio**、**Haze**、**AndroidLiquidGlass / backdrop**、**androidx graphics-shapes**、**HyperNotification** — Android UI、GPU エフェクト、フォーカス通知のサポート
 - **Mihon**、**web-to-app** — アプリ内 Cloudflare 認証と Cookie 再利用の参考実装
 - **ApkUpdater** などの上流プロジェクト — 着想と初期アーキテクチャ
 

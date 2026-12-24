@@ -13,5 +13,7 @@
         <domain includeSubdomains="true">dd.qq.com</domain>
         <domain includeSubdomains="true">qq.com</domain>
         <domain includeSubdomains="true">vivo.com.cn</domain>
+        <!-- 酷安部分应用图标仍由 http://image.coolapk.com 提供，只放行酷安域名。 -->
+        <domain includeSubdomains="true">coolapk.com</domain>
     </domain-config>
 </network-security-config>

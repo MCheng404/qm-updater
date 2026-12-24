@@ -29,6 +29,10 @@ class UpdatesRepository(
     private val tencentRepository: TencentRepository,
     private val xiaomiRepository: XiaomiRepository,
     private val vivoRepository: VivoRepository,
+    private val coolapkRepository: CoolapkRepository,
+    private val appchinaRepository: AppchinaRepository,
+    private val box7723Repository: Box7723Repository,
+    private val lsposedRepository: LsposedRepository,
     private val officialSiteRepository: OfficialSiteRepository,
     private val prefs: Prefs,
     private val extensionRepository: SourceExtensionRepository
@@ -76,6 +80,10 @@ class UpdatesRepository(
                 if (prefs.useTencent.get()) sources.add(tencentRepository.updates(filtered))
                 if (prefs.useXiaomi.get()) sources.add(xiaomiRepository.updates(filtered))
                 if (prefs.useVivo.get()) sources.add(vivoRepository.updates(filtered))
+                if (prefs.useCoolapk.get()) sources.add(coolapkRepository.updates(filtered))
+                if (prefs.useAppchina.get()) sources.add(appchinaRepository.updates(filtered))
+                if (prefs.useBox7723.get()) sources.add(box7723Repository.updates(filtered))
+                if (prefs.useLsposed.get()) sources.add(lsposedRepository.updates(filtered))
                 if (prefs.useOfficial.get()) sources.add(officialSiteRepository.updates(filtered))
                 // 用户/开发者声明式扩展源：每个启用的扩展独立占一个槽位，互不阻塞。
                 extensionRepository.extensions().value

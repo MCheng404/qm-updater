@@ -47,7 +47,7 @@ QM Updater 把軟體更新集中到一個地方。**Windows 端**統一檢查 Ag
 | | |
 | --- | --- |
 | 🪟 **雙端同源發佈** | Windows 桌面端（Tauri 2 + Rust + Vue 3）與 Android 端（Kotlin + Jetpack Compose）共享版本號與 Release 頁面。 |
-| 🔄 **豐富的更新來源** | 桌面端 Agent 平台 + 多源生態（Agent / npm / winget / pip）；Android 端 12 個內建更新來源，並支援宣告式 JSON 擴展來源。 |
+| 🔄 **豐富的更新來源** | 桌面端 Agent 平台 + 多源生態（Agent / npm / winget / pip）；Android 端 16 個內建更新來源，並支援宣告式 JSON 擴展來源。 |
 | 🎨 **Android 雙前端** | 執行時切換 **Miuix**（HyperOS 風格）與 **Liquid Glass**（Glasmio + backdrop 液態玻璃）。 |
 | 🔐 **多種安裝方式** | 系統安裝器、Root、Shizuku 與自研 ADB / 無線偵錯配對，支援分卷安裝。 |
 | ⚡ **高效能與原生體驗** | GPU 模糊、預測性返回、iOS 風格滑動、多執行緒分段下載與按核心排程。 |
@@ -69,9 +69,9 @@ QM Updater 把軟體更新集中到一個地方。**Windows 端**統一檢查 Ag
 
 ### 更新來源
 
-- **12 個內建來源**
-  - 國內：官網直鏈、應用寶、vivo 應用商店、小米應用商店。
-  - 國外：GitHub、F-Droid、IzzyOnDroid、GitLab、Aptoide、APKPure、APKMirror、Google Play。
+- **16 個內建來源**
+  - 國內：官網直鏈、應用寶、vivo 應用商店、小米應用商店、酷安、應用匯、7723 遊戲盒。
+  - 國外：LSPosed 模組倉庫、GitHub、F-Droid、IzzyOnDroid、GitLab、Aptoide、APKPure、APKMirror、Google Play。
 - **官網直鏈源（預設開啟）** — 內建 24 個常用應用主動適配（微信、bilibili、QQ、QQ 音樂、網易雲音樂、騰訊視頻、愛奇藝、百度地圖、支付寶、鬥魚、WPS Office、迅雷、抖音、美團、高德地圖、UC 瀏覽器、夸克、網易郵箱大師、TIM、酷安、通義、騰訊元寶、DeepSeek、淘寶），支援通用頁面/腳本解析、自訂官網、按 ABI 選包；下載後解析 APK 真實中繼資訊並校驗套件名稱。
 - **GitHub 源** — 可分別開啟 Releases 與 Actions 工作流產物管道；匿名 API 觸發限額時 Actions 產物自動回退到 nightly.link suite 位址。支援可選個人存取權杖（Token）：留空維持匿名邏輯，填寫後提高 API 限額；權杖只會傳送給 `api.github.com`，鏡像位址會自動移除。
 - **APKMirror 源** — 優先解析直鏈下載；出現 Cloudflare Turnstile 時可在應用內 WebView 完成驗證並重複使用 `cf_clearance`，也可回退到外部瀏覽器。預設模式與自訂模式均可設定。
@@ -83,7 +83,7 @@ QM Updater 把軟體更新集中到一個地方。**Windows 端**統一檢查 Ag
 
 - **現代化多源搜尋** — 各來源獨立協程並行 + 個別逾時，先到先展示；支援查詢正規化（NFKC、分詞、套件名稱）、相關度排序與 LRU 快取。
 - **中文友好比對** — pinyin4j 拼音全拼 / 首字母檢索（含多音字），java-string-similarity Jaro-Winkler 拼寫容錯。
-- **跟進 AppMarket 搜尋源** — 新增應用寶、vivo 應用商店、小米應用商店搜尋，並保留 APKMirror、F-Droid、IzzyOnDroid、GitHub、GitLab、APKPure、Aptoide、Google Play 與官網直鏈搜尋。
+- **跟進 AppMarket 搜尋源** — 新增酷安、應用匯、7723 遊戲盒與 LSPosed 模組倉庫的搜尋與更新檢查，並為新增來源適配官方公開圖示；同時保留應用寶、vivo 應用商店、小米應用商店及 APKMirror、F-Droid、IzzyOnDroid、GitHub、GitLab、APKPure、Aptoide、Google Play 與官網直鏈搜尋。
 - **搜尋來源設定** — 獨立二級頁：線上搜尋總開關、與更新來源解耦的各來源獨立開關，以及廣告結果、快遊戲/雲遊戲與預約應用過濾。
 - **已安裝版本聯動** — 線上結果按套件名稱比對本機已安裝應用，盡可能顯示真實本地版本而不是 `?`。
 
@@ -198,8 +198,8 @@ cd android
 
 QM Updater 離不開眾多開源專案的工作。應用內 **關於 → 開源引用** 頁面列出了完整清單與原始倉庫描述，主要參考包括：
 
-- **AppMarket** — 應用寶、vivo 與小米商店搜尋實作及解析規則
-- **Miuix**、**Glasmio**、**Haze**、**AndroidLiquidGlass / backdrop**、**androidx graphics-shapes** — Android 介面體系與 GPU 效果
+- **AppMarket** — 酷安、應用匯、7723 遊戲盒、LSPosed 模組倉庫及應用寶、vivo 與小米商店搜尋實作及解析規則
+- **Miuix**、**Glasmio**、**Haze**、**AndroidLiquidGlass / backdrop**、**androidx graphics-shapes**、**HyperNotification** — Android 介面體系、GPU 效果與焦點通知支援
 - **Mihon** 與 **web-to-app** — 應用內 Cloudflare 驗證與 Cookie 重複使用的參考實作
 - **ApkUpdater** 及其他上游專案 — 靈感與早期架構
 

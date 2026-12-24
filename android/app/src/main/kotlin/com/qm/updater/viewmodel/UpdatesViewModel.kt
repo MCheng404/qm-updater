@@ -67,6 +67,12 @@ class UpdatesViewModel(
 	private val lastProgressAt = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 	private val lastProgressValue = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
+	/** 保护 state 的读改写：渐进扫描在 IO 线程写状态，安装回调在主线程写状态。 */
+	private val stateLock = Any()
+
+	/** 本轮扫描期间已安装成功的包名：迟到的旧扫描快照不得把已更新应用重新塞回列表。 */
+	private val installedDuringScan = HashSet<String>()
+
 	fun state(): StateFlow<UpdatesUiState> = state
 
 	/** 下拉刷新动画的状态；首个结果到达即结束，不必等所有源跑完。 */
@@ -82,6 +88,7 @@ class UpdatesViewModel(
 		mutex.withLock {
 			refreshing.value = true
 			try {
+				synchronized(stateLock) { installedDuringScan.clear() }
 				if (load) state.value = UpdatesUiState.Loading
 				badger.changeUpdatesBadge("")
 				// 渐进式扫描：多个源往往在很短时间内连续返回结果。合并/限频 UI 更新
@@ -182,73 +189,115 @@ class UpdatesViewModel(
 	}
 
 	override fun onInstallingChanged(id: Int, installing: Boolean) {
-		state.value = UpdatesUiState.Success(
-			state.value.mutableUpdates().setIsInstalling(id, installing),
-			state.value.scannedAppCount(),
-			state.value.systemAppsIncluded()
-		)
+		synchronized(stateLock) {
+			state.value = UpdatesUiState.Success(
+				state.value.mutableUpdates().setIsInstalling(id, installing),
+				state.value.scannedAppCount(),
+				state.value.systemAppsIncluded()
+			)
+		}
 	}
 
 	override fun onPausedChanged(id: Int, paused: Boolean) {
-		state.value = UpdatesUiState.Success(
-			state.value.mutableUpdates().setInstallFlags(id, paused = paused),
-			state.value.scannedAppCount(),
-			state.value.systemAppsIncluded()
-		)
+		synchronized(stateLock) {
+			state.value = UpdatesUiState.Success(
+				state.value.mutableUpdates().setInstallFlags(id, paused = paused),
+				state.value.scannedAppCount(),
+				state.value.systemAppsIncluded()
+			)
+		}
 	}
 
 	override fun onDownloadingChanged(id: Int, downloading: Boolean) {
-		state.value = UpdatesUiState.Success(
-			state.value.mutableUpdates().setInstallFlags(id, downloading = downloading),
-			state.value.scannedAppCount(),
-			state.value.systemAppsIncluded()
-		)
+		synchronized(stateLock) {
+			state.value = UpdatesUiState.Success(
+				state.value.mutableUpdates().setInstallFlags(id, downloading = downloading),
+				state.value.scannedAppCount(),
+				state.value.systemAppsIncluded()
+			)
+		}
 	}
 
 	override fun onInstallProgress(progress: AppInstallProgress) {
 		// 节流：最多每 200 ms 且进度至少前进 1% 才刷新一次 UI
 		val now = System.currentTimeMillis()
-		val total = state.value.updates().firstOrNull { it.id == progress.id }?.total ?: 0L
-		val value = progress.progress ?: 0L
-		val previousAt = lastProgressAt[progress.id] ?: 0L
-		val previousValue = lastProgressValue[progress.id] ?: 0L
-		val advancedEnough = total <= 0L ||
-			value - previousValue > total / 100 ||
-			value >= total
-		if (now - previousAt < 200L && !advancedEnough) return
-		lastProgressAt[progress.id] = now
-		lastProgressValue[progress.id] = value
-		state.value = UpdatesUiState.Success(state.value.mutableUpdates().setProgress(progress), state.value.scannedAppCount(), state.value.systemAppsIncluded())
+		synchronized(stateLock) {
+			val total = state.value.updates().firstOrNull { it.id == progress.id }?.total ?: 0L
+			val value = progress.progress ?: 0L
+			val previousAt = lastProgressAt[progress.id] ?: 0L
+			val previousValue = lastProgressValue[progress.id] ?: 0L
+			val advancedEnough = total <= 0L ||
+				value - previousValue > total / 100 ||
+				value >= total
+			if (now - previousAt < 200L && !advancedEnough) return
+			lastProgressAt[progress.id] = now
+			lastProgressValue[progress.id] = value
+			state.value = UpdatesUiState.Success(
+				state.value.mutableUpdates().setProgress(progress),
+				state.value.scannedAppCount(),
+				state.value.systemAppsIncluded()
+			)
+		}
 	}
 
 	override fun onInstalled(id: Int) {
 		lastProgressAt.remove(id)
 		lastProgressValue.remove(id)
-		// 一个应用可能同时有多个来源候选；安装成功后必须把同包名的全部候选一并移除，
-		// 否则「一键更新」合并安装后，其它来源还会把同一个应用留在更新列表里。
-		val installed = state.value.updates().firstOrNull { it.id == id }
-		val remaining = state.value.mutableUpdates().filterNot { item ->
-			item.id == id || (installed != null && item.packageName == installed.packageName)
+		synchronized(stateLock) {
+			// 从本页启动时能直接找到 id；从「应用/搜索」页启动时 id 不同，
+			// 通过 InstallLog 记录的包名仍然能定位并清理同包名的所有候选。
+			val installed = state.value.updates().firstOrNull { it.id == id }
+			val packageName = installed?.packageName ?: installLog.packageFor(id)
+			if (!packageName.isNullOrBlank()) installedDuringScan.add(packageName)
+			val remaining = state.value.mutableUpdates().filterNot { item ->
+				item.id == id || (!packageName.isNullOrBlank() && item.packageName == packageName)
+			}
+			setLocalUpdatesLocked(remaining)
 		}
-		setLocalUpdates(remaining)
 	}
 
 	override fun onInstallFailed(id: Int) {
 		lastProgressAt.remove(id)
 		lastProgressValue.remove(id)
-		state.value = UpdatesUiState.Success(state.value.mutableUpdates().setIsInstalling(id, false), state.value.scannedAppCount(), state.value.systemAppsIncluded())
+		synchronized(stateLock) {
+			state.value = UpdatesUiState.Success(
+				state.value.mutableUpdates().setIsInstalling(id, false),
+				state.value.scannedAppCount(),
+				state.value.systemAppsIncluded()
+			)
+		}
 	}
 
 	private fun setSuccess(scan: UpdateScan) {
-		val filtered = filterIgnored(scan.updates)
-		state.value = UpdatesUiState.Success(filtered, scan.scannedApps, scan.systemAppsIncluded)
-		// 角标必须是「归并后的应用数」——界面上一行是一个应用，
-		// 若按来源条目数计数，会出现角标 14 而列表只有 12 条的不一致（实测）。
-		badger.changeUpdatesBadge(filtered.map { it.packageName }.distinct().size.toString())
+		synchronized(stateLock) {
+			val merged = mergeScanWithLocalInstallState(scan.updates)
+			val filtered = filterIgnored(merged)
+			state.value = UpdatesUiState.Success(filtered, scan.scannedApps, scan.systemAppsIncluded)
+			// 角标必须是「归并后的应用数」——界面上一行是一个应用，
+			// 若按来源条目数计数，会出现角标 14 而列表只有 12 条的不一致（实测）。
+			badger.changeUpdatesBadge(filtered.map { it.packageName }.distinct().size.toString())
+		}
 	}
+
+	/**
+	 * 把迟到的渐进扫描结果与本地安装状态合并。
+	 *
+	 * 渐进扫描在用户开始下载后仍可能继续吐出旧快照：如果直接替换列表，
+	 * 正在下载/暂停的条目会瞬间退回普通更新卡片（多任务时表现为「下载卡片退化」），
+	 * 已安装完成的条目也会在安装回调之后被旧快照重新加回列表并永久残留。
+	 *
+	 * 因此：正在安装/暂停的包整组保留本地条目（含原 id、链接与进度），
+	 * 已在本轮扫描期间安装成功的包从旧快照中剔除。
+	 */
+	private fun mergeScanWithLocalInstallState(incoming: List<AppUpdate>): List<AppUpdate> =
+		mergeScanWithLocalState(incoming, state.value.updates(), installedDuringScan)
 
 	/** 本地增删（忽略应用、安装成功移除）时保留本轮扫描到的应用数。 */
 	private fun setLocalUpdates(updates: List<AppUpdate>) {
+		synchronized(stateLock) { setLocalUpdatesLocked(updates) }
+	}
+
+	private fun setLocalUpdatesLocked(updates: List<AppUpdate>) {
 		val filtered = filterIgnored(updates)
 		state.value = UpdatesUiState.Success(
 			filtered,
@@ -268,4 +317,28 @@ class UpdatesViewModel(
 		val ignoredPackages = ignoredStore.snapshot().toSet()
 		return updates.filter { it.packageName !in ignoredPackages && !ignoredVersions.contains(it.id) }
 	}
+}
+
+/**
+ * 渐进扫描与本地安装态的纯合并逻辑（独立成顶层函数以便单元测试）。
+ *
+ * - 正在安装 / 暂停 / 下载中的包：整组保留本地条目（保留原 id、链接与进度），防止扫描快照把
+ *   下载卡片「退化」回普通更新卡片，也防止多任务时其它条目的状态被抹掉；
+ * - 已在本轮扫描期间安装成功的包：即使旧快照里仍有该应用，也从结果中剔除，避免下载卡片残留。
+ */
+internal fun mergeScanWithLocalState(
+	incoming: List<AppUpdate>,
+	current: List<AppUpdate>,
+	installedPackages: Set<String>
+): List<AppUpdate> {
+	val active = current.filter { it.isInstalling || it.paused || it.downloading }
+	if (active.isEmpty() && installedPackages.isEmpty()) return incoming
+	val activePackages = active.mapTo(HashSet()) { it.packageName }
+	val result = ArrayList<AppUpdate>(incoming.size + active.size)
+	for (item in incoming) {
+		if (item.packageName in installedPackages || item.packageName in activePackages) continue
+		result.add(item)
+	}
+	result.addAll(active.filter { it.packageName !in installedPackages })
+	return result
 }

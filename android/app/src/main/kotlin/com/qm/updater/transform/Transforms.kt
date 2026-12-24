@@ -25,7 +25,9 @@ fun PackageInfo.toAppInstalled(
 	iconUri(packageName, applicationInfo?.icon ?: 0),
 	ignored.contains(packageName),
 	signatureSha1 ?: getSignatureSha1(),
-	signatureSha256 ?: getSignatureSha256()
+	signatureSha256 ?: getSignatureSha256(),
+	isSystem = ((applicationInfo?.flags ?: 0) and
+		(android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
 )
 
 fun iconUri(packageName: String, id: Int): Uri = "android.resource://$packageName/$id".toUri()

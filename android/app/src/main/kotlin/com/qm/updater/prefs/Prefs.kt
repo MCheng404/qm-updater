@@ -88,6 +88,10 @@ class Prefs(
 	val searchUseTencent = boolean("searchUseTencent", defValue = false)
 	val searchUseVivo = boolean("searchUseVivo", defValue = false)
 	val searchUseXiaomi = boolean("searchUseXiaomi", defValue = false)
+	val searchUseCoolapk = boolean("searchUseCoolapk", defValue = false)
+	val searchUseAppchina = boolean("searchUseAppchina", defValue = false)
+	val searchUseBox7723 = boolean("searchUseBox7723", defValue = false)
+	val searchUseLsposed = boolean("searchUseLsposed", defValue = false)
 
 	/** 搜索过滤（对齐 AppMarket）：过滤广告位、云游戏/桌面游戏与预约应用。 */
 	val searchFilterAds = boolean("searchFilterAds", defValue = true)
@@ -118,6 +122,17 @@ class Prefs(
 	 * 故按需开启。
 	 */
 	val useVivo = boolean("useVivo", defValue = false)
+
+	/**
+	 * 以下来源同步自 AppMarket（默认关闭，按需开启）：
+	 * - 酷安：支持搜索、批量更新检查与直链下载；
+	 * - 应用汇 / 7723 游戏盒：无批量更新接口，逐包搜索匹配，请求量较大；
+	 * - LSPosed 模块仓库：按模块包名直查仓库 JSON，只推送更高版本。
+	 */
+	val useCoolapk = boolean("useCoolapk", defValue = false)
+	val useAppchina = boolean("useAppchina", defValue = false)
+	val useBox7723 = boolean("useBox7723", defValue = false)
+	val useLsposed = boolean("useLsposed", defValue = false)
 
 	/**
 	 * 官网官方源。直接从软件官网页面解析最新 APK 直链（如 weixin.qq.com / app.bilibili.com），
@@ -237,6 +252,11 @@ class Prefs(
 	 * 开启后所有多来源更新卡片的来源列表直接展开。
 	 */
 	val updateSourcesAlwaysExpanded = boolean("updateSourcesAlwaysExpanded", defValue = false)
+
+	/**
+	 * 更新页同一应用只展示最新版本的来源，隐藏旧版本来源。默认开启。
+	 */
+	val hideOldUpdateSources = boolean("hideOldUpdateSources", defValue = true)
 
 	/**
 	 * 更新页是否显示「一键更新全部应用」入口。默认开启；关闭后列表顶部 / 悬浮 / 顶栏三个位置都不再显示。

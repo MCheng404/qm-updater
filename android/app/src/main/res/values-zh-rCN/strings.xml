@@ -2,6 +2,7 @@
     <string name="app_name">一键更新</string>
     <string name="tab_apps">应用</string>
     <string name="tab_search">搜索</string>
+    <string name="top_bar_more">更多选项</string>
     <string name="tab_updates">更新</string>
     <string name="tab_settings">设置</string>
     <string name="something_went_wrong">出了点问题，请重试。</string>
@@ -154,6 +155,8 @@
     <string name="update_list_group">更新列表</string>
     <string name="update_sources_always_expanded">始终展开来源列表</string>
     <string name="update_sources_always_expanded_summary">更新卡片中直接展开该应用的全部来源，无需点击展开按钮</string>
+    <string name="hide_old_update_sources">只显示最新版本来源</string>
+    <string name="hide_old_update_sources_summary">更新卡片中仅展示该应用最新版本的来源，隐藏旧版本来源（默认开启）</string>
     <string name="update_all_button_enabled">显示一键更新按钮</string>
     <string name="update_all_button_enabled_summary">在更新页显示醒目的一键更新入口；关闭后彻底隐藏，可从各应用卡片单独更新</string>
     <string name="update_all_button_position">一键更新按钮位置</string>
@@ -1107,4 +1110,12 @@
     <string name="install_banner_compact_progress">%1$d%% · %2$s</string>
     <string name="install_banner_compact_downloaded">已下载 %1$s</string>
     <string name="install_banner_phase_preparing">准备中</string>
+    <string name="source_coolapk">酷安</string>
+    <string name="source_coolapk_summary">支持搜索、批量更新检查与直链下载</string>
+    <string name="source_appchina">应用汇</string>
+    <string name="source_appchina_summary">逐包搜索匹配，应用较多时较慢</string>
+    <string name="source_7723">7723 游戏盒</string>
+    <string name="source_7723_summary">逐包搜索匹配，主要覆盖游戏</string>
+    <string name="source_lsposed">LSPosed 模块仓库</string>
+    <string name="source_lsposed_summary">按模块包名检查仓库最新正式版</string>
 </resources>

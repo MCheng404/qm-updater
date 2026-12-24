@@ -13,13 +13,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,6 +67,8 @@ import com.qm.updater.ui.frontend.ReportPageListState
 import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextStyle
 import com.qm.updater.ui.frontend.UiPage
+import com.qm.updater.ui.frontend.TopBarListMenu
+import com.qm.updater.ui.frontend.TopBarMenuAction
 import com.qm.updater.ui.frontend.frontendColors
 import com.qm.updater.viewmodel.AppsViewModel
 import com.qm.updater.viewmodel.SearchViewModel
@@ -197,27 +196,35 @@ fun AppsScreen(
 					)
 				}
 			}
-			// 三个过滤开关：系统应用 / 应用商店 / 已停用
-			FilterIcon(
-				on = state.excludeSystem(),
-				onRes = R.drawable.ic_system,
-				offRes = R.drawable.ic_system_off,
-				description = stringResource(R.string.exclude_system_apps),
-				onClick = { viewModel.onSystemClick() }
-			)
-			FilterIcon(
-				on = state.excludeAppStore(),
-				onRes = R.drawable.ic_appstore,
-				offRes = R.drawable.ic_appstore_off,
-				description = stringResource(R.string.exclude_app_store),
-				onClick = { viewModel.onAppStoreClick() }
-			)
-			FilterIcon(
-				on = state.excludeDisabled(),
-				onRes = R.drawable.ic_disabled,
-				offRes = R.drawable.ic_disabled_off,
-				description = stringResource(R.string.exclude_disabled_apps),
-				onClick = { viewModel.onDisabledClick() }
+			// 系统应用 / 应用商店 / 已停用三个过滤开关折叠进顶栏列表按钮，
+			// 顶栏只保留独立的搜索按钮与列表按钮，避免右侧动作过多挤占标题居中空间。
+			TopBarListMenu(
+				actions = listOf(
+					TopBarMenuAction(
+						title = stringResource(R.string.exclude_system_apps),
+						checked = state.excludeSystem(),
+						closeOnClick = false,
+						iconRes = if (state.excludeSystem()) R.drawable.ic_system else R.drawable.ic_system_off,
+						iconTint = if (state.excludeSystem()) colors.primary else colors.secondaryText,
+						onClick = { viewModel.onSystemClick() }
+					),
+					TopBarMenuAction(
+						title = stringResource(R.string.exclude_app_store),
+						checked = state.excludeAppStore(),
+						closeOnClick = false,
+						iconRes = if (state.excludeAppStore()) R.drawable.ic_appstore else R.drawable.ic_appstore_off,
+						iconTint = if (state.excludeAppStore()) colors.primary else colors.secondaryText,
+						onClick = { viewModel.onAppStoreClick() }
+					),
+					TopBarMenuAction(
+						title = stringResource(R.string.exclude_disabled_apps),
+						checked = state.excludeDisabled(),
+						closeOnClick = false,
+						iconRes = if (state.excludeDisabled()) R.drawable.ic_disabled else R.drawable.ic_disabled_off,
+						iconTint = if (state.excludeDisabled()) colors.primary else colors.secondaryText,
+						onClick = { viewModel.onDisabledClick() }
+					)
+				)
 			)
 		},
 		header = {
@@ -439,23 +446,6 @@ private fun AppsUiState.excludeDisabled() = when (this) {
 	is AppsUiState.Loading -> excludeDisabled
 	is AppsUiState.Success -> excludeDisabled
 	else -> false
-}
-
-@Composable
-private fun FilterIcon(
-	on: Boolean,
-	onRes: Int,
-	offRes: Int,
-	description: String,
-	onClick: () -> Unit
-) = UiIconButton(onClick = onClick) {
-	val colors = frontendColors()
-	Icon(
-		painter = painterResource(if (on) onRes else offRes),
-		contentDescription = description,
-		tint = if (on) colors.primary else colors.secondaryText,
-		modifier = Modifier.size(22.dp)
-	)
 }
 
 /**

@@ -37,6 +37,15 @@ object AppGrouping {
         "Tencent MyApp",
         "Xiaomi Store",
         "vivo App Store",
+        "OPPO Software Store",
+        "Honor App Market",
+        "Huawei AppGallery",
+        "Samsung Galaxy Store",
+        "TapTap",
+        "Coolapk",
+        "Appchina",
+        "7723 Game",
+        "LSPosed Module Repo",
         "Play",
         "Aptoide",
         "ApkPure",
@@ -58,6 +67,29 @@ object AppGrouping {
     /** 这组候选里应该默认选哪个（推荐来源）。候选为空时返回 null。 */
     fun recommended(candidates: List<AppUpdate>): AppUpdate? =
         candidates.minWithOrNull(CANDIDATE_ORDER)
+
+    /**
+     * 只保留与推荐候选同一版本的来源，隐藏旧版本来源。
+     *
+     * 版本号优先用 versionCode 判断；没有 versionCode 的条目（例如官网源尚未解析）
+     * 回退到归一化版本名比较。无法判断时保留全部，避免误隐藏唯一来源。
+     */
+    fun latestVersionCandidates(candidates: List<AppUpdate>): List<AppUpdate> {
+        if (candidates.size <= 1) return candidates
+        val best = recommended(candidates) ?: return candidates
+        if (best.versionCode > 0L) {
+            val same = candidates.filter { it.versionCode == best.versionCode }
+            return same.ifEmpty { listOf(best) }
+        }
+        val bestName = normalizedVersionName(best.version)
+        if (bestName.isEmpty()) return candidates
+        val same = candidates.filter { normalizedVersionName(it.version) == bestName }
+        return same.ifEmpty { listOf(best) }
+    }
+
+    private fun normalizedVersionName(raw: String): String =
+        runCatching { Version(filterVersionTag(raw)).toString() }
+            .getOrDefault(filterVersionTag(raw).trim().lowercase())
 
     /**
      * 把平铺的更新列表归并成「一个应用一组」，每组内部按推荐度排序，组间按应用名排序。

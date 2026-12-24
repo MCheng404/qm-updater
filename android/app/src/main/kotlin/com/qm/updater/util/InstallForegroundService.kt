@@ -209,9 +209,10 @@ class InstallForegroundService : Service() {
 			pct >= 0 -> getString(R.string.notification_progress_pct, current.name, pct)
 			else -> getString(R.string.notification_progress_unknown, current.name)
 		}
-		return NotificationCompat.Builder(this, channelId)
+		val title = getString(R.string.notification_update_title)
+		val builder = NotificationCompat.Builder(this, channelId)
 			.setSmallIcon(R.drawable.ic_install)
-			.setContentTitle(getString(R.string.notification_update_title))
+			.setContentTitle(title)
 			.setContentText(text)
 			.setPriority(NotificationCompat.PRIORITY_LOW)
 			.setOnlyAlertOnce(true)
@@ -219,7 +220,16 @@ class InstallForegroundService : Service() {
 			.apply {
 				if (sumTotal > 0L) setProgress(100, pct, false) else setProgress(0, 0, true)
 			}
-			.build()
+		// HyperOS：附加焦点通知 / 超级岛载荷；普通系统或异常时保持标准进度通知。
+		HyperNotificationHelper.attachProgress(
+			context = this,
+			builder = builder,
+			title = title,
+			content = text,
+			appName = current.name,
+			percent = if (sumTotal > 0L) pct else null
+		)
+		return builder.build()
 	}
 
 	private fun notify(notification: Notification) {

@@ -7,14 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -39,7 +36,6 @@ import com.qm.updater.data.ui.InstallBannerPhase
 import com.qm.updater.ui.frontend.UiButton
 import com.qm.updater.ui.frontend.UiCard
 import com.qm.updater.ui.frontend.UiIcon
-import com.qm.updater.ui.frontend.UiIconButton
 import com.qm.updater.ui.frontend.UiProgressBar
 import com.qm.updater.ui.frontend.UiText
 import com.qm.updater.ui.frontend.UiTextButton
@@ -275,63 +271,3 @@ internal fun FloatingUpdateAllButton(
 	}
 }
 
-/** 顶栏动作按钮：空闲时图标 + 数量角标，更新中显示进度环与取消入口。 */
-@Composable
-internal fun TopBarUpdateAllAction(
-	count: Int,
-	running: Boolean,
-	fraction: Float?,
-	onStart: () -> Unit,
-	onCancel: () -> Unit
-) {
-	val colors = frontendColors()
-	if (running) {
-		UiIconButton(onClick = onCancel) {
-			Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-				UpdateAllProgressRing(
-					progress = fraction,
-					color = colors.primary,
-					trackColor = colors.divider,
-					modifier = Modifier.size(22.dp),
-					strokeWidth = 2.5.dp
-				)
-				UiIcon(
-					imageVector = Icons.Rounded.Close,
-					contentDescription = stringResource(R.string.update_all_cancel_desc),
-					tint = colors.primary,
-					size = 11.dp
-				)
-			}
-		}
-		return
-	}
-	Box {
-		UiIconButton(onClick = onStart) {
-			UiIcon(
-				imageVector = Icons.Rounded.Download,
-				contentDescription = stringResource(R.string.update_all_badge_desc),
-				tint = colors.primary,
-				size = 22.dp
-			)
-		}
-		if (count > 0) {
-			Box(
-				modifier = Modifier
-					.align(Alignment.TopEnd)
-					.offset(x = 2.dp, y = (-2).dp)
-					.defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
-					.clip(CircleShape)
-					.background(colors.primary)
-					.padding(horizontal = 3.dp),
-				contentAlignment = Alignment.Center
-			) {
-				UiText(
-					text = if (count > 99) "99+" else count.toString(),
-					style = UiTextStyle.Tiny,
-					color = colors.onPrimary,
-					maxLines = 1
-				)
-			}
-		}
-	}
-}

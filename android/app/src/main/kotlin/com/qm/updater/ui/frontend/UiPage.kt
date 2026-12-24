@@ -2,13 +2,17 @@ package com.qm.updater.ui.frontend
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,6 +34,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
@@ -139,6 +147,101 @@ fun UiPage(
 }
 
 @Composable
+private fun BoxScope.MiuixAdaptiveTopBarTitle(
+	title: String,
+	subtitle: String?,
+	hasBack: Boolean,
+	actionsWidthPx: Int,
+	containerWidth: Dp
+) {
+	if (title.isEmpty()) return
+	val density = LocalDensity.current
+	val colors = frontendColors()
+	val textMeasurer = rememberTextMeasurer()
+	val titleStyle = uiTextStyle(UiTextStyle.Title)
+	val subtitleStyle = uiTextStyle(UiTextStyle.Sub)
+	val subtitleText = subtitle?.takeIf { it.isNotBlank() }
+	val measuredWidth = remember(title, subtitleText, titleStyle, subtitleStyle, textMeasurer, density) {
+		val titleWidthPx = textMeasurer.measure(
+			text = title,
+			style = titleStyle,
+			maxLines = 1,
+			softWrap = false
+		).size.width
+		val subtitleWidthPx = subtitleText?.let {
+			textMeasurer.measure(
+				text = it,
+				style = subtitleStyle,
+				maxLines = 1,
+				softWrap = false
+			).size.width
+		} ?: 0
+		with(density) { maxOf(titleWidthPx, subtitleWidthPx).toDp() }
+	}
+	val leftOccupied = if (hasBack) 54.dp else 26.dp
+	val rightOccupied = with(density) { actionsWidthPx.toDp() } + 16.dp
+	val centeredSpace = (containerWidth - maxOf(leftOccupied, rightOccupied) * 2).coerceAtLeast(0.dp)
+	val canCenter = centeredSpace > 0.dp && measuredWidth <= centeredSpace
+
+	if (canCenter) {
+		Column(
+			modifier = Modifier
+				.align(Alignment.Center)
+				.widthIn(max = centeredSpace),
+			horizontalAlignment = Alignment.CenterHorizontally
+		) {
+			UiText(
+				text = title,
+				style = UiTextStyle.Title,
+				color = colors.onSurface,
+				maxLines = 1,
+				overflow = TextOverflow.Ellipsis,
+				textAlign = TextAlign.Center
+			)
+			if (subtitleText != null) {
+				UiText(
+					text = subtitleText,
+					style = UiTextStyle.Sub,
+					color = colors.secondaryText,
+					maxLines = 1,
+					overflow = TextOverflow.Ellipsis,
+					textAlign = TextAlign.Center
+				)
+			}
+		}
+	} else {
+		// 可用宽度不足以居中时退回左对齐，与 Miuix 原生顶栏一致。
+		Box(
+			modifier = Modifier
+				.fillMaxSize()
+				.padding(start = leftOccupied, end = rightOccupied),
+			contentAlignment = Alignment.CenterStart
+		) {
+			Column(horizontalAlignment = Alignment.Start) {
+				UiText(
+					text = title,
+					style = UiTextStyle.Title,
+					color = colors.onSurface,
+					maxLines = 1,
+					overflow = TextOverflow.Ellipsis,
+					textAlign = TextAlign.Start
+				)
+				if (subtitleText != null) {
+					UiText(
+						text = subtitleText,
+						style = UiTextStyle.Sub,
+						color = colors.secondaryText,
+						maxLines = 1,
+						overflow = TextOverflow.Ellipsis,
+						textAlign = TextAlign.Start
+					)
+				}
+			}
+		}
+	}
+}
+
+@Composable
 private fun MiuixUiPage(
 	title: String,
 	subtitle: String?,
@@ -168,6 +271,8 @@ private fun MiuixUiPage(
 		}
 	}
 	var overlayHeightPx by remember { mutableIntStateOf(0) }
+	// 顶栏右侧动作区域宽度：自适应居中标题用它和左侧返回键一起计算可用宽度。
+	var actionsWidthPx by remember { mutableIntStateOf(0) }
 	val topPadding = with(LocalDensity.current) { overlayHeightPx.toDp() }
 
 	Box(modifier.fillMaxSize()) {
@@ -212,8 +317,9 @@ private fun MiuixUiPage(
 						)
 				) {
 					SmallTopAppBar(
-						title = title,
-						subtitle = subtitle.orEmpty(),
+						// 标题改由下方覆盖层绘制，以便在空间允许时居中、空间不足时退回左对齐。
+						title = "",
+						subtitle = "",
 						// 透明底：模糊层由外层 Haze 统一绘制，自定义背景时也能透出背景图
 						color = Color.Transparent,
 						navigationIcon = {
@@ -223,8 +329,24 @@ private fun MiuixUiPage(
 								}
 							}
 						},
-						actions = actions
+						actions = {
+							Row(
+								modifier = Modifier.onSizeChanged { actionsWidthPx = it.width },
+								verticalAlignment = Alignment.CenterVertically
+							) {
+								actions()
+							}
+						}
 					)
+					BoxWithConstraints(Modifier.matchParentSize()) {
+						MiuixAdaptiveTopBarTitle(
+							title = title,
+							subtitle = subtitle,
+							hasBack = onBack != null,
+							actionsWidthPx = actionsWidthPx,
+							containerWidth = maxWidth
+						)
+					}
 				}
 				// 搜索栏等额外头部紧贴悬浮顶栏下方，并计入顶部留白。
 				header?.invoke()

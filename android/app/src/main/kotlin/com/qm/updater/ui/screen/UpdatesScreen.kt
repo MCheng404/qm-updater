@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -62,13 +61,14 @@ import com.qm.updater.ui.component.IgnoreConfirmDialog
 import com.qm.updater.ui.component.LoadingList
 import com.qm.updater.ui.component.OneClickUpdateCard
 import com.qm.updater.ui.component.PackageSignatureDialog
-import com.qm.updater.ui.component.TopBarUpdateAllAction
 import com.qm.updater.ui.component.UiSearchBar
 import com.qm.updater.ui.component.UpdateGroupCard
 import com.qm.updater.ui.component.QmPullRefreshBox
 import com.qm.updater.ui.component.groupByPackage
 import com.qm.updater.util.InstallLog
 import com.qm.updater.ui.frontend.ReportPageListState
+import com.qm.updater.ui.frontend.TopBarListMenu
+import com.qm.updater.ui.frontend.TopBarMenuAction
 import com.qm.updater.ui.frontend.UiIcon
 import com.qm.updater.ui.frontend.UiIconButton
 import com.qm.updater.ui.frontend.UiPage
@@ -113,6 +113,7 @@ fun UpdatesScreen(
 	viewModel: UpdatesViewModel,
 	searchToken: Long = 0L,
 	sourcesAlwaysExpanded: Boolean = false,
+	hideOldSources: Boolean = true,
 	resetToken: Long = 0L,
 	updateAllButtonEnabled: Boolean = true,
 	updateAllButtonPosition: Int = UpdateAllButtonPosition.DEFAULT
@@ -200,29 +201,47 @@ fun UpdatesScreen(
 					)
 				}
 			}
-			if (updateAllButtonPosition == UpdateAllButtonPosition.TOP_BAR) {
-				AnimatedVisibility(
-					visible = showUpdateAll,
-					enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.82f, animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f)),
-					exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.86f)
-				) {
-					TopBarUpdateAllAction(
-						count = availableUpdateCount,
-						running = batchRunning,
-						fraction = updateAllFraction,
-						onStart = { if (!refreshing) viewModel.installAll() },
-						onCancel = viewModel::cancelBatch
-					)
-				}
-			}
-			UiIconButton(onClick = { viewModel.refresh(load = false) }) {
-				UiIcon(
-					imageVector = Icons.Rounded.Refresh,
-					contentDescription = stringResource(R.string.refresh_updates),
-					tint = colors.onSurface,
-					size = 22.dp
+			// 顶栏只保留列表入口，一键更新与刷新收进菜单；运行时保留进度环与取消入口。
+			val updateAllItem = if (updateAllButtonPosition == UpdateAllButtonPosition.TOP_BAR && showUpdateAll) {
+				TopBarMenuAction(
+					title = if (batchRunning) {
+						stringResource(R.string.update_all_cancel)
+					} else {
+						stringResource(R.string.update_all_badge_desc)
+					},
+					subtitle = if (batchRunning) {
+						stringResource(
+							R.string.update_all_progress_title,
+							updateAllCompleted.coerceAtMost(updateAllTotal),
+							updateAllTotal
+						)
+					} else {
+						stringResource(R.string.update_all_card_subtitle, availableUpdateCount)
+					},
+					iconVector = if (batchRunning) null else Icons.Rounded.Download,
+					iconTint = colors.primary,
+					showProgress = batchRunning,
+					progress = updateAllFraction,
+					progressColor = colors.primary,
+					progressTrackColor = colors.divider,
+					onClick = {
+						if (batchRunning) {
+							viewModel.cancelBatch()
+						} else if (!refreshing) {
+							viewModel.installAll()
+						}
+					}
 				)
+			} else {
+				null
 			}
+			val refreshItem = TopBarMenuAction(
+				title = stringResource(R.string.refresh_updates),
+				iconVector = Icons.Rounded.Refresh,
+				iconTint = colors.onSurface,
+				onClick = { viewModel.refresh(load = false) }
+			)
+			TopBarListMenu(actions = listOfNotNull(updateAllItem, refreshItem))
 		},
 		header = {
 			AnimatedVisibility(
@@ -293,7 +312,7 @@ fun UpdatesScreen(
 						else -> {
 							// 按包名归并：一个应用一行，多个来源作为该行下可切换的选项，
 							// 而不是把同一应用的多个来源拆成多条列表项。
-							val groups = remember(filtered) { filtered.groupByPackage() }
+							val groups = remember(filtered, hideOldSources) { filtered.groupByPackage(onlyLatestVersion = hideOldSources) }
 							val context = LocalContext.current
 
 							// 自动识别系统应用并分段。

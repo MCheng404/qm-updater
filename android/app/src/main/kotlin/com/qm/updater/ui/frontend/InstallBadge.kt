@@ -16,6 +16,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -165,6 +166,7 @@ fun InstallBadgeHeader(modifier: Modifier = Modifier) {
 				modifier = modifier
 					.fillMaxWidth()
 					.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 3.dp),
+				horizontalArrangement = Arrangement.Center,
 				verticalAlignment = Alignment.CenterVertically
 			) {
 				InstallStatusChip(badge = shown, onClick = onClick)

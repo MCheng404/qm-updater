@@ -29,6 +29,7 @@ val stringSimilarityVersion = "2.0.0"
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 kotlin {
@@ -250,7 +251,16 @@ dependencies {
     // 自研无线 ADB：需要 Conscrypt 的 exportKeyingMaterial（TLS 1.3 导出密钥材料做 SPAKE2 密码）
     implementation("org.conscrypt:conscrypt-android:2.10.0")
 
+    // HyperNotification：HyperOS 焦点通知（V2）/ 小米超级岛（V3）类型安全载荷（仅协议版本支持时挂载，普通系统自动回退）
+    implementation("com.xzakota.hyper.notification:focus-api:1.4")
+    // AppMarket 来源协议（酷安 / 应用汇 / 7723 / LSPosed）：沿用其 Ktor + kotlinx.serialization 实现
+    implementation("io.ktor:ktor-client-core:3.6.2")
+    implementation("io.ktor:ktor-client-okhttp:3.6.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.8.0")
+
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.mockito:mockito-core:5.14.2")
 
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

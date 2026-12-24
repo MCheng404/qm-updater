@@ -33,5 +33,7 @@ data class UpdateGroup(val candidates: List<AppUpdate>) {
 }
 
 /** 把平铺的更新列表归并成「一个应用一组」，每组内部按推荐度排序。 */
-fun List<AppUpdate>.groupByPackage(): List<UpdateGroup> =
-	AppGrouping.group(this).map(::UpdateGroup)
+fun List<AppUpdate>.groupByPackage(onlyLatestVersion: Boolean = false): List<UpdateGroup> =
+	AppGrouping.group(this).map { candidates ->
+		UpdateGroup(if (onlyLatestVersion) AppGrouping.latestVersionCandidates(candidates) else candidates)
+	}

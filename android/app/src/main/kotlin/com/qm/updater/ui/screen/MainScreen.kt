@@ -672,6 +672,7 @@ fun NavHost(
 			viewModel = updatesViewModel,
 			searchToken = updatesSearchToken,
 			sourcesAlwaysExpanded = sourcesAlwaysExpanded,
+			hideOldSources = settings.hideOldUpdateSources,
 			resetToken = updatesSearchResetToken,
 			updateAllButtonEnabled = settings.updateAllButtonEnabled,
 			updateAllButtonPosition = settings.updateAllButtonPosition

@@ -10,9 +10,13 @@ import com.qm.updater.prefs.Prefs
 import com.qm.updater.prefs.SharedPreferencesStorage
 import com.qm.updater.repository.ApkMirrorRepository
 import com.qm.updater.repository.ApkPureRepository
+import com.qm.updater.repository.AppchinaRepository
 import com.qm.updater.repository.AppsRepository
 import com.qm.updater.repository.AptoideRepository
+import com.qm.updater.repository.Box7723Repository
+import com.qm.updater.repository.CoolapkRepository
 import com.qm.updater.repository.FdroidRepository
+import com.qm.updater.repository.LsposedRepository
 import com.qm.updater.repository.OfficialSiteRepository
 import com.qm.updater.repository.GitHubRepository
 import com.qm.updater.repository.GitHubReleaseFallback
@@ -356,6 +360,39 @@ val mainModule = module {
 		FdroidRepository(get(), MirrorResolver.OFFICIAL_IZZY, IzzySource, get(), get(named("fdroidIndexDir")))
 	}
 
+	// AppMarket 同步来源（酷安 / 应用汇 / 7723 / LSPosed）使用的 Ktor 客户端
+	single(named("marketJson")) {
+		kotlinx.serialization.json.Json {
+			ignoreUnknownKeys = true
+			isLenient = true
+			explicitNulls = false
+		}
+	}
+	single(named("marketClient")) {
+		io.ktor.client.HttpClient(io.ktor.client.engine.okhttp.OkHttp) {
+			// 移动网络经 CDN/EdgeOne 时 HTTP/2 复用连接偶发返回空响应体或重置连接，
+			// 这几个第三方协议接口改用 HTTP/1.1 与浏览器/curl 行为保持一致。
+			engine {
+				config {
+					protocols(listOf(okhttp3.Protocol.HTTP_1_1))
+				}
+			}
+			install(io.ktor.client.plugins.HttpTimeout) {
+				requestTimeoutMillis = 15_000
+				connectTimeoutMillis = 8_000
+				socketTimeoutMillis = 15_000
+			}
+		}
+	}
+	single { com.app.market.data.remote.coolapk.CoolapkApi(get(named("marketClient")), get(named("marketJson"))) }
+	single { com.app.market.data.remote.appchina.AppchinaApi(get(named("marketClient"))) }
+	single { com.app.market.data.remote.box7723.Box7723Api(get(named("marketClient"))) }
+	single { com.app.market.data.remote.lsposed.LsposedApi(get(named("marketClient"))) }
+	single { CoolapkRepository(get(), get()) }
+	single { AppchinaRepository(get(), get()) }
+	single { Box7723Repository(get(), get()) }
+	single { LsposedRepository(get(), get()) }
+
 	single { OfficialSiteRepository(get(), get(), get()) }
 
 	single { SourceExtensionStore(get(), get()) }
@@ -366,15 +403,48 @@ val mainModule = module {
 
 	single {
 		UpdatesRepository(
-			get(), get(), get(), get(named("main")), get(named("izzy")),
-			get(), get(), get(), get(), get(), get(), get(), get(), get(), get()
+			appsRepository = get(),
+			apkMirrorRepository = get(),
+			gitHubRepository = get(),
+			fdroidRepository = get(named("main")),
+			izzyRepository = get(named("izzy")),
+			aptoideRepository = get(),
+			apkPureRepository = get(),
+			gitLabRepository = get(),
+			playRepository = get(),
+			tencentRepository = get(),
+			xiaomiRepository = get(),
+			vivoRepository = get(),
+			coolapkRepository = get(),
+			appchinaRepository = get(),
+			box7723Repository = get(),
+			lsposedRepository = get(),
+			officialSiteRepository = get(),
+			prefs = get(),
+			extensionRepository = get()
 		)
 	}
 
 	single { SearchRepository(
-		get(), get(named("main")), get(named("izzy")), get(), get(), get(), get(), get(),
-		get<TencentRepository>(), get<VivoRepository>(), get<XiaomiRepository>(),
-		get(), get(), get(), get()
+		apkMirrorRepository = get(),
+		fdroidRepository = get(named("main")),
+		izzyRepository = get(named("izzy")),
+		aptoideRepository = get(),
+		gitHubRepository = get(),
+		apkPureRepository = get(),
+		gitLabRepository = get(),
+		playRepository = get(),
+		tencentRepository = get(),
+		vivoRepository = get(),
+		xiaomiRepository = get(),
+		coolapkRepository = get(),
+		appchinaRepository = get(),
+		box7723Repository = get(),
+		lsposedRepository = get(),
+		officialSiteRepository = get(),
+		prefs = get(),
+		extensionRepository = get(),
+		appsRepository = get()
 	) }
 
 	single { Prefs(SharedPreferencesStorage.create(androidContext()), get()) }

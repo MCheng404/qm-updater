@@ -569,6 +569,12 @@ fun AppearanceSettingsPage(vm: SettingsViewModel, onBack: () -> Unit) {
 						onCheckedChange = vm::setUpdateSourcesAlwaysExpanded
 					)
 					UiSwitchRow(
+						title = stringResource(R.string.hide_old_update_sources),
+						summary = stringResource(R.string.hide_old_update_sources_summary),
+						checked = s.hideOldUpdateSources,
+						onCheckedChange = vm::setHideOldUpdateSources
+					)
+					UiSwitchRow(
 						title = stringResource(R.string.update_all_button_enabled),
 						summary = stringResource(R.string.update_all_button_enabled_summary),
 						checked = s.updateAllButtonEnabled,

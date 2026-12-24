@@ -453,6 +453,9 @@ class SettingsViewModel(
 	/** 更新卡片来源列表始终展开：即时生效并持久化，默认关闭。 */
 	fun setUpdateSourcesAlwaysExpanded(v: Boolean) = put { prefs.updateSourcesAlwaysExpanded.put(v) }
 
+	/** 只显示最新版本来源、隐藏旧版本来源：默认开启。 */
+	fun setHideOldUpdateSources(v: Boolean) = put { prefs.hideOldUpdateSources.put(v) }
+
 	/** 更新页一键更新入口显示/隐藏：即时生效并持久化，默认开启。 */
 	fun setUpdateAllButtonEnabled(v: Boolean) = put { prefs.updateAllButtonEnabled.put(v) }
 
@@ -1066,6 +1069,10 @@ class SettingsViewModel(
 		useTencent = prefs.useTencent.get(),
 		useXiaomi = prefs.useXiaomi.get(),
 		useVivo = prefs.useVivo.get(),
+		useCoolapk = prefs.useCoolapk.get(),
+		useAppchina = prefs.useAppchina.get(),
+		useBox7723 = prefs.useBox7723.get(),
+		useLsposed = prefs.useLsposed.get(),
 		usePlay = prefs.usePlay.get(),
 		useOfficial = prefs.useOfficial.get(),
 		officialCustomSites = prefs.officialCustomSites.get(),
@@ -1082,6 +1089,10 @@ class SettingsViewModel(
 		searchUseTencent = prefs.searchUseTencent.get(),
 		searchUseVivo = prefs.searchUseVivo.get(),
 		searchUseXiaomi = prefs.searchUseXiaomi.get(),
+		searchUseCoolapk = prefs.searchUseCoolapk.get(),
+		searchUseAppchina = prefs.searchUseAppchina.get(),
+		searchUseBox7723 = prefs.searchUseBox7723.get(),
+		searchUseLsposed = prefs.searchUseLsposed.get(),
 		searchFilterAds = prefs.searchFilterAds.get(),
 		searchFilterQuickGames = prefs.searchFilterQuickGames.get(),
 		searchFilterReservation = prefs.searchFilterReservation.get(),
@@ -1106,6 +1117,7 @@ class SettingsViewModel(
 		dockSearchButton = prefs.dockSearchButton.get(),
 		installBannerPosition = prefs.installBannerPosition.get(),
 		updateSourcesAlwaysExpanded = prefs.updateSourcesAlwaysExpanded.get(),
+		hideOldUpdateSources = prefs.hideOldUpdateSources.get(),
 		updateAllButtonEnabled = prefs.updateAllButtonEnabled.get(),
 		updateAllButtonPosition = prefs.updateAllButtonPosition.get(),
 		showInstallBadge = prefs.showInstallBadge.get(),

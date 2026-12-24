@@ -26,9 +26,13 @@ enum class BuiltInSource(
 	TENCENT(TencentSource, SourceCategory.DOMESTIC, R.string.source_tencent),
 	VIVO(VivoSource, SourceCategory.DOMESTIC, R.string.source_vivo),
 	XIAOMI(XiaomiSource, SourceCategory.DOMESTIC, R.string.source_xiaomi),
+	COOLAPK(CoolapkSource, SourceCategory.DOMESTIC, R.string.source_coolapk, R.string.source_coolapk_summary),
+	APPCHINA(AppchinaSource, SourceCategory.DOMESTIC, R.string.source_appchina, R.string.source_appchina_summary),
+	BOX7723(Box7723Source, SourceCategory.DOMESTIC, R.string.source_7723, R.string.source_7723_summary),
 	GITHUB(GitHubSource, SourceCategory.GLOBAL, R.string.source_github, R.string.source_github_summary),
 	FDROID(FdroidSource, SourceCategory.GLOBAL, R.string.source_fdroid),
 	IZZY(IzzySource, SourceCategory.GLOBAL, R.string.source_izzy),
+	LSPOSED(LsposedSource, SourceCategory.GLOBAL, R.string.source_lsposed, R.string.source_lsposed_summary),
 	GITLAB(GitLabSource, SourceCategory.GLOBAL, R.string.source_gitlab),
 	APTOIDE(AptoideSource, SourceCategory.GLOBAL, R.string.source_aptoide),
 	APKPURE(ApkPureSource, SourceCategory.GLOBAL, R.string.source_apkpure),
@@ -40,9 +44,13 @@ enum class BuiltInSource(
 		TENCENT -> prefs.useTencent.get()
 		VIVO -> prefs.useVivo.get()
 		XIAOMI -> prefs.useXiaomi.get()
+		COOLAPK -> prefs.useCoolapk.get()
+		APPCHINA -> prefs.useAppchina.get()
+		BOX7723 -> prefs.useBox7723.get()
 		GITHUB -> prefs.useGitHub.get()
 		FDROID -> prefs.useFdroid.get()
 		IZZY -> prefs.useIzzy.get()
+		LSPOSED -> prefs.useLsposed.get()
 		GITLAB -> prefs.useGitLab.get()
 		APTOIDE -> prefs.useAptoide.get()
 		APKPURE -> prefs.useApkPure.get()
@@ -56,9 +64,13 @@ enum class BuiltInSource(
 			TENCENT -> prefs.useTencent.put(enabled)
 			VIVO -> prefs.useVivo.put(enabled)
 			XIAOMI -> prefs.useXiaomi.put(enabled)
+			COOLAPK -> prefs.useCoolapk.put(enabled)
+			APPCHINA -> prefs.useAppchina.put(enabled)
+			BOX7723 -> prefs.useBox7723.put(enabled)
 			GITHUB -> prefs.useGitHub.put(enabled)
 			FDROID -> prefs.useFdroid.put(enabled)
 			IZZY -> prefs.useIzzy.put(enabled)
+			LSPOSED -> prefs.useLsposed.put(enabled)
 			GITLAB -> prefs.useGitLab.put(enabled)
 			APTOIDE -> prefs.useAptoide.put(enabled)
 			APKPURE -> prefs.useApkPure.put(enabled)
@@ -72,9 +84,13 @@ enum class BuiltInSource(
 		TENCENT -> snapshot.useTencent
 		VIVO -> snapshot.useVivo
 		XIAOMI -> snapshot.useXiaomi
+		COOLAPK -> snapshot.useCoolapk
+		APPCHINA -> snapshot.useAppchina
+		BOX7723 -> snapshot.useBox7723
 		GITHUB -> snapshot.useGitHub
 		FDROID -> snapshot.useFdroid
 		IZZY -> snapshot.useIzzy
+		LSPOSED -> snapshot.useLsposed
 		GITLAB -> snapshot.useGitLab
 		APTOIDE -> snapshot.useAptoide
 		APKPURE -> snapshot.useApkPure
@@ -87,9 +103,13 @@ enum class BuiltInSource(
 		TENCENT -> prefs.searchUseTencent.get()
 		VIVO -> prefs.searchUseVivo.get()
 		XIAOMI -> prefs.searchUseXiaomi.get()
+		COOLAPK -> prefs.searchUseCoolapk.get()
+		APPCHINA -> prefs.searchUseAppchina.get()
+		BOX7723 -> prefs.searchUseBox7723.get()
 		GITHUB -> prefs.searchUseGitHub.get()
 		FDROID -> prefs.searchUseFdroid.get()
 		IZZY -> prefs.searchUseIzzy.get()
+		LSPOSED -> prefs.searchUseLsposed.get()
 		GITLAB -> prefs.searchUseGitLab.get()
 		APTOIDE -> prefs.searchUseAptoide.get()
 		APKPURE -> prefs.searchUseApkPure.get()
@@ -103,9 +123,13 @@ enum class BuiltInSource(
 			TENCENT -> prefs.searchUseTencent.put(enabled)
 			VIVO -> prefs.searchUseVivo.put(enabled)
 			XIAOMI -> prefs.searchUseXiaomi.put(enabled)
+			COOLAPK -> prefs.searchUseCoolapk.put(enabled)
+			APPCHINA -> prefs.searchUseAppchina.put(enabled)
+			BOX7723 -> prefs.searchUseBox7723.put(enabled)
 			GITHUB -> prefs.searchUseGitHub.put(enabled)
 			FDROID -> prefs.searchUseFdroid.put(enabled)
 			IZZY -> prefs.searchUseIzzy.put(enabled)
+			LSPOSED -> prefs.searchUseLsposed.put(enabled)
 			GITLAB -> prefs.searchUseGitLab.put(enabled)
 			APTOIDE -> prefs.searchUseAptoide.put(enabled)
 			APKPURE -> prefs.searchUseApkPure.put(enabled)
@@ -119,9 +143,13 @@ enum class BuiltInSource(
 		TENCENT -> snapshot.searchUseTencent
 		VIVO -> snapshot.searchUseVivo
 		XIAOMI -> snapshot.searchUseXiaomi
+		COOLAPK -> snapshot.searchUseCoolapk
+		APPCHINA -> snapshot.searchUseAppchina
+		BOX7723 -> snapshot.searchUseBox7723
 		GITHUB -> snapshot.searchUseGitHub
 		FDROID -> snapshot.searchUseFdroid
 		IZZY -> snapshot.searchUseIzzy
+		LSPOSED -> snapshot.searchUseLsposed
 		GITLAB -> snapshot.searchUseGitLab
 		APTOIDE -> snapshot.searchUseAptoide
 		APKPURE -> snapshot.searchUseApkPure

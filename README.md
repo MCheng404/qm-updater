@@ -47,7 +47,7 @@ QM Updater keeps software up to date in one place. On **Windows** it unifies upd
 | | |
 | --- | --- |
 | 🪟 **Two platforms, one release** | Windows desktop (Tauri 2 + Rust + Vue 3) and Android (Kotlin + Jetpack Compose) share one version and one release page. |
-| 🔄 **Rich update sources** | Agent platforms plus npm / winget / pip on desktop; 12 built-in Android update sources plus declarative JSON extension sources. |
+| 🔄 **Rich update sources** | Agent platforms plus npm / winget / pip on desktop; 16 built-in Android update sources plus declarative JSON extension sources. |
 | 🎨 **Two Android UI frontends** | Switch at runtime between **Miuix** (HyperOS style) and **Liquid Glass** (Glasmio + backdrop). |
 | 🔐 **Flexible install modes** | System installer, Root, Shizuku and built-in ADB / wireless debugging pairing, with split-package support. |
 | ⚡ **Fast and native** | GPU blur, predictive back, iOS-style scrolling, multi-threaded segmented downloads and CPU core-affinity scheduling. |
@@ -69,9 +69,9 @@ QM Updater keeps software up to date in one place. On **Windows** it unifies upd
 
 ### Update sources
 
-- **12 built-in sources**
-  - Domestic: Official Site, Tencent MyApp, vivo App Store, Xiaomi Store.
-  - Global: GitHub, F-Droid, IzzyOnDroid, GitLab, Aptoide, APKPure, APKMirror, Google Play.
+- **16 built-in sources**
+  - Domestic: Official Site, Tencent MyApp, vivo App Store, Xiaomi Store, Coolapk, Appchina, 7723 Game.
+  - Global: LSPosed Module Repo, GitHub, F-Droid, IzzyOnDroid, GitLab, Aptoide, APKPure, APKMirror, Google Play.
 - **Official Site source (enabled by default)** — hand-tuned adapters for 24 popular apps (WeChat, Bilibili, QQ, QQ Music, NetEase Cloud Music, Tencent Video, iQIYI, Baidu Maps, Alipay, Douyu, WPS Office, Xunlei, Douyin, Meituan, Amap, UC Browser, Quark, NetEase Mail Master, TIM, Coolapk, Tongyi, Tencent Yuanbao, DeepSeek, Taobao), a generic page/script parser, custom sites, ABI-aware package selection, and post-download APK metadata inspection with package-name validation.
 - **GitHub source** — choose Releases and/or Actions workflow artifact channels; Actions artifacts fall back to nightly.link suite URLs when anonymous API limits are hit. An optional Personal Access Token raises API limits; when empty, access stays anonymous, and the token is only sent to `api.github.com` (mirror URLs strip it).
 - **APKMirror source** — resolve direct download links first; if Cloudflare Turnstile appears, complete verification in an in-app WebView and reuse the cached `cf_clearance`, or open the web page as fallback. The default mode and custom modes are configurable.
@@ -83,7 +83,7 @@ QM Updater keeps software up to date in one place. On **Windows** it unifies upd
 
 - **Modernized multi-source search** — parallel per-source coroutines with individual timeouts, progressive result aggregation, query normalization (NFKC, tokenization, package names), relevance ranking and LRU caching.
 - **Chinese-friendly matching** — pinyin4j full-pinyin and initial-letter search (including polyphonic characters) and Jaro-Winkler typo tolerance.
-- **AppMarket-aligned sources** — Tencent MyApp, vivo App Store and Xiaomi Store search added alongside APKMirror, F-Droid, IzzyOnDroid, GitHub, GitLab, APKPure, Aptoide, Google Play and Official Site.
+- **AppMarket-aligned sources** — Coolapk, Appchina, 7723 Game and the LSPosed Module Repo add search and update checks with official public source icons, alongside Tencent MyApp, vivo App Store and Xiaomi Store search, APKMirror, F-Droid, IzzyOnDroid, GitHub, GitLab, APKPure, Aptoide, Google Play and Official Site.
 - **Search source settings** — a dedicated page with a master online-search switch, independent per-source switches (separate from update sources), and filters for sponsored results, quick/cloud games and pre-registration apps.
 - **Installed-version awareness** — online results match installed apps by package name and display known local versions instead of `?` where available.
 
@@ -198,8 +198,8 @@ cd android
 
 QM Updater stands on the work of many open-source projects. The in-app **About → Open-source references** page lists the full catalog with original repository descriptions. Notable references include:
 
-- **AppMarket** — search source implementations and parsing rules for Tencent MyApp, vivo and Xiaomi stores
-- **Miuix**, **Glasmio**, **Haze**, **AndroidLiquidGlass / backdrop**, **androidx graphics-shapes** — Android UI systems and GPU effects
+- **AppMarket** — search source implementations and parsing rules for Coolapk, Appchina, 7723 Game, the LSPosed Module Repo, Tencent MyApp, vivo and Xiaomi stores
+- **Miuix**, **Glasmio**, **Haze**, **AndroidLiquidGlass / backdrop**, **androidx graphics-shapes**, **HyperNotification** — Android UI systems, GPU effects and focus notification support
 - **Mihon** and **web-to-app** — references for in-app Cloudflare verification and cookie reuse
 - **ApkUpdater** and other upstream projects — inspiration and early architecture
 
